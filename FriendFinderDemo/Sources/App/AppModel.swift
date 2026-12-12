@@ -172,6 +172,12 @@ final class AppModel {
     /// The internet worked at least once since launch. Until then a missing internet means
     /// "not confirmed yet", not "lost".
     private(set) var hasSeenInternet = false
+    /// The engine has run for `internetGraceSeconds` and the internet was never seen: not just
+    /// unconfirmed but not there, as on a phone started with no internet at all.
+    private(set) var internetGaveUp = false
+    @ObservationIgnored private var internetWatch: Task<Void, Never>?
+    /// The engine confirms reachability at its first successful publish, about 20 s after start.
+    private static let internetGraceSeconds = 30.0
     /// The crowd layer is drawn on the map and the radar. Saved.
     var showsCrowdLayer: Bool {
         didSet { defaults.set(showsCrowdLayer, forKey: Self.crowdLayerKey) }
@@ -250,9 +256,10 @@ final class AppModel {
     }
 
     /// What the main screen shows: the person's choice once they made one, otherwise the map,
-    /// and the radar only once the internet worked in this launch and was then lost.
+    /// and the radar once the internet worked in this launch and was then lost, or never showed
+    /// up within the grace time after the engine started.
     var mapView: MapViewKind {
-        chosenView ?? (hasSeenInternet && !status.internetReachable ? .radar : .map)
+        chosenView ?? ((hasSeenInternet || internetGaveUp) && !status.internetReachable ? .radar : .map)
     }
 
     /// The selected friend, if a friend is selected.
@@ -314,10 +321,35 @@ final class AppModel {
     }
 
     private func receive(status value: FriendFinderStatus) {
-        if value.internetReachable && !hasSeenInternet { hasSeenInternet = true }
         status = value
+        updateInternetWatch(value)
         announcements.availabilityChanged()
         offerCrowdConsentIfNeeded()
+    }
+
+    /// Keeps `hasSeenInternet` and `internetGaveUp`. One timer at most, only while the engine runs
+    /// and the internet has not been seen; seeing it later clears the give-up.
+    private func updateInternetWatch(_ value: FriendFinderStatus) {
+        if value.internetReachable {
+            hasSeenInternet = true
+            internetGaveUp = false
+            internetWatch?.cancel()
+            internetWatch = nil
+            return
+        }
+        guard value.isRunning else {
+            internetWatch?.cancel()
+            internetWatch = nil
+            internetGaveUp = false
+            return
+        }
+        guard !hasSeenInternet, !internetGaveUp, internetWatch == nil else { return }
+        internetWatch = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.internetGraceSeconds))
+            guard !Task.isCancelled, let self else { return }
+            internetGaveUp = true
+            internetWatch = nil
+        }
     }
 
     private func receive(crowd value: CrowdSnapshot) {

@@ -12,8 +12,13 @@ struct BottomPanel: View {
     /// Height of the list when expanded.
     let expandedHeight: CGFloat
 
-    /// Rows shown while collapsed.
+    /// Rows shown while collapsed at normal text sizes.
     static let collapsedRows = 2
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility sizes one row is enough: the map keeps at least half of the screen.
+    private var collapsedCount: Int { typeSize.isAccessibilitySize ? 1 : Self.collapsedRows }
 
     private var segment: PanelSegment { model.placesAvailable ? model.panelSegment : .people }
     private var rowCount: Int { segment == .people ? places.count : spots.count }
@@ -43,6 +48,9 @@ struct BottomPanel: View {
                 .shadow(color: .black.opacity(0.15), radius: 8, y: -2)
                 .ignoresSafeArea(edges: .bottom)
         }
+        // Collapsed, the panel stays at a size that leaves the map room; the expanded list
+        // scrolls, so it may use the full text size.
+        .dynamicTypeSize(...(model.panelExpanded ? DynamicTypeSize.accessibility5 : DynamicTypeSize.xxxLarge))
         .animation(.snappy(duration: 0.25), value: model.panelExpanded)
         .animation(.snappy(duration: 0.25), value: segment)
     }
@@ -142,7 +150,7 @@ struct BottomPanel: View {
             .scrollContentBackground(.hidden)
             .frame(height: expandedHeight)
         } else {
-            collapsed(places.prefix(Self.collapsedRows).map { place in
+            collapsed(places.prefix(collapsedCount).map { place in
                 AnyRow(id: AnyHashable(place.id)) {
                     Button { select(.friend(place.id)) } label: { FriendRow(place: place) }
                 }
@@ -172,7 +180,7 @@ struct BottomPanel: View {
             .scrollContentBackground(.hidden)
             .frame(height: expandedHeight)
         } else {
-            collapsed(spots.prefix(Self.collapsedRows).map { spot in
+            collapsed(spots.prefix(collapsedCount).map { spot in
                 AnyRow(id: AnyHashable(spot.id)) {
                     Button { select(.place(spot.id)) } label: { PlaceRow(spot: spot) }
                 }
