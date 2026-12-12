@@ -7,23 +7,18 @@ enum VenueCamera {
     /// How steeply the camera looks down, in degrees from straight down.
     static let pitch = 55.0
 
-    /// A tilted camera over the building, turned along its long axis so the building runs up the
-    /// screen, and far enough back that all of it fits a portrait phone.
+    /// A tilted camera over the building, far enough back that all of it fits a portrait phone.
+    /// North stays up: the map is built on that (the heading cone on the pins is drawn for a
+    /// north-up map), so the tilt is the only thing that changes.
     static func camera(for plan: VenuePlan) -> MapCamera {
-        let box = VenueGeometry.orientedBox(of: plan.outlineCoordinates)
-        // Of the two directions along the axis, look the way that is nearer to north.
-        var heading = box?.heading ?? 0
-        if heading > 90 { heading -= 180 }
-        if heading < 0 { heading += 360 }
-        let length = box?.length ?? 80
-        let width = box?.width ?? 60
+        let (east, north) = VenueGeometry.extent(of: plan.outlineCoordinates)
         // The tilt hides part of the ground behind the nearest edge, and the panel covers the
         // bottom of the screen, so leave generous room.
-        let distance = max(length * 4.2, width * 6, 260)
+        let distance = max(max(east, north) * 3.4, 260)
         return MapCamera(
             centerCoordinate: CLLocationCoordinate2D(latitude: plan.center.latitude, longitude: plan.center.longitude),
             distance: distance,
-            heading: heading,
+            heading: 0,
             pitch: pitch
         )
     }

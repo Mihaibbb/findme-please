@@ -39,7 +39,7 @@ struct VenueCameraButton: View {
             .contextMenu {
                 Button { ui.shows3D = true } label: { Label(Strings.venue3D, systemImage: "cube.transparent") }
             }
-            .accessibilityLabel(Strings.venueFlyLabel(plan.name))
+            .accessibilityLabel(model.mapView == .map ? Strings.venueFlyLabel(plan.name) : Strings.venue3D)
             .accessibilityHint(Strings.venue3DHint)
             .accessibilityAction(named: Strings.venue3D) { ui.shows3D = true }
             .fullScreenCover(isPresented: $ui.shows3D) {
@@ -52,11 +52,11 @@ struct VenueCameraButton: View {
     }
 
     #if DEBUG
-    /// DEBUG screenshots, with `-FFDemoData YES`: `-FFDemoVenue 3d` opens the 3D screen, `camera` flies
+    /// DEBUG screenshots, with `-FFDemoData YES`: `-FFDemoVenueView 3d` opens the 3D screen, `camera` flies
     /// the tilted camera, `flat` and `close` look straight down from 600 m and 260 m.
     private func debugLaunch(_ plan: VenuePlan) async {
         let defaults = UserDefaults.standard
-        guard defaults.bool(forKey: "FFDemoData"), let mode = defaults.string(forKey: "FFDemoVenue") else { return }
+        guard defaults.bool(forKey: "FFDemoData"), let mode = defaults.string(forKey: "FFDemoVenueView") else { return }
         try? await Task.sleep(for: .seconds(2))
         let center = CLLocationCoordinate2D(latitude: plan.center.latitude, longitude: plan.center.longitude)
         switch mode {

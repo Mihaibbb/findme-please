@@ -33,9 +33,13 @@ final class VenueSceneController {
     private var pinNodes: [String: SCNNode] = [:]
     private var pinValues: [String: VenuePin] = [:]
     private var imageCache: [String: UIImage] = [:]
+    /// The starting camera has been fitted to the people around the building.
+    private var framed = false
 
     /// The slab under the halls is this thick, in metres; halls stand on it.
     private static let slab = 0.6
+    /// The starting camera fits people within this far of the venue's centre, in metres.
+    private static let maxFitMeters = 90.0
 
     init(plan: VenuePlan) {
         self.plan = plan
@@ -57,6 +61,10 @@ final class VenueSceneController {
 
     /// Puts the pins where `pins` say: new ones appear, moved ones glide, gone ones leave.
     func update(pins: [VenuePin]) {
+        if !framed && !pins.isEmpty {
+            frameCamera(including: pins)
+            framed = true
+        }
         let ids = Set(pins.map(\.id))
         for (id, node) in pinNodes where !ids.contains(id) {
             node.removeFromParentNode()
@@ -126,7 +134,7 @@ final class VenueSceneController {
     }
 
     private func buildSlab() {
-        let shape = extruded(plan.outlineCoordinates, depth: Self.slab)
+        let shape = extruded(plan.outlineCoordinates, from: 0, height: Self.slab)
         shape.geometry?.firstMaterial = Self.flat(UIColor(red: 0.16, green: 0.17, blue: 0.32, alpha: 1))
         scene.rootNode.addChildNode(shape)
     }
@@ -134,8 +142,8 @@ final class VenueSceneController {
     private func buildZones() {
         for (index, zone) in plan.zones.enumerated() {
             let color = VenueStyle.zoneUIColor(index: index)
-            let prism = extruded(zone.polygon.map(\.coordinate), depth: zone.heightMeters)
-            prism.position.y = Float(Self.slab)
+            let prism = extruded(zone.polygon.map(\.coordinate), from: Self.slab + 0.03, height: zone.heightMeters - 0.03)
+            // 3 cm above the slab so the two do not flicker where they would share a face.
             // Front and back faces are the floor and the roof of the prism, then the walls.
             let roof = Self.glass(color.withAlphaComponent(0.38))
             let walls = Self.glass(color.withAlphaComponent(0.24))
@@ -143,8 +151,7 @@ final class VenueSceneController {
             prism.renderingOrder = 2
             scene.rootNode.addChildNode(prism)
             // A bright rim along the roof so the halls read as solids.
-            let rim = extruded(zone.polygon.map(\.coordinate), depth: 0.12)
-            rim.position.y = Float(Self.slab + zone.heightMeters)
+            let rim = extruded(zone.polygon.map(\.coordinate), from: Self.slab + zone.heightMeters, height: 0.12)
             rim.geometry?.firstMaterial = Self.flat(color.withAlphaComponent(0.9))
             rim.opacity = 0.55
             scene.rootNode.addChildNode(rim)
@@ -203,19 +210,37 @@ final class VenueSceneController {
         let camera = SCNCamera()
         camera.fieldOfView = 50
         camera.zNear = 1
-        camera.zFar = 1500
+        camera.zFar = 2500
         cameraNode.camera = camera
-        let (east, north) = VenueGeometry.extent(of: plan.outlineCoordinates)
-        let reach = Float(max(east, north, 60))
-        cameraNode.position = SCNVector3(0, reach * 1.5, reach * 1.85)
-        cameraNode.look(at: target)
         scene.rootNode.addChildNode(cameraNode)
+        frameCamera(including: [])
+    }
+
+    /// The starting view: from the south and above, far enough back that the building and the
+    /// points and people within `maxFitMeters` of its centre fit a portrait screen. Farther ones
+    /// are drawn but not fitted: the person zooms out for them.
+    private func frameCamera(including pins: [VenuePin]) {
+        func distance(_ m: (east: Double, north: Double)) -> Double { hypot(m.east, m.north) }
+        var radius = (plan.outlineCoordinates.map { distance(projection.metres($0)) }.max() ?? 45) + 4
+        for point in plan.points {
+            let d = distance(projection.metres(point.coordinate.coordinate)) + 8
+            if d <= Self.maxFitMeters { radius = max(radius, d) }
+        }
+        for pin in pins {
+            let d = hypot(pin.east, pin.north) + 8
+            if d <= Self.maxFitMeters { radius = max(radius, d) }
+        }
+        // Measured on the simulator: a portrait screen shows about 0.9 of its half width at 3.9 x radius, and nearer things are wider, so 4.6.
+        let back = Float(radius * 4.6)
+        let elevation: Float = 0.68
+        cameraNode.position = SCNVector3(0, back * sin(elevation) + target.y, back * cos(elevation))
+        cameraNode.look(at: target)
     }
 
     // MARK: Pieces
 
-    /// A prism over `polygon`, standing on y = 0 and `depth` tall.
-    private func extruded(_ polygon: [Coordinate], depth: Double) -> SCNNode {
+    /// A prism over `polygon` that spans y = `base` to `base + height`.
+    private func extruded(_ polygon: [Coordinate], from base: Double, height: Double) -> SCNNode {
         let path = UIBezierPath()
         for (index, coordinate) in polygon.enumerated() {
             let m = projection.metres(coordinate)
@@ -225,9 +250,12 @@ final class VenueSceneController {
         path.close()
         // A shape lies in x/y and is extruded along z; turned onto its back, y is north and z is up.
         path.flatness = 0.05
-        let shape = SCNShape(path: path, extrusionDepth: depth)
+        let shape = SCNShape(path: path, extrusionDepth: height)
         let node = SCNNode(geometry: shape)
         node.eulerAngles.x = -.pi / 2
+        // SceneKit extrudes both ways from the shape's plane, so after the turn the prism is
+        // centred on y = 0: lift it by half its height to stand it on `base`.
+        node.position.y = Float(base + height / 2)
         return node
     }
 
@@ -294,6 +322,7 @@ final class VenueSceneController {
 
     private func avatar(initials: String, color: UIColor) -> UIImage {
         cached("avatar|\(initials)|\(color.hash)") {
+            // No initials (me): a person glyph instead of a second name.
             let side: CGFloat = 64
             let format = UIGraphicsImageRendererFormat()
             format.scale = 3
@@ -305,6 +334,14 @@ final class VenueSceneController {
                 let ring = UIBezierPath(ovalIn: rect)
                 ring.lineWidth = 5
                 ring.stroke()
+                if initials.isEmpty {
+                    let configuration = UIImage.SymbolConfiguration(pointSize: 30, weight: .bold)
+                    if let glyph = UIImage(systemName: "person.fill", withConfiguration: configuration)?
+                        .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                        glyph.draw(at: CGPoint(x: (side - glyph.size.width) / 2, y: (side - glyph.size.height) / 2))
+                    }
+                    return
+                }
                 let attributes: [NSAttributedString.Key: Any] = [
                     .font: UIFont.systemFont(ofSize: initials.count > 1 ? 22 : 28, weight: .bold), .foregroundColor: UIColor.white,
                 ]

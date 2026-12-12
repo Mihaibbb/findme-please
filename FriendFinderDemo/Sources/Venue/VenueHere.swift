@@ -44,7 +44,7 @@ enum VenueHere {
         switch place {
         case let .zone(zone, _): return Strings.venueInZone(zone.name)
         case let .probablyZone(zone, _): return Strings.venueProbablyInZone(zone.name)
-        case let .venue(plan): return Strings.venueAt(plan.name)
+        case let .venue(plan): return Strings.venueAt(plan.displayShortName)
         }
     }
 }

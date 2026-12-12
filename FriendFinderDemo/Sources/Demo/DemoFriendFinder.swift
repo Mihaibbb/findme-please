@@ -94,6 +94,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         announcesAfter: Duration? = DemoFriendFinder.announcementArrivalDelay,
         preset: (inout FriendFinderStatus) -> Void = { _ in }
     ) {
+        let scene = VenueDemo.resolved(scene)
         var status = FriendFinderStatus(displayName: name)
         var invite: GroupInvite?
         if inGroup {

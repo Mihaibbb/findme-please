@@ -91,7 +91,7 @@ struct Venue3DScreen: View {
             )
         }
         if let mine = model.me.coordinate,
-           let me = pin(id: "me", name: Strings.venueMeMarker, initials: Strings.venueMeMarker, color: .systemBlue, at: mine) {
+           let me = pin(id: "me", name: Strings.venueMeMarker, initials: "", color: .systemBlue, at: mine) {
             result.append(me)
         }
         return result
