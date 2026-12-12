@@ -131,10 +131,12 @@ struct FriendMapView: View {
     @State private var liveCamera = LiveCamera()
     @State private var insets = EdgeInsets()
     @State private var innerHeight: CGFloat = 0
+    @Environment(\.meetingCenter) private var meeting
 
     var body: some View {
         MapReader { proxy in
             map(proxy: proxy)
+                .meetingPointLongPress(proxy: proxy)
                 .overlay {
                     LabelOverlay(
                         proxy: proxy, camera: liveCamera, labels: labels,
@@ -183,6 +185,10 @@ struct FriendMapView: View {
                 .annotationTitles(.hidden)
                 .tag(MapSelection.place(spot.id))
             }
+            MeetingPointMapContent(
+                point: meeting?.point, isSelected: meeting?.isSelected ?? false, me: me.coordinate,
+                onTap: { meeting?.select() }
+            )
             ForEach(places.filter { $0.mapCoordinate != nil }) { place in
                 if let coordinate = place.mapCoordinate {
                     if let accuracy = place.friend.accuracyMeters, accuracy > Self.accuracyCircleThreshold {

@@ -53,6 +53,8 @@ enum CompassTarget: Hashable {
     case friend(FriendID)
     /// A place, by `Place.id`.
     case place(String)
+    /// The group's meeting point.
+    case meetingPoint
 }
 
 /// The two lists of the bottom panel.
@@ -117,6 +119,10 @@ final class AppModel {
     var showsOrganizer = false {
         didSet { coversChanged() }
     }
+    /// The sheet that asks for the meeting point's name is open, for this place.
+    var meetingDraft: MeetingDraft? {
+        didSet { coversChanged() }
+    }
     /// Set only by `offerCrowdConsentIfNeeded()`, `openCrowdConsent()` and the card's answers, so
     /// the card never asks to appear while another sheet is up.
     private(set) var showsCrowdConsent = false
@@ -158,6 +164,8 @@ final class AppModel {
     @ObservationIgnored let announcements: AnnouncementCenter
     /// "Te caută" and "a văzut": the search this person makes and the searches for them.
     @ObservationIgnored let seeks: SeekCenter
+    /// "Ne vedem aici": the group's meeting point.
+    @ObservationIgnored let meeting: MeetingCenter
     /// My heading, observed only by the views that draw a direction.
     @ObservationIgnored let heading = HeadingState()
     @ObservationIgnored let finder: any FriendFinder
@@ -183,6 +191,7 @@ final class AppModel {
         pings = PingCenter(finder: finder, defaults: defaults)
         announcements = AnnouncementCenter(finder: finder, defaults: defaults)
         seeks = SeekCenter(finder: finder, defaults: defaults)
+        meeting = MeetingCenter(finder: finder)
         // Each stream is opened once, here, and read for the life of the app.
         streamTasks = [
             Task { [weak self, finder] in
@@ -211,6 +220,7 @@ final class AppModel {
         pings.openAnnouncements = { [weak self] in self?.openAnnouncements() }
         announcements.isAvailable = { [weak self] in self?.status.announcementsAvailable ?? false }
         wireSeeks()
+        wireMeeting()
     }
 
     /// What the main screen shows: the person's choice once they made one, otherwise the map,
@@ -246,6 +256,7 @@ final class AppModel {
     /// Selects a friend or a place, or clears the selection with `nil`. Selecting asks the map
     /// to frame it, also when it was already selected.
     func select(_ new: MapSelection?) {
+        meeting.selectionCleared()
         selection = new
         if new != nil { selectionRequest &+= 1 }
     }
@@ -409,7 +420,7 @@ final class AppModel {
     /// announcements, organizer). The consent card waits for it to close: only one sheet can be
     /// presented at a time, and a second one asked for meanwhile is dropped.
     var hasCover: Bool {
-        shownInvitePayload != nil || showsPermissions || showsDiagnostics || showsAnnouncements || showsOrganizer
+        shownInvitePayload != nil || showsPermissions || showsDiagnostics || showsAnnouncements || showsOrganizer || meetingDraft != nil
     }
 
     /// The announcement banner of the main screen is what the person sees: the map is in front,

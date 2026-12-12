@@ -43,6 +43,7 @@ struct MapScreen: View {
                     switch target {
                     case let .friend(id): CompassScreen(model: model, friendID: id)
                     case let .place(id): PlaceCompassScreen(model: model, placeID: id)
+                    case .meetingPoint: MeetingPointCompassScreen(model: model)
                     }
                 }
                 .navigationBarTitleDisplayMode(.inline)
@@ -122,6 +123,12 @@ struct MapScreen: View {
         .onChange(of: model.selectionRequest) {
             if let target = target(for: model.selection) { frame(target) }
         }
+        .onChange(of: model.meeting.selectionRequest) {
+            // The meeting point is not a camera target: frame it with me, and stop following.
+            guard let rect = MeetingFraming.rect(me: model.me.coordinate, point: model.meeting.point?.coordinate) else { return }
+            cameraTarget = nil
+            if model.mapView == .map { withAnimation(.easeInOut(duration: 0.6)) { position = .rect(rect) } }
+        }
         .onChange(of: model.selection) { _, new in
             // Clearing the selection is not a request to move the map.
             if new == nil { cameraTarget = nil }
@@ -192,7 +199,9 @@ struct MapScreen: View {
             .padding(.horizontal, 12)
             // The selected friend or place replaces the panel, as in Find My; closing the card
             // brings the panel back.
-            if let place = places.first(where: { $0.id == model.selectedFriend }) {
+            if model.meeting.showsCard {
+                MeetingPointCardSlot(model: model)
+            } else if let place = places.first(where: { $0.id == model.selectedFriend }) {
                 SelectedFriendCard(
                     model: model,
                     place: place,

@@ -25,6 +25,7 @@ struct BottomPanel: View {
             header
                 .padding(.horizontal)
                 .padding(.bottom, 8)
+            if segment == .people { MeetingPointPanelRow(model: model) }
             switch segment {
             case .people: people
             case .places: placeList
