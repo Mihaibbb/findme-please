@@ -229,8 +229,15 @@ public protocol FriendFinder: AnyObject, Sendable {
 
     /// `true` when this phone has the hardware for precision finding.
     var isPrecisionSupported: Bool { get }
+    /// Asks for the Nearby Interaction permission ahead of time, so precision finding can
+    /// take over by itself when a friend comes close.
+    func requestPrecisionPermission() async
 
     /// Sends an SOS to the group.
     /// Out of scope for the demo: not implemented, and calling it does nothing.
     func sendSOS() async
+}
+
+extension FriendFinder {
+    public func requestPrecisionPermission() async {}
 }

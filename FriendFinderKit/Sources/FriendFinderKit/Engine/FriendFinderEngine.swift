@@ -775,6 +775,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     var isPrecisionSupported: Bool { precisionRanging.capabilities.supportsDistance }
 
+    func requestPrecisionPermission() async {
+        precisionRanging.primePermission()
+    }
+
     /// The session for the current member ID, made on first use. Engine queue only.
     private func precisionSessionOnQueue() -> PrecisionSession? {
         guard let group else { return nil }

@@ -17,14 +17,21 @@ struct BottomPanel: View {
 
     private var segment: PanelSegment { model.placesAvailable ? model.panelSegment : .people }
     private var rowCount: Int { segment == .people ? places.count : spots.count }
-    private var canExpand: Bool { rowCount > Self.collapsedRows }
+    /// Any list can be pulled open: with one or two rows it shows the same rows with room to
+    /// spare, which is better than a grip that does not answer.
+    private var canExpand: Bool { rowCount > 0 }
 
     var body: some View {
         VStack(spacing: 0) {
-            handle
-            header
-                .padding(.horizontal)
-                .padding(.bottom, 8)
+            // The whole top of the panel answers a pull, not only the thin grip.
+            VStack(spacing: 0) {
+                handle
+                header
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+            }
+            .contentShape(Rectangle())
+            .simultaneousGesture(pull)
             switch segment {
             case .people: people
             case .places: placeList
@@ -47,20 +54,23 @@ struct BottomPanel: View {
         Capsule()
             .fill(.secondary.opacity(0.6))
             .frame(width: 40, height: 5)
-            .frame(maxWidth: .infinity, minHeight: 20)
+            .frame(maxWidth: .infinity, minHeight: 30)
             .contentShape(Rectangle())
             .onTapGesture { toggle() }
-            .gesture(
-                DragGesture(minimumDistance: 8).onEnded { value in
-                    if value.translation.height < -24, canExpand { model.panelExpanded = true }
-                    if value.translation.height > 24 { model.panelExpanded = false }
-                }
-            )
             .accessibilityElement()
             .accessibilityLabel(model.panelExpanded ? Strings.panelCollapse : Strings.panelExpand)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { toggle() }
             .accessibilityHidden(!canExpand)
+    }
+
+    /// Pull up to open, down to close; judged by where the finger is heading when it lifts.
+    private var pull: some Gesture {
+        DragGesture(minimumDistance: 6).onEnded { value in
+            let travel = value.translation.height, heading = value.predictedEndTranslation.height
+            if (travel < -14 || heading < -60), canExpand { model.panelExpanded = true }
+            if travel > 14 || heading > 60 { model.panelExpanded = false }
+        }
     }
 
     private func toggle() {

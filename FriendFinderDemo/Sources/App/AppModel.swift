@@ -84,6 +84,9 @@ final class AppModel {
     private(set) var diagnostics = Diagnostics()
     /// Ultra-wideband ranging toward the friend whose compass is open.
     private(set) var precision: PrecisionState = .idle
+    @ObservationIgnored private var compassFriend: FriendID?
+    @ObservationIgnored private var precisionTarget: FriendID?
+    @ObservationIgnored private var lastPrecisionStart = Date.distantPast
     /// The crowd layer around me.
     private(set) var crowd = CrowdSnapshot.empty
     /// The organizer's places, busiest first.
@@ -182,6 +185,12 @@ final class AppModel {
         crowdConsentAsked = defaults.bool(forKey: Self.crowdConsentAskedKey)
         pings = PingCenter(finder: finder, defaults: defaults)
         announcements = AnnouncementCenter(finder: finder, defaults: defaults)
+        if permissionsCompleted {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                self?.askForPrecisionPermissionOnce()
+            }
+        }
         // Each stream is opened once, here, and read for the life of the app.
         streamTasks = [
             Task { [weak self, finder] in
@@ -258,6 +267,7 @@ final class AppModel {
     }
 
     private func receive(friends value: [FriendState]) {
+        defer { updatePrecision() }
         guard value != friends else { return }
         friends = value
         pings.remember(value)
@@ -267,6 +277,7 @@ final class AppModel {
     }
 
     private func receive(me value: SelfState) {
+        defer { updatePrecision() }
         if value.coordinate != me.coordinate || value.accuracyMeters != me.accuracyMeters {
             me = SelfState(coordinate: value.coordinate, accuracyMeters: value.accuracyMeters, updatedAt: value.updatedAt)
         }
@@ -356,6 +367,7 @@ final class AppModel {
 
     func completePermissions() {
         permissionsCompleted = true
+        askForPrecisionPermissionOnce()
         defaults.set(true, forKey: Self.permissionsCompletedKey)
     }
 
@@ -553,6 +565,56 @@ final class AppModel {
         guard finder.isPrecisionSupported else { return }
         Task { [finder] in await finder.startPrecisionFinding(friend) }
     }
+
+    /// The friend whose compass is open; with the map selection it decides who to range toward.
+    func setCompassFriend(_ friend: FriendID?) {
+        compassFriend = friend
+        updatePrecision()
+    }
+
+    /// Brings up the system's Nearby Interaction question once, right after the other
+    /// permissions, so that precise ranging can take over by itself later.
+    func askForPrecisionPermissionOnce() {
+        guard finder.isPrecisionSupported, !defaults.bool(forKey: Self.precisionAskedKey) else { return }
+        defaults.set(true, forKey: Self.precisionAskedKey)
+        Task { [finder] in await finder.requestPrecisionPermission() }
+    }
+
+    /// GPS first; when the friend being looked at comes within range, ultra-wideband ranging
+    /// starts by itself, and it stops again when they are far or nobody is selected.
+    private func updatePrecision() {
+        guard finder.isPrecisionSupported else { return }
+        let target = compassFriend ?? selectedFriend
+        guard let target, let friend = friends.first(where: { $0.id == target }) else {
+            if precisionTarget != nil { precisionTarget = nil; stopPrecision() }
+            return
+        }
+        var near = true
+        if let mine = me.coordinate, let theirs = friend.coordinate {
+            near = Geo.distanceMeters(from: mine, to: theirs) <= Self.precisionRangeMeters
+        }
+        guard near else {
+            if precisionTarget != nil { precisionTarget = nil; stopPrecision() }
+            return
+        }
+        var running = false
+        if precision.friend == target {
+            switch precision.availability {
+            case .searching, .ranging: running = true
+            default: running = false
+            }
+        }
+        let now = Date()
+        if !running, now.timeIntervalSince(lastPrecisionStart) > 12 {
+            lastPrecisionStart = now
+            precisionTarget = target
+            startPrecision(target)
+        }
+    }
+
+    private static let precisionAskedKey = "ff.precisionPermissionAsked"
+    /// By GPS; generous, because GPS is poor indoors and ultra-wideband reaches a few tens of metres.
+    private static let precisionRangeMeters = 80.0
 
     func stopPrecision() {
         Task { [finder] in await finder.stopPrecisionFinding() }

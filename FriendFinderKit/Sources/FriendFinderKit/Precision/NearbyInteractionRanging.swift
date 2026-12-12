@@ -28,6 +28,8 @@ final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDeleg
     // MARK: Queue-confined state
 
     private var session: NISession?
+    /// Only there to bring up the permission question; see `primePermission()`.
+    private var primer: NISession?
     /// The generation of `session`; the last one handed out when there is no session.
     private var generation: UInt64 = 0
     private var peerToken: NIDiscoveryToken?
@@ -86,6 +88,23 @@ final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDeleg
             self.configuration = configuration
             session.run(configuration)
             return true
+        }
+    }
+
+    /// The system shows its permission question the first time any session runs. Running a
+    /// throw-away session against its own token is enough to bring the question up.
+    func primePermission() {
+        queue.async { [weak self] in
+            guard let self, self.primer == nil, NISession.deviceCapabilities.supportsPreciseDistanceMeasurement else { return }
+            let primer = NISession()
+            primer.delegateQueue = self.queue
+            guard let token = primer.discoveryToken else { return }
+            self.primer = primer
+            primer.run(NINearbyPeerConfiguration(peerToken: token))
+            self.queue.asyncAfter(deadline: .now() + 30) { [weak self] in
+                self?.primer?.invalidate()
+                self?.primer = nil
+            }
         }
     }
 

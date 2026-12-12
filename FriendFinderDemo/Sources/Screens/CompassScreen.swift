@@ -28,14 +28,14 @@ struct CompassScreen: View {
         .connectionBanner(model)
         .navigationTitle(model.friendName(friendID) ?? Strings.unnamedFriend)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { model.startPrecision(friendID) }
-        .onDisappear { model.stopPrecision() }
+        .onAppear { model.setCompassFriend(friendID) }
+        .onDisappear { model.setCompassFriend(nil) }
     }
 
     /// The GPS reading with the ultra-wideband one on top, when ranging toward this friend runs.
-    private func withPrecision(_ reading: FriendCompassReading) -> FriendCompassReading {
+    private func withPrecision(_ reading: FriendCompassReading, _ precision: PrecisionState) -> FriendCompassReading {
         var reading = reading
-        if model.precision.friend == friendID, let precise = model.precision.reading, let distance = precise.distanceMeters {
+        if precision.friend == friendID, precision.availability == .ranging, let precise = precision.reading, let distance = precise.distanceMeters {
             reading.precise = PreciseRange(distanceMeters: distance, relativeDirectionDegrees: precise.directionDegrees)
         }
         return reading
@@ -43,14 +43,14 @@ struct CompassScreen: View {
 
     /// One quiet line about ultra-wideband ranging: searching, measuring, or why it cannot.
     @ViewBuilder
-    private var precisionNote: some View {
-        if model.precision.friend == friendID {
+    private func precisionNote(_ precision: PrecisionState) -> some View {
+        if precision.friend == friendID {
             let text: String? = {
-                switch model.precision.availability {
+                switch precision.availability {
                 case .searching: return "Caut cu precizie… ține telefoanele aproape, cu aplicația deschisă."
                 case .ranging:
-                    let needsCamera = model.precision.reading?.directionNeedsCamera ?? false
-                    let hasDirection = model.precision.reading?.directionDegrees != nil
+                    let needsCamera = precision.reading?.directionNeedsCamera ?? false
+                    let hasDirection = precision.reading?.directionDegrees != nil
                     if hasDirection { return "Măsurare precisă (UWB)." }
                     return needsCamera ? "Măsurare precisă (UWB). Pentru direcție, ține telefonul vertical și mișcă-l încet." : "Măsurare precisă (UWB), doar distanță."
                 case .unavailable(let reason):
@@ -93,12 +93,15 @@ struct CompassScreen: View {
         } else if let target = friend.coordinate, let mine = me.coordinate {
             // Redrawn when the freshness changes (at 60 s and 600 s), not every second.
             FreshnessTimeline(updatedAt: friend.updatedAt) { now in
-                let reading = withPrecision(FriendCompassReading.make(
+                let reading = FriendCompassReading.make(
                     friend: friend, target: target, me: me, mine: mine, wasClose: wasClose, now: now
-                ))
+                )
                 VStack(spacing: 24) {
-                    direction(reading, name: name)
-                    precisionNote
+                    // Read in its own view, so every ultra-wideband measurement redraws it.
+                    PrecisionReader(model: model) { precision in
+                        direction(withPrecision(reading, precision), name: name)
+                        precisionNote(precision)
+                    }
                     pingButton(for: friend)
                     details(for: friend)
                 }
@@ -134,6 +137,10 @@ struct CompassScreen: View {
                     .accessibilityElement()
                     .accessibilityLabel(Strings.arrowLabel(target: name))
                     .accessibilityValue(Strings.direction(relativeAngle: relative))
+            } else if !reading.isClose {
+                // Distance only (no ultra-wideband direction on this phone right now): the GPS
+                // arrow still says which way to walk.
+                DirectionDial(heading: model.heading, bearing: reading.bearing, targetName: name, opacity: opacity)
             }
             distanceText(Strings.distance(meters: precise.distanceMeters))
         } else if reading.isClose {
@@ -362,5 +369,15 @@ private struct PlaceCompassPreview: View {
             model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.bluetooth = .poweredOff }),
             friendID: FriendID(rawValue: 0xA1)
         )
+    }
+}
+
+/// Reads the ultra-wideband state in its own body, so each measurement redraws only this part.
+private struct PrecisionReader<Content: View>: View {
+    let model: AppModel
+    @ViewBuilder let content: (PrecisionState) -> Content
+
+    var body: some View {
+        VStack(spacing: 24) { content(model.precision) }
     }
 }

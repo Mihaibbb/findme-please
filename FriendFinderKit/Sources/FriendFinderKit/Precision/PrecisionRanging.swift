@@ -77,6 +77,14 @@ protocol PrecisionRanging: AnyObject, Sendable {
 
     /// `handler` gets each event with the generation of the session that produced it.
     func setHandler(_ handler: @escaping @Sendable (_ event: PrecisionRangingEvent, _ generation: UInt64) -> Void)
+
+    /// Makes the system ask for the Nearby Interaction permission now, so that ranging can
+    /// start by itself later. Does nothing when the phone has no UWB.
+    func primePermission()
+}
+
+extension PrecisionRanging {
+    func primePermission() {}
 }
 
 /// Converts Nearby Interaction directions to `PrecisionReading.directionDegrees`.
