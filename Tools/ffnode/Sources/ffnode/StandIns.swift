@@ -1,0 +1,129 @@
+import Foundation
+@testable import FriendFinderKit
+
+/// A `LocationSource` that always reports `.always` and, while started, emits a fix at a
+/// fixed point once per second with the current time and 5 m accuracy.
+final class FixedLocationSource: LocationSource, @unchecked Sendable {
+    // @unchecked: mutable state is guarded by `lock`; the timer runs on `queue`.
+    private let coordinate: Coordinate
+    private let queue = DispatchQueue(label: "ffnode.location")
+    private let lock = NSLock()
+    private var handler: (@Sendable (LocationEvent) -> Void)?
+    private var fix: LocationFix?
+    private var timer: DispatchSourceTimer?
+
+    init(coordinate: Coordinate) {
+        self.coordinate = coordinate
+    }
+
+    func setEventHandler(_ handler: @escaping @Sendable (LocationEvent) -> Void) {
+        locked { self.handler = handler }
+    }
+
+    var authorization: LocationAuthorization { .always }
+
+    var lastFix: LocationFix? { locked { fix } }
+
+    func requestAuthorization() {}
+
+    func start() {
+        let created: DispatchSourceTimer? = locked {
+            guard timer == nil else { return nil }
+            let source = DispatchSource.makeTimerSource(queue: queue)
+            timer = source
+            return source
+        }
+        guard let created else { return }
+        created.schedule(deadline: .now(), repeating: 1.0)
+        created.setEventHandler { [weak self] in self?.emitFix() }
+        created.resume()
+    }
+
+    func stop() {
+        let current: DispatchSourceTimer? = locked {
+            defer { timer = nil }
+            return timer
+        }
+        current?.cancel()
+    }
+
+    private func emitFix() {
+        let newFix = LocationFix(coordinate: coordinate, accuracyMeters: 5, timestamp: Date())
+        let target: (@Sendable (LocationEvent) -> Void)? = locked {
+            fix = newFix
+            return handler
+        }
+        target?(.fix(newFix))
+    }
+
+    private func locked<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+}
+
+/// A `GroupStore` in memory, for runs without `--state`.
+final class MemoryGroupStore: GroupStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var state: PersistedState?
+
+    func load() -> PersistedState? {
+        lock.lock()
+        defer { lock.unlock() }
+        return state
+    }
+
+    func save(_ state: PersistedState) {
+        lock.lock()
+        self.state = state
+        lock.unlock()
+    }
+}
+
+/// A `GroupStore` that keeps `PersistedState` as JSON in one file, readable only by the owner.
+/// The file holds the group key: it is a throwaway test file, never commit or share it.
+final class JSONFileGroupStore: GroupStore, @unchecked Sendable {
+    private let url: URL
+    private let lock = NSLock()
+
+    init(url: URL) {
+        self.url = url
+    }
+
+    func load() -> PersistedState? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        do {
+            return try JSONDecoder().decode(PersistedState.self, from: data)
+        } catch {
+            Diagnostic.print("state file could not be decoded; starting with no stored state")
+            return nil
+        }
+    }
+
+    func save(_ state: PersistedState) {
+        lock.lock()
+        defer { lock.unlock() }
+        do {
+            let data = try JSONEncoder().encode(state)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try data.write(to: url, options: [.atomic])
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        } catch {
+            Diagnostic.print("state file could not be written")
+        }
+    }
+}
+
+/// A host that is always in front, on full battery.
+final class StaticAppEnvironment: AppEnvironment, @unchecked Sendable {
+    // Immutable; observers are never called, so none are kept.
+    func batteryPercent() -> UInt8? { 100 }
+    var isAppActive: Bool { true }
+    func addLifecycleObserver(_ observer: @escaping @Sendable (AppLifecycleEvent) -> Void) {}
+}

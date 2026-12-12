@@ -1,0 +1,105 @@
+import Foundation
+
+/// The parsed command line.
+struct Options {
+    enum GroupAction {
+        case create
+        case join(String)
+        /// Use the group in the state file, if any.
+        case stored
+    }
+
+    var name = ""
+    var group = GroupAction.stored
+    /// Default: a public square in Bucharest.
+    var latitude = 44.4268
+    var longitude = 26.1025
+    var duration: TimeInterval?
+    var statePath: String?
+    var pauseAfter: TimeInterval?
+    /// A gap between accepted packets longer than this counts as a quiet period.
+    var quietMillis = 10_000
+
+    static let usage = """
+    usage: ffnode run --name <text> (--create | --join <ffk1:...>) [--lat <deg> --lon <deg>]
+                      [--duration <seconds>] [--state <file>] [--pause-after <seconds>] [--quiet-ms <n>]
+      --create / --join may be left out when --state names a file that already holds a group.
+    """
+
+    struct ParseError: Error {
+        let message: String
+    }
+
+    static func parse(_ arguments: [String]) throws -> Options {
+        var args = arguments[...]
+        guard args.popFirst() == "run" else { throw ParseError(message: "the first argument must be 'run'") }
+        var options = Options()
+        var sawCreate = false
+        var joinText: String?
+        var sawName = false
+
+        func value(for flag: String) throws -> String {
+            guard let next = args.popFirst() else { throw ParseError(message: "\(flag) needs a value") }
+            return next
+        }
+        func number(for flag: String) throws -> Double {
+            let text = try value(for: flag)
+            guard let parsed = Double(text), parsed.isFinite else {
+                throw ParseError(message: "\(flag) needs a number")
+            }
+            return parsed
+        }
+
+        while let flag = args.popFirst() {
+            switch flag {
+            case "--name":
+                options.name = try value(for: flag)
+                sawName = true
+            case "--create":
+                sawCreate = true
+            case "--join":
+                joinText = try value(for: flag)
+            case "--lat":
+                options.latitude = try number(for: flag)
+                guard (-90...90).contains(options.latitude) else { throw ParseError(message: "--lat out of range") }
+            case "--lon":
+                options.longitude = try number(for: flag)
+                guard (-180...180).contains(options.longitude) else { throw ParseError(message: "--lon out of range") }
+            case "--duration":
+                let seconds = try number(for: flag)
+                guard seconds > 0 else { throw ParseError(message: "--duration must be positive") }
+                options.duration = seconds
+            case "--state":
+                options.statePath = try value(for: flag)
+            case "--pause-after":
+                let seconds = try number(for: flag)
+                guard seconds >= 0 else { throw ParseError(message: "--pause-after must not be negative") }
+                options.pauseAfter = seconds
+            case "--quiet-ms":
+                guard let millis = Int(try value(for: flag)), millis > 0 else {
+                    throw ParseError(message: "--quiet-ms needs a positive integer")
+                }
+                options.quietMillis = millis
+            default:
+                throw ParseError(message: "unknown argument")
+            }
+        }
+
+        guard sawName else { throw ParseError(message: "--name is required") }
+        switch (sawCreate, joinText) {
+        case (true, .some):
+            throw ParseError(message: "give --create or --join, not both")
+        case (true, nil):
+            options.group = .create
+        case (false, .some(let text)):
+            guard text.hasPrefix("ffk1:") else { throw ParseError(message: "--join needs invite text starting with ffk1:") }
+            options.group = .join(text)
+        case (false, nil):
+            guard options.statePath != nil else {
+                throw ParseError(message: "give --create or --join (or --state with a stored group)")
+            }
+            options.group = .stored
+        }
+        return options
+    }
+}

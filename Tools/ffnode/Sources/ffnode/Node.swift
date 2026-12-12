@@ -1,0 +1,317 @@
+import Foundation
+@testable import FriendFinderKit
+
+/// Runs the real engine on this Mac and reports what it sees as JSON lines.
+///
+/// Concurrency: every mutable property is confined to `queue`. Timers and signal sources
+/// fire on it; the engine is only read through its synchronous snapshots.
+final class Node: @unchecked Sendable {
+    private let options: Options
+    private let engine: FriendFinderEngine
+    private let here: Coordinate
+    private let startedAt = Date()
+    private let queue = DispatchQueue(label: "ffnode.monitor")
+    private var sources: [DispatchSourceProtocol] = []
+
+    // MARK: Queue-confined state
+
+    private var bluetooth: BluetoothStatus?
+    private var bluetoothEverReady = false
+    private var linkCount: Int?
+    private var neighbourCount: Int?
+    private var accepted = 0
+    private var lastAcceptedAt: Double?
+    private var gaps: [(start: Double, length: Double)] = []
+    private var friendSnapshots: [FriendID: FriendState] = [:]
+    private var linksSeen: Set<String> = []
+    private var finished = false
+
+    init(options: Options) {
+        self.options = options
+        here = Coordinate(latitude: options.latitude, longitude: options.longitude)
+
+        let environment = StaticAppEnvironment()
+        // Exactly as FriendFinderFactory: both roles share one Bluetooth queue.
+        let bluetoothQueue = DispatchQueue(label: "app.findme.FriendFinderKit.bluetooth", qos: .userInitiated)
+        let link = CoreBluetoothLinkLayer(
+            roles: [
+                BLECentralRole(queue: bluetoothQueue),
+                BLEPeripheralRole(queue: bluetoothQueue)
+            ],
+            queue: bluetoothQueue,
+            environment: environment
+        )
+        let timerQueue = DispatchQueue(label: "app.findme.FriendFinderKit.timers", qos: .utility)
+        let store: GroupStore = options.statePath.map {
+            JSONFileGroupStore(url: URL(fileURLWithPath: $0))
+        } ?? MemoryGroupStore()
+        engine = FriendFinderEngine(
+            configuration: FriendFinderConfiguration(),
+            dependencies: FriendFinderEngine.Dependencies(
+                link: link,
+                location: FixedLocationSource(coordinate: here),
+                store: store,
+                environment: environment,
+                clock: SystemWallClock(),
+                scheduler: DispatchMeshScheduler(queue: timerQueue),
+                internet: nil
+            )
+        )
+    }
+
+    /// Sets up the group, starts the engine and the monitors. Returns at once.
+    func run() {
+        queue.async { self.setUp() }
+    }
+
+    private var now: Double { Date().timeIntervalSince(startedAt) }
+
+    private func emit(_ event: String, _ fields: [(String, JSON)] = []) {
+        EventOutput.write(t: now, event: event, fields)
+    }
+
+    // MARK: - Setup (queue)
+
+    private func setUp() {
+        engine.setDisplayName(options.name)
+        var invite: GroupInvite?
+        switch options.group {
+        case .create:
+            if engine.currentStatus().group != nil {
+                Diagnostic.print("--create replaces the group stored in the state file")
+            }
+            invite = engine.createGroup()
+        case .join(let text):
+            do {
+                try engine.join(GroupInvite(qrPayload: text))
+            } catch {
+                Diagnostic.print("the invite text is not valid")
+                exit(64)
+            }
+        case .stored:
+            guard engine.currentStatus().group != nil else {
+                Diagnostic.print("the state file holds no group: give --create or --join")
+                exit(64)
+            }
+        }
+        if !engine.currentStatus().isSharing {
+            // A pause stored by an earlier --pause-after run must not carry over.
+            engine.setSharing(true, until: nil)
+        }
+
+        let status = engine.currentStatus()
+        emit("started", [
+            ("session", .string(engine.sessionID.description)),
+            ("hasGroup", .bool(status.group != nil)),
+            ("memberId", status.group.map { .string($0.myID.description) } ?? .null),
+            ("groupTag", status.group.map { .string($0.tag.hexString) } ?? .null),
+            ("groupFrom", .string(groupOrigin)),
+            ("statePersisted", .bool(options.statePath != nil))
+        ])
+        if let invite {
+            // Prints the group key: acceptable only because this is a throwaway test group.
+            emit("invite", [("text", .string(invite.qrPayload))])
+        }
+
+        let engine = self.engine
+        Task {
+            do {
+                try await engine.start()
+            } catch {
+                Diagnostic.print("engine refused to start: \(error)")
+            }
+        }
+
+        addTimer(every: 0.2) { $0.poll() }
+        addTimer(every: 10, initialDelay: 10) { $0.emitCounters() }
+        if let duration = options.duration {
+            addTimer(once: duration) { $0.finish(reason: "duration") }
+        }
+        if let pauseAfter = options.pauseAfter {
+            addTimer(once: pauseAfter) { $0.pause() }
+        }
+        for signalNumber in [SIGINT, SIGTERM] {
+            signal(signalNumber, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: queue)
+            source.setEventHandler { [weak self] in
+                self?.finish(reason: signalNumber == SIGINT ? "sigint" : "sigterm")
+            }
+            source.resume()
+            sources.append(source)
+        }
+        Diagnostic.print("running; stop with Ctrl-C")
+    }
+
+    private var groupOrigin: String {
+        switch options.group {
+        case .create: return "created"
+        case .join: return "joined"
+        case .stored: return "stateFile"
+        }
+    }
+
+    private func addTimer(every interval: TimeInterval, initialDelay: TimeInterval = 0, _ work: @escaping (Node) -> Void) {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + initialDelay, repeating: interval)
+        timer.setEventHandler { [weak self] in
+            guard let self, !self.finished else { return }
+            work(self)
+        }
+        timer.resume()
+        sources.append(timer)
+    }
+
+    private func addTimer(once delay: TimeInterval, _ work: @escaping (Node) -> Void) {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + delay)
+        timer.setEventHandler { [weak self] in
+            guard let self, !self.finished else { return }
+            work(self)
+        }
+        timer.resume()
+        sources.append(timer)
+    }
+
+    // MARK: - Monitoring (queue)
+
+    private func poll() {
+        let status = engine.currentStatus()
+        let diagnostics = engine.currentDiagnostics()
+        let counters = engine.currentGroupCounters()
+
+        if status.bluetooth != bluetooth {
+            bluetooth = status.bluetooth
+            if status.bluetooth == .ready { bluetoothEverReady = true }
+            emit("bluetooth", [("state", .string(String(describing: status.bluetooth)))])
+        }
+
+        linksSeen.formUnion(diagnostics.links.map(\.id))
+        if diagnostics.links.count != linkCount {
+            linkCount = diagnostics.links.count
+            emit("link", [
+                ("count", .int(diagnostics.links.count)),
+                ("links", .array(diagnostics.links.map { link in
+                    .object([
+                        ("role", .string(link.role == .central ? "central" : "peripheral")),
+                        ("rssi", .optional(link.rssi)),
+                        ("writeLimit", .optional(link.writeLimit)),
+                        ("hasNeighbour", .bool(link.neighbourSession != nil))
+                    ])
+                }))
+            ])
+        }
+
+        if status.nearbyLinkCount != neighbourCount {
+            neighbourCount = status.nearbyLinkCount
+            emit("neighbour", [("count", .int(status.nearbyLinkCount))])
+        }
+
+        if counters.accepted > accepted {
+            let t = now
+            let gap = lastAcceptedAt.map { t - $0 }
+            if let gap, let start = lastAcceptedAt {
+                gaps.append((start: start, length: gap))
+            }
+            let quietThreshold = Double(options.quietMillis) / 1000
+            accepted = counters.accepted
+            lastAcceptedAt = t
+            emit("packet", [
+                ("total", .int(counters.accepted)),
+                ("gap", .optional(gap, decimals: 3)),
+                ("quiet", .bool((gap ?? 0) > quietThreshold))
+            ])
+        }
+
+        let date = Date()
+        for friend in engine.currentFriends() where friendSnapshots[friend.id] != friend {
+            friendSnapshots[friend.id] = friend
+            emitFriend(friend, at: date)
+        }
+    }
+
+    /// Never prints the friend's name or coordinate: only the distance from this node's point.
+    private func emitFriend(_ friend: FriendState, at date: Date) {
+        let distance = friend.coordinate.map { Geo.distanceMeters(from: here, to: $0) }
+        let source: String
+        switch friend.source {
+        case .bluetooth: source = "bluetooth"
+        case .bridge: source = "bridge"
+        case .internet: source = "internet"
+        }
+        emit("friend", [
+            ("memberId", .string(friend.id.description)),
+            ("nameKnown", .bool(!friend.name.isEmpty)),
+            ("hasCoordinate", .bool(friend.coordinate != nil)),
+            ("distanceM", .optional(distance, decimals: 1)),
+            ("fixAgeS", .optional(friend.updatedAt.map { date.timeIntervalSince($0) }, decimals: 1)),
+            ("accuracyM", .optional(friend.accuracyMeters, decimals: 0)),
+            ("battery", .optional(friend.battery.map(Int.init))),
+            ("source", .string(source)),
+            ("paused", .bool(friend.isPaused))
+        ])
+    }
+
+    private func emitCounters() {
+        let diagnostics = engine.currentDiagnostics()
+        let counters = engine.currentGroupCounters()
+        emit("counters", [
+            ("mesh", .object([
+                ("sent", .int(diagnostics.framesSent)),
+                ("received", .int(diagnostics.framesReceived)),
+                ("relayed", .int(diagnostics.framesRelayed)),
+                ("dropped", .int(diagnostics.framesDropped))
+            ])),
+            ("group", .object([
+                ("accepted", .int(counters.accepted)),
+                ("otherGroup", .int(counters.otherGroup)),
+                ("decryptFailures", .int(counters.decryptFailures)),
+                ("malformed", .int(counters.malformed)),
+                ("replayed", .int(counters.replayed)),
+                ("fromTheFuture", .int(counters.fromTheFuture)),
+                ("ownPackets", .int(counters.ownPackets))
+            ]))
+        ])
+    }
+
+    private func pause() {
+        engine.setSharing(false, until: nil)
+        emit("sharing", [("on", .bool(false))])
+    }
+
+    // MARK: - Exit (queue)
+
+    private func finish(reason: String) {
+        guard !finished else { return }
+        poll()
+        finished = true
+        sources.forEach { $0.cancel() }
+        let counters = engine.currentGroupCounters()
+        engine.stop()
+
+        let lengths = gaps.map(\.length).sorted()
+        let longest = gaps.max { $0.length < $1.length }
+        let median: Double? = lengths.isEmpty ? nil : lengths.count % 2 == 1
+            ? lengths[lengths.count / 2]
+            : (lengths[lengths.count / 2 - 1] + lengths[lengths.count / 2]) / 2
+        let quietThreshold = Double(options.quietMillis) / 1000
+        let quiet = gaps.filter { $0.length > quietThreshold }
+
+        let exitCode: Int32 = !bluetoothEverReady ? 2 : (counters.accepted == 0 ? 3 : 0)
+        emit("summary", [
+            ("reason", .string(reason)),
+            ("runTimeS", .number(now, decimals: 3)),
+            ("packetsAccepted", .int(counters.accepted)),
+            ("maxGapS", .optional(longest?.length, decimals: 3)),
+            ("medianGapS", .optional(median, decimals: 3)),
+            ("maxGapStartT", .optional(longest?.start, decimals: 3)),
+            ("quietGaps", .int(quiet.count)),
+            ("quietThresholdMs", .int(options.quietMillis)),
+            ("linksSeen", .int(linksSeen.count)),
+            ("friendsSeen", .int(friendSnapshots.count)),
+            ("decryptFailures", .int(counters.decryptFailures)),
+            ("bluetoothEverReady", .bool(bluetoothEverReady)),
+            ("exitCode", .int(Int(exitCode)))
+        ])
+        exit(exitCode)
+    }
+}
