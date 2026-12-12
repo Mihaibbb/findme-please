@@ -29,7 +29,10 @@ struct ProximityConfig: Sendable, Equatable {
 
     /// One standard deviation of a single signal strength reading around the model, in dB
     /// (a typical figure indoors). The lower and upper bounds of an estimate are the estimate
-    /// moved by this many dB either way: about two thirds of real distances fall in between.
+    /// moved by this many dB either way: about two thirds of real distances fall in between,
+    /// for a phone held in the hand. The loss of a body or a pocket (5 to 10 dB, see
+    /// `referenceRSSI`) is not in the bounds: a phone carried that way reads as farther than
+    /// the upper bound says.
     var uncertaintyDB = 6.0
 
     /// Estimated-distance limits of the bands, in meters: touching, very close, close, near.

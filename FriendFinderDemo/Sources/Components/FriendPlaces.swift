@@ -115,7 +115,7 @@ enum FriendPlaces {
             }
             if let proximity = friend.proximity {
                 // The Bluetooth signal is a tier between ultra-wideband and GPS: the GPS distance
-                // stays only where it agrees with the band and says more than the band does.
+                // stays only where it agrees with the band.
                 let uncertainty = combinedUncertainty(me.accuracyMeters, friend.accuracyMeters)
                 if !proximity.gpsDistanceIsUseful(polar.distance, uncertaintyMeters: uncertainty),
                    let place = bandPlace(friend: friend, mine: mine) {

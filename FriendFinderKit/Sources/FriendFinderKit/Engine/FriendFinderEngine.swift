@@ -2321,9 +2321,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 noteMeetingMemberAppeared()
             }
         case .gone(let linkID):
-            guard readyLinks.removeValue(forKey: linkID) != nil else { return }
-            appendLog("link closed")
+            // A link that never finished its hello may still have readings and a mapping.
+            let wasReady = readyLinks.removeValue(forKey: linkID) != nil
             forgetProximity(ofLink: linkID)
+            guard wasReady else { return }
+            appendLog("link closed")
         }
         publishStatus()
         refreshDiagnostics()

@@ -61,9 +61,7 @@ struct RadarView: View {
                     ForEach(visibleSpots) { spot in
                         placePin(spot, radius: radius, center: center)
                     }
-                    ForEach(plotted) { place in
-                        friend(place, radius: radius, center: center)
-                    }
+                    friends(layout(radius: radius, center: center), radius: radius, center: center)
                     labels(radius: radius, center: center)
                     // After the discs and the names, so nothing ever hides where I am.
                     MeMarker(heading: heading)
@@ -139,34 +137,86 @@ struct RadarView: View {
         return (clearance.point, raw.isBeyond, clearance, raw.point)
     }
 
-    private func friend(_ place: FriendPlace, radius: CGFloat, center: CGPoint) -> some View {
-        let spot = spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center)
+    /// Where each plotted friend's disc is: laid out by `DiscArrangement`, the same rule as the map.
+    private struct Layout {
+        let friends: [FriendPlace]
+        let isBeyond: [Bool]
+        let placed: [DiscArrangement.Placed]
+
+        func placement(of id: FriendID) -> DiscArrangement.Placed? {
+            guard let index = friends.firstIndex(where: { $0.id == id }) else { return nil }
+            return placed.first { $0.members.contains(index) }
+        }
+    }
+
+    private func layout(radius: CGFloat, center: CGPoint) -> Layout {
+        let friends = plotted
+        let raw = friends.map {
+            RadarGeometry.point(distance: $0.distance ?? 0, bearing: $0.bearing ?? 0, scale: scale, radius: radius, center: center)
+        }
+        return Layout(
+            friends: friends, isBeyond: raw.map(\.isBeyond),
+            placed: DiscArrangement.arrange(points: raw.map(\.point), me: center, discRadius: FriendMarker.discSize / 2)
+        )
+    }
+
+    private func friends(_ layout: Layout, radius: CGFloat, center: CGPoint) -> some View {
+        ForEach(layout.placed, id: \.members) { placement in
+            friend(placement, layout: layout, radius: radius, center: center)
+        }
+    }
+
+    private func friend(_ placement: DiscArrangement.Placed, layout: Layout, radius: CGFloat, center: CGPoint) -> some View {
+        let clearance = NearMe.Clearance(point: placement.center, isDisplaced: placement.isDisplaced, direction: placement.direction)
+        let members = placement.members.map { layout.friends[$0] }
         return ZStack {
-            if spot.isBeyond {
-                // A small arrow just outside the ring: this friend is farther than the ring says.
-                Image(systemName: "arrowtriangle.up.fill")
-                    .font(.system(size: 11))
-                    .foregroundStyle(place.currentColor(at: Date()))
-                    .rotationEffect(.degrees(place.bearing ?? 0))
-                    .position(RadarGeometry.point(
-                        distance: 1, bearing: place.bearing ?? 0, scale: 1, radius: radius + 26, center: center
-                    ).point)
-                    .accessibilityHidden(true)
+            if placement.isBubble {
+                let lone = members.count == 1 ? members[0] : nil
+                if placement.isDisplaced {
+                    NearMeLeader(
+                        from: placement.trueCenter, clearance: clearance,
+                        color: lone?.currentColor(at: Date()) ?? .secondary, discRadius: DiscArrangement.bubbleSize / 2
+                    )
+                }
+                Button {
+                    onSelect(.friend(members[0].id))
+                } label: {
+                    FriendCountBubble(
+                        text: lone?.initials ?? "\(members.count)", tint: lone?.color,
+                        isSelected: members.contains { selection == .friend($0.id) }
+                    )
+                }
+                .buttonStyle(.plain)
+                .position(placement.center)
+            } else {
+                let place = members[0]
+                let isBeyond = layout.isBeyond[placement.members[0]]
+                if isBeyond {
+                    // A small arrow just outside the ring: this friend is farther than the ring says.
+                    Image(systemName: "arrowtriangle.up.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(place.currentColor(at: Date()))
+                        .rotationEffect(.degrees(place.bearing ?? 0))
+                        .position(RadarGeometry.point(
+                            distance: 1, bearing: place.bearing ?? 0, scale: 1, radius: radius + 26, center: center
+                        ).point)
+                        .accessibilityHidden(true)
+                }
+                if placement.isDisplaced {
+                    NearMeLeader(
+                        from: placement.trueCenter, clearance: clearance,
+                        color: place.currentColor(at: Date()), discRadius: FriendMarker.discSize / 2
+                    )
+                }
+                Button {
+                    onSelect(.friend(place.id))
+                } label: {
+                    FriendMarker(place: place, isSelected: selection == .friend(place.id), heading: heading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(isBeyond ? Strings.radarBeyond : "")
+                .position(placement.center)
             }
-            if spot.clearance.isDisplaced {
-                NearMeLeader(
-                    from: spot.trueCenter, clearance: spot.clearance,
-                    color: place.currentColor(at: Date()), discRadius: FriendMarker.discSize / 2
-                )
-            }
-            Button {
-                onSelect(.friend(place.id))
-            } label: {
-                FriendMarker(place: place, isSelected: selection == .friend(place.id), heading: heading)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(spot.isBeyond ? Strings.radarBeyond : "")
-            .position(spot.point)
         }
     }
 
@@ -186,19 +236,22 @@ struct RadarView: View {
     }
 
     /// Every friend's name, and the selected place's, above all markers and off my dot. The
-    /// selected one last, so it is on top of the others.
+    /// selected one last, so it is on top of the others. A friend inside a count bubble has no
+    /// name: the bubble stands for them.
     private func labels(radius: CGFloat, center: CGPoint) -> some View {
+        let layout = layout(radius: radius, center: center)
         let ordered = plotted.sorted { (selection == .friend($0.id) ? 1 : 0) < (selection == .friend($1.id) ? 1 : 0) }
-        let markers = plotted.map { place in
-            square(spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point, FriendMarker.footprint)
+        let markers = layout.placed.map { placement in
+            square(placement.center, placement.isBubble ? FriendCountBubble.footprint : FriendMarker.footprint)
         } + visibleSpots.map { placeSpot in
             square(spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center, discRadius: PlacePin.footprint / 2).point, PlacePin.footprint)
         }
         return NameLabelLayout(me: center, markers: markers) {
             ForEach(ordered) { place in
-                let point = spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point
-                FriendNameLabel(place: place, isSelected: selection == .friend(place.id))
-                    .labelAnchor(point, gap: FriendMarker.labelOffset, isPriority: selection == .friend(place.id))
+                if let placement = layout.placement(of: place.id), !placement.isBubble {
+                    FriendNameLabel(place: place, isSelected: selection == .friend(place.id))
+                        .labelAnchor(placement.center, gap: FriendMarker.labelOffset, isPriority: selection == .friend(place.id))
+                }
             }
             if case let .place(id) = selection, let placeSpot = visibleSpots.first(where: { $0.id == id }) {
                 let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center, discRadius: PlacePin.footprint / 2).point
@@ -217,7 +270,7 @@ struct RadarView: View {
     @ViewBuilder
     private func selectedLine(radius: CGFloat, center: CGPoint) -> some View {
         if let target = selectedTarget {
-            let end = spot(distance: target.distance, bearing: target.bearing, radius: radius, center: center, discRadius: target.discRadius).point
+            let end = selectedEnd(target, radius: radius, center: center)
             let line = Path { path in
                 path.move(to: center)
                 path.addLine(to: end)
@@ -229,6 +282,16 @@ struct RadarView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+
+    /// Where the line to the selection ends: at a friend's disc or bubble where it is drawn.
+    private func selectedEnd(
+        _ target: (distance: Double, bearing: Double, color: Color, discRadius: CGFloat), radius: CGFloat, center: CGPoint
+    ) -> CGPoint {
+        if case let .friend(id) = selection, let placement = layout(radius: radius, center: center).placement(of: id) {
+            return placement.center
+        }
+        return spot(distance: target.distance, bearing: target.bearing, radius: radius, center: center, discRadius: target.discRadius).point
     }
 
     private var selectedTarget: (distance: Double, bearing: Double, color: Color, discRadius: CGFloat)? {

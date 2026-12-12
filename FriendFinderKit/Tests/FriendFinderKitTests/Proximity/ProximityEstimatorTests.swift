@@ -196,10 +196,10 @@ import Testing
         #expect(ProximityBand.inRange.rangeMeters.upperBound == .infinity)
     }
 
-    @Test func aGPSDistanceWiderThanTheBandIsNotUseful() {
-        // "touching" with GPS saying 8 m and 10 m of uncertainty: consistent, but says less.
-        #expect(!proximity(.touching).gpsDistanceIsUseful(8, uncertaintyMeters: 10))
-        #expect(!proximity(.veryClose).gpsDistanceIsUseful(2, uncertaintyMeters: 5))
+    @Test func aGPSDistanceConsistentWithTheBandIsKeptHoweverWideItsUncertainty() {
+        // "touching" with GPS saying 8 m and 10 m of uncertainty: nothing contradicts the band.
+        #expect(proximity(.touching).gpsDistanceIsUseful(8, uncertaintyMeters: 10))
+        #expect(proximity(.veryClose).gpsDistanceIsUseful(2, uncertaintyMeters: 5))
         #expect(proximity(.touching).gpsDistanceIsUseful(0.4, uncertaintyMeters: 0.5))
     }
 
@@ -209,7 +209,7 @@ import Testing
         #expect(!proximity(.near).gpsDistanceIsUseful(2, uncertaintyMeters: 4))
     }
 
-    @Test func aGPSDistanceThatFitsAndIsNarrowEnoughIsKept() {
+    @Test func aGPSDistanceThatFitsTheBandIsKept() {
         #expect(proximity(.close).gpsDistanceIsUseful(5, uncertaintyMeters: 3))
         #expect(proximity(.close).gpsDistanceIsUseful(9, uncertaintyMeters: 3)) // just past the limit, within the uncertainty
         #expect(proximity(.near).gpsDistanceIsUseful(14, uncertaintyMeters: 8))

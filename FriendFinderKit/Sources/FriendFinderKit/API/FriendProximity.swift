@@ -69,9 +69,8 @@ public struct FriendProximity: Sendable, Equatable {
 
     /// Whether a distance computed from two GPS positions is worth showing next to this band.
     /// It is not when it contradicts the band (outside the band's range even after allowing for
-    /// the GPS uncertainty), and not when the GPS uncertainty is wider than the band itself
-    /// (a GPS distance of 8 m with 10 m of uncertainty says less than "touching"). The band
-    /// "in range" has no upper limit, so it never makes a consistent distance less useful.
+    /// the GPS uncertainty). A distance consistent with the band stays: it may say more than the
+    /// band does, and the person sees the band's words only when it does not.
     ///
     /// - Parameters:
     ///   - distance: GPS distance between the two phones, in meters.
@@ -79,7 +78,6 @@ public struct FriendProximity: Sendable, Equatable {
     public func gpsDistanceIsUseful(_ distance: Double, uncertaintyMeters: Double) -> Bool {
         let range = band.rangeMeters
         let uncertainty = max(0, uncertaintyMeters)
-        guard distance >= range.lowerBound - uncertainty, distance <= range.upperBound + uncertainty else { return false }
-        return range.upperBound.isInfinite || uncertainty <= range.upperBound - range.lowerBound
+        return distance >= range.lowerBound - uncertainty && distance <= range.upperBound + uncertainty
     }
 }

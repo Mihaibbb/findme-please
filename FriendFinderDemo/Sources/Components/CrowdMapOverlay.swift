@@ -31,6 +31,9 @@ struct CrowdMapOverlay: View {
 
     /// A step-aside spot is looked for at these distances from the cell's own spot, in points, in
     /// eight directions at each.
+    /// The space two badges keep between them, in points.
+    static let badgeGap: CGFloat = 4
+
     private static let stepDistances: [CGFloat] = [26, 38, 50, 62]
     private static let stepDirections: [(CGFloat, CGFloat)] = [
         (1, -1), (-1, -1), (1, 1), (-1, 1), (1, 0), (-1, 0), (0, -1), (0, 1)
@@ -94,8 +97,8 @@ struct CrowdMapOverlay: View {
             let side = CrowdStyle.badgeSize(spot.icon.level)
             guard let point = freeSpot(near: spot.point, side: side, blocked: blocked) else { continue }
             result.append(Placed(id: spot.icon.id, level: spot.icon.level, point: point))
-            // The next badge keeps a small gap from this one.
-            blocked.append(CGRect(x: point.x - side / 2 - 2, y: point.y - side / 2 - 2, width: side + 4, height: side + 4))
+            // The next badge keeps `badgeGap` from this one, whether it stays or steps aside.
+            blocked.append(CGRect(x: point.x - side / 2 - Self.badgeGap, y: point.y - side / 2 - Self.badgeGap, width: side + 2 * Self.badgeGap, height: side + 2 * Self.badgeGap))
         }
         return result
     }
