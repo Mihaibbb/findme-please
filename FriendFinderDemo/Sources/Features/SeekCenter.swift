@@ -89,7 +89,7 @@ final class SeekCenter {
 
     private func receiveSeen() {
         guard isAppActive else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptics.notice()
     }
 
     // MARK: Being searched for
@@ -118,7 +118,7 @@ final class SeekCenter {
     private func receiveSeek(from friend: FriendID) {
         let name = displayName(friend)
         if isAppActive {
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.notice()
             AccessibilityNotification.Announcement(Strings.seekIncomingTitle(name: name)).post()
         } else {
             notify(Strings.seekIncomingTitle(name: name), Strings.seekNotificationBody, friend)

@@ -90,7 +90,7 @@ final class AnnouncementCenter {
         }
         let active = isAppActive ?? (UIApplication.shared.applicationState == .active)
         if active {
-            UINotificationFeedbackGenerator().notificationOccurred(announcement.kind == .urgent ? .warning : .success)
+            Haptics.announcement(urgent: announcement.kind == .urgent)
             showBanner(announcement)
         }
         if !notifiedIDs.contains(announcement.id) {
@@ -115,7 +115,7 @@ final class AnnouncementCenter {
         bannerTask?.cancel()
         banner = announcement
         AccessibilityNotification.Announcement(
-            "\(Strings.announcementNotificationTitle(announcement.kind)). \(announcement.text)"
+            "\(Strings.announcementNotificationTitle(announcement.kind)). \(AnnouncementText.shown(announcement))"
         ).post()
         guard announcement.kind != .urgent else { return }
         bannerTask = Task { [weak self] in
@@ -132,8 +132,18 @@ final class AnnouncementCenter {
 
     /// The person opened the list: everything in it counts as read, and the banner goes.
     func markAllRead() {
-        dismissBanner()
-        let ids = list.map(\.id)
+        markRead(list.map(\.id), dismissesBanner: true)
+    }
+
+    /// The person opened the programme page: the programme changes in the list count as read,
+    /// the other announcements stay unread until the list itself is opened. A banner that is not
+    /// a programme change stays, because the person has not seen it.
+    func markProgrammeChangesRead() {
+        markRead(list.filter(AnnouncementText.isProgrammeChange).map(\.id), dismissesBanner: banner.map(AnnouncementText.isProgrammeChange) ?? false)
+    }
+
+    private func markRead(_ ids: [UInt64], dismissesBanner: Bool) {
+        if dismissesBanner { dismissBanner() }
         guard !ids.allSatisfy(readIDs.contains) else { return }
         readIDs.formUnion(ids)
         // Only ids still listed are worth keeping; expired ones never come back.
@@ -147,7 +157,7 @@ final class AnnouncementCenter {
         guard !isInPreview else { return }
         let content = UNMutableNotificationContent()
         content.title = Strings.announcementNotificationTitle(announcement.kind)
-        content.body = announcement.text
+        content.body = AnnouncementText.shown(announcement)
         content.sound = .default
         content.threadIdentifier = "announcements"
         content.userInfo = [Self.announcementIDKey: announcement.idHex, Self.announcementUrgentKey: announcement.kind == .urgent]

@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 56) and section 14 the seek notice (DECISIONS 57). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 56) section 14 the seek notice (DECISIONS 57) and section 15 the programme change line (DECISIONS 80). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -354,4 +354,46 @@ The frame is 80 bytes. A member who is not `to` ignores the packet after decrypt
 - **Group acceptance.** The seek frame is an ordinary group frame: rule 6 of section 6 applies to it per sending member, as for a ping. Neither sharing nor a pause is checked: a paused user receives, may acknowledge and may start a search.
 - **Trust.** The group key is shared, so any member can build a packet in another's name (DECISIONS, known limits); the packet only requests a notification and carries no coordinate.
 - **Logging.** The log says "seeking started", "seek received", "seek acknowledged", "seek seen", "seeking stopped"; never a member ID or a nonce. Counters are numbers only.
+
+## 15. Programme change line (`@p1`)
+
+A programme change is not a new frame. It is an ordinary signed announcement (section 11) of kind `1` (schedule change) whose text starts with one machine line. The signature, the relaying over Bluetooth, the 24-hour limit and the rejection of forged announcements are the ones of section 11; nothing in the frame or in the part changes.
+
+### Format
+
+The text is the machine line, then `\n`, then the human text:
+
+```
+@p1;<act>;<time>;<stage>\n<human text>
+```
+
+| Field | Value |
+| --- | --- |
+| `@p1` | The literal marker and version. Any other marker (`@p2`, `@P1`, no marker) is not a machine line. |
+| `<act>` | The id of an act of the programme built into the app (the demo build: `a01` to `a10`). Unknown: not a machine line. |
+| `<time>` | `HHmm`: exactly four ASCII digits, `0000` to `2359`, the new start. Or `x`: cancelled. Or `-`: as in the built-in programme. A time before `0600` belongs to the night of the same festival day (`0100` is after `2330`). The end moves with the start: the act keeps its length. |
+| `<stage>` | The id of a stage of the built-in programme (the demo build: `s1` Nexus Hall, `s2` Glow LED 360, `s3` Aura Lounge), or `-`: as in the built-in programme. Unknown: not a machine line. |
+
+At least one of `<time>` and `<stage>` is not `-`. The line has exactly four fields, ASCII only. The first line ends at the first `\n`; a text whose first line ends with `\r\n` is therefore not a machine line. A text that is not a machine line, for any reason, is an ordinary announcement and is shown whole, machine line included. A phone never rejects the announcement because of it.
+
+The human text is everything after the first `\n`, trimmed. It is what the banner, the notification and the list show. If it is empty, the phone shows a sentence made from the line ("DJ Faleză: anulat").
+
+Test vectors (accepted):
+
+| Line | Meaning |
+| --- | --- |
+| `@p1;a03;2330;-` | Act `a03` starts at 23:30, same stage. |
+| `@p1;a05;x;-` | Act `a05` is cancelled. |
+| `@p1;a02;2100;s2` | Act `a02` starts at 21:00 on stage `s2`. |
+| `@p1;a04;-;s1` | Act `a04` is on stage `s1` (its time is the built-in one). |
+
+Rejected, each shown as plain text: `@p1;a03;2530;-` (no such time), `@p1;a03;-;-` (nothing changes), `@p2;a03;2330;-` (other version), `@p1;a03;2330` (three fields), `@p1;zz9;2330;-` (unknown act), `@p1;a03;2330;-;` (five fields), `@p1;a03;930;-` (three digits), `@p1;a03;2330;s9` (unknown stage), `@p1;a03;２３３０;-` (non-ASCII digits), an empty line, a first line ending in `\r\n`, and the same line in an announcement of any kind other than 1.
+
+### What a phone shows
+
+The programme shown is derived, never stored: the built-in programme, plus the programme changes of the announcements valid now (section 11), recomputed when the list changes and at least every 30 s. When an announcement expires or leaves the list, its change goes with it.
+
+- **Newest decides alone.** For each act only the change of the newest announcement counts (the later `issuedAt`; at the same second, the larger announcement ID). Older changes of the same act are ignored whole. A `-` in the newest one means "as in the built-in programme", not "as in the older change". This is why a writer must always put the whole state of the act in the line (see "Writing a change" below).
+- **Marks.** A changed act shows the new start with the old one struck through, "Anulat", "mutat de pe `<stage>`" and "Actualizat la HH:mm" (the `issuedAt` of the deciding announcement).
+- **Limits.** An announcement is valid for at most 24 hours, so a change lasts at most that long; a phone keeps at most 32 announcements; a phone that joins late gets only the 8 newest announcements over Bluetooth (section 2); a phone that was off while the change was valid never sees it.
 

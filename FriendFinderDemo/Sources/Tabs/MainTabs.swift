@@ -23,7 +23,7 @@ struct MainTabs: View {
                 .tabItem { Label(Strings.tabFriends, systemImage: "person.2") }
                 .tag(AppTab.friends)
             if model.status.announcementsAvailable {
-                AnnouncementsScreen(center: model.announcements, isActive: model.selectedTab == .announcements)
+                AnnouncementsScreen(model: model, isActive: model.selectedTab == .announcements)
                     .tabItem { Label(Strings.tabAnnouncements, systemImage: "megaphone") }
                     .badge(unread)
                     .tag(AppTab.announcements)

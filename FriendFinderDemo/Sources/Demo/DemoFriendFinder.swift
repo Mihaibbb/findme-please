@@ -407,6 +407,15 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         ))
     }
 
+    /// "The organizer" sends `text` of `kind` now, valid 45 minutes, reported as received.
+    func announceNow(kind: AnnouncementKind, text: String) {
+        let now = Date().roundedDownToSecond
+        receive(Announcement(
+            id: UInt64.random(in: 1...UInt64.max), kind: kind, text: text,
+            issuedAt: now, expiresAt: now.addingTimeInterval(45 * 60)
+        ))
+    }
+
     // MARK: Unused in the demo
 
     func sendSOS() async {}

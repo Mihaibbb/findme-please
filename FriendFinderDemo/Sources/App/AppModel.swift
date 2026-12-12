@@ -63,6 +63,12 @@ enum AppTab: Hashable {
     case profile
 }
 
+/// The two pages of the Anunțuri tab, chosen with the switch at its top.
+enum AnnouncementsPage: Hashable {
+    case list
+    case programme
+}
+
 /// The two lists of the bottom panel.
 enum PanelSegment: Hashable {
     case people
@@ -123,6 +129,9 @@ final class AppModel {
     /// The tab in front. Asking for a compass, a friend on the map or the announcements switches
     /// it, so a notification lands on the right page.
     var selectedTab: AppTab = .map
+    /// The page of the Anunțuri tab in front. A programme change that arrives while the app is open
+    /// opens the tab on the programme; the person's own choice with the switch is kept otherwise.
+    var announcementsPage: AnnouncementsPage = .list
     /// The diagnostics sheet is open. Kept here, not in the views, so that opening a compass
     /// from a ping can close it.
     var showsDiagnostics = false {
@@ -421,11 +430,12 @@ final class AppModel {
         path = [.place(id)]
     }
 
-    /// Brings the announcements tab to the front, for example from a notification.
-    func openAnnouncements() {
+    /// Brings the announcements tab to the front, for example from a notification, on `page`.
+    func openAnnouncements(page: AnnouncementsPage = .list) {
         guard status.announcementsAvailable, status.group != nil else { return }
         closeCovers()
         path = []
+        announcementsPage = page
         selectedTab = .announcements
     }
 
@@ -447,13 +457,16 @@ final class AppModel {
     }
 
     /// What the person sees already shows an arriving announcement: the map, with its banner and
-    /// no compass over it, or the announcements list. A sheet covers both. Then an announcement
+    /// no compass over it, or the announcements list. A sheet covers both. (The programme page is
+    /// a page of the Anunțuri tab, not a sheet: it is no cover and never needs to be counted here.) Then an announcement
     /// needs no system banner too.
     var isAnnouncementBannerInFront: Bool {
         guard status.group != nil, status.announcementsAvailable, !hasCover, !showsCrowdConsent else { return false }
         switch selectedTab {
         case .map: return path.isEmpty
-        case .announcements: return true
+        // The programme page shows programme changes only; any other announcement still needs
+        // its system banner there.
+        case .announcements: return announcementsPage == .list
         case .friends, .profile: return false
         }
     }
