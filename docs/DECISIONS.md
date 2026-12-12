@@ -64,6 +64,7 @@ Cerute în conversație, peste ce spune DESIGN.md. Unde cele două diferă, intr
 | 42 | Modul de organizator se deblochează cu un cod lung; din el se derivă cheia de semnare și jetonul pentru backend. Organizatorul vede totaluri, celule și locuri, nu persoane. | Un panou cu poziția fiecărui participant. | Pozițiile sunt criptate pe grup și nu ajung la organizator sau la server; un panou cu persoane ar cere urmărirea tuturor. Personalul propriu poate fi văzut printr-un grup obișnuit. |
 | 43 | Pentru test, backend-ul rulează pe Mac-ul de dezvoltare, expus printr-un tunel Cloudflare temporar. | Găzduire permanentă acum. | Alegerea proprietarului. Adresa se schimbă la fiecare pornire; pentru demo trebuie o gazdă stabilă. |
 | 44 | Pentru demo, backend-ul va rula pe o mașină Oracle Cloud, pusă la punct de colegul care a preluat o parte din lucru. | Render, Fly.io, tunel permanent. | Alegerea proprietarului. |
+| 45 | Backend-ul găzduit stă în spatele lui Caddy, care ia singur certificatul, la un nume DuckDNS (`findme-nibiru.duckdns.org`). Portul backend-ului nu e publicat; Caddy șterge antetul `CF-Connecting-IP` venit de la client. | HTTP simplu către adresa IP, cu excepție de la regulile iOS; un nume `sslip.io`. | iOS refuză HTTP către o adresă publică, iar fără TLS jetonul de organizator ar circula în clar. Backend-ul preferă `CF-Connecting-IP` pentru limita de ritm; fără Cloudflare în față, un client l-ar putea falsifica. |
 
 ### Limite cunoscute, acceptate în demo
 

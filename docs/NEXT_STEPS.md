@@ -15,7 +15,7 @@ Două sesiuni lucrează în paralel din 12 dec 2026 seara. Ca să nu se calce:
 | 3. Ecranele pentru utilizator | sesiunea inițială | în lucru |
 | 4. Ecranele pentru organizator | sesiunea inițială | în lucru |
 | 5. Problemele deschise | sesiunea inițială | în lucru, odată cu pașii 2 și 3 |
-| 6. Găzduirea backend-ului | cine a preluat | pe o mașină Oracle Cloud, hotărât de proprietar pe 12 dec 2026 |
+| 6. Găzduirea backend-ului | cine a preluat | gata: `https://findme-nibiru.duckdns.org`, pe mașina Oracle Cloud; verificat din afară pe 12 dec 2026 |
 | 7. Documente de adus la zi | cine a preluat | de început; `HANDOFF.md` și `TESTS_DEVICE.md` după ce pașii 2–4 ajung în `main` |
 | 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | de început: instalare pe al doilea și al treilea iPhone, apoi criteriile M1 și M2 |
 
@@ -24,7 +24,7 @@ Cine a preluat: nu începe pașii 2–5 cât timp tabelul îi arată „în lucr
 Ce poți face imediat, fără să atingi codul la care se lucrează:
 
 - Instalarea din README pe Mac-ul tău și pe telefonul tău.
-- Pasul 6: backend-ul va rula pe o mașină Oracle Cloud. Imaginea Docker din `backend/Dockerfile` nu a fost construită niciodată: construiește-o și pornește-o întâi local. Pe mașină: HTTPS în față (aplicația nu acceptă HTTP decât în rețeaua locală), `FF_TRUST_PROXY=1` dacă e în spatele unui proxy, `FF_DATA_FILE` pe un disc care rămâne, și cele două valori de organizator generate cu `node backend/tools/organizer-keys.js --new`. Adresa și cheia publică de organizator intră apoi în `Local.xcconfig` (`FF_BACKEND_URL`, `FF_ORGANIZER_PUBKEY`).
+- Pasul 6 e făcut, vezi secțiunea lui mai jos. Cheia API și cheia publică de organizator pentru `Local.xcconfig` nu sunt în depozit: cere-le celui care a instalat backend-ul.
 - Pasul 8: cu două iPhone-uri, testele din `TESTS_DEVICE.md` pentru M1. Cu trei, puntea: un telefon în mod avion cu Bluetooth pornit, al doilea cu semnal lângă el, al treilea departe, cu Bluetooth oprit; al treilea trebuie să-l vadă pe primul cu sursa „prin alt telefon”.
 - Scrie în `TESTS_DEVICE.md` pașii pentru internet, punte și „Vino la mine”, pe modelul celor pentru M1.
 
@@ -145,7 +145,18 @@ Motorul și transportul, din testele pe telefon:
 
 ### 6. Găzduirea backend-ului
 
-Backend-ul rulează oriunde rulează Node 20. Până acum a fost pornit doar pe un Mac, expus printr-un tunel Cloudflare temporar. Pentru demo îi trebuie o adresă stabilă. Există `backend/Dockerfile`; construirea imaginii nu a fost încercată. Pașii și variabilele de mediu sunt în `backend/README.md`, inclusiv generarea codului de organizator.
+Făcut pe 12 dec 2026. Backend-ul rulează la `https://findme-nibiru.duckdns.org`, pe o mașină Oracle Cloud (ARM, un procesor, 6 GB de memorie), ca proiect Docker Compose din `backend/deploy/`: backend-ul, cu Caddy în față pentru HTTPS. Pașii de instalare și de actualizare sunt în `backend/README.md`, secțiunea „Hosting it”.
+
+Verificat din afară, cu `curl`: `/healthz`; refuzul fără cheia API; rutele de organizator cu și fără jeton; un loc salvat rămâne după repornirea backend-ului; un anunț semnat cu alt cod e refuzat, iar unul semnat corect e primit; limita de ritm ține și când clientul trimite antete de proxy falsificate.
+
+Neverificat: aplicația de pe telefon vorbind cu această adresă; repornirea mașinii (Docker pornește la boot și containerele au `restart: unless-stopped`, dar mașina nu a fost repornită).
+
+De știut:
+
+- Cheia API, cheia publică și jetonul de organizator sunt pe mașină, în `/opt/findme/backend/deploy/.env`. Codul de organizator e doar la cine a instalat backend-ul și nu e în depozit; fără el nu se pot semna anunțuri pentru această cheie publică.
+- Backend-ul pornește cu `FF_MIN_COUNT=1`, potrivit pentru teste cu câteva telefoane. Pentru eveniment: 3 sau mai mult, ca un număr să nu descrie niciodată un singur telefon.
+- În `Local.xcconfig`: `FF_BACKEND_URL = https:/$()/findme-nibiru.duckdns.org`, `FF_BACKEND_KEY` și, după ce pasul 2 adaugă variabila, `FF_ORGANIZER_PUBKEY`.
+- Numele e un subdomeniu DuckDNS gratuit. Dacă adresa mașinii se schimbă, se actualizează pe duckdns.org.
 
 ### 7. Documente de adus la zi
 
