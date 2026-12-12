@@ -26,6 +26,9 @@ struct FriendsScreen: View {
                     Button(Strings.leaveGroup, role: .destructive) { confirmLeave = true }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    DiagnosticsButton(model: model)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         model.showGroupCode()
                     } label: {

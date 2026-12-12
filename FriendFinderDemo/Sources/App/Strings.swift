@@ -51,6 +51,71 @@ enum Strings {
     static func accuracy(_ meters: Double) -> String { "±\(Int(meters.rounded())) m" }
     static func compassArrowLabel(distance: String) -> String { "Săgeată spre prieten, la \(distance)" }
 
+    // Diagnostics
+    static let diagnosticsTitle = "Diagnostic"
+    static let diagnosticsOpen = "Diagnostic"
+    static let diagnosticsCopy = "Copiază"
+    static let diagnosticsShare = "Trimite raportul"
+    static let diagSectionState = "Stare"
+    static let diagSectionLinks = "Legături"
+    static let diagSectionCounters = "Contoare"
+    static let diagSectionActivity = "Ultima activitate"
+    static let diagSectionLog = "Jurnal"
+    static let diagRunning = "Pornit"
+    static let diagBluetooth = "Bluetooth"
+    static let diagLocation = "Locație"
+    static let diagInternet = "Internet"
+    static let diagOpenLinks = "Legături deschise"
+    static let diagSharing = "Partajare"
+    static let diagGroupTag = "Etichetă grup"
+    static let diagMyID = "ID-ul meu"
+    static let diagLinksEmpty = "Nicio legătură Bluetooth deschisă."
+    static let diagLogEmpty = "Jurnalul este gol."
+    static let diagNoHello = "fără salut"
+    static let diagCentral = "central"
+    static let diagPeripheral = "periferic"
+    static let diagSent = "Trimise"
+    static let diagReceived = "Primite"
+    static let diagRelayed = "Retransmise"
+    static let diagDropped = "Pierdute"
+    static let diagLastBluetooth = "Ultimul cadru Bluetooth"
+    static let diagLastPacket = "Ultimul pachet internet"
+    static let diagLastPublish = "Ultima publicare internet"
+    static let diagLastError = "Ultima eroare internet"
+    static let diagNever = "niciodată"
+    static let yes = "da"
+    static let no = "nu"
+    static let sharingOn = "activă"
+    static let sharingPaused = "în pauză"
+    static func diagLink(rssi: Int?, writeLimit: Int?) -> String {
+        let signal = rssi.map { "\($0) dBm" } ?? "— dBm"
+        let limit = writeLimit.map { "\($0) B" } ?? "— B"
+        return "\(signal) · scriere \(limit)"
+    }
+    static func diagBluetoothStatus(_ status: BluetoothStatus) -> String {
+        switch status {
+        case .unknown: "necunoscut"
+        case .unsupported: "nesuportat"
+        case .unauthorized: "fără permisiune"
+        case .poweredOff: "oprit"
+        case .ready: "pregătit"
+        }
+    }
+    static func diagLocationStatus(_ status: LocationPermission) -> String {
+        switch status {
+        case .notDetermined: "nesetată"
+        case .denied: "refuzată"
+        case .whenInUse: "cât timp folosești aplicația"
+        case .always: "întotdeauna"
+        }
+    }
+    static func yesNo(_ value: Bool) -> String { value ? yes : no }
+    /// Relative age of an optional moment; "niciodată" when it never happened.
+    static func diagAge(of date: Date?, now: Date) -> String {
+        guard let date else { return diagNever }
+        return age(seconds: now.timeIntervalSince(date))
+    }
+
     // Status
     static let startFailed = "Nu am putut porni: verifică permisiunile pentru Bluetooth și locație."
 

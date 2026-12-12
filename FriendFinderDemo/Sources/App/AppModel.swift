@@ -7,6 +7,7 @@ final class AppModel {
     private(set) var friends: [FriendState] = []
     private(set) var me = SelfState()
     private(set) var status = FriendFinderStatus()
+    private(set) var diagnostics = Diagnostics()
     /// Romanian message for the last failed action, if any.
     var errorMessage: String?
     /// QR text of the invite being shown, if any.
@@ -26,6 +27,9 @@ final class AppModel {
             },
             Task { [weak self, finder] in
                 for await value in finder.status { self?.status = value }
+            },
+            Task { [weak self, finder] in
+                for await value in finder.diagnostics { self?.diagnostics = value }
             },
         ]
     }

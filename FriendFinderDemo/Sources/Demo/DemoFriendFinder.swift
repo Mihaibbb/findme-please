@@ -110,9 +110,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     }
 
     var diagnostics: AsyncStream<Diagnostics> {
-        AsyncStream { continuation in
-            continuation.yield(Diagnostics())
-        }
+        Self.ticking { now in Self.diagnostics(at: now) }
     }
 
     // MARK: Unused in the demo
@@ -156,6 +154,38 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
                 battery: 35, accuracyMeters: 20, isPaused: false
             ),
         ]
+    }
+
+    /// Counters grow with wall-clock time; the log is a fixed script that ends with a tick-based line.
+    private static func diagnostics(at now: Date) -> Diagnostics {
+        let t = Int(now.timeIntervalSinceReferenceDate)
+        let tick = t % 100_000
+        let hello = now.addingTimeInterval(-90)
+        return Diagnostics(
+            links: [
+                Diagnostics.Link(
+                    id: "demo-link-1", role: .central,
+                    rssi: -58 - (t % 7), writeLimit: 182, neighbourSession: "a1b2c3d4e5f60718"
+                ),
+                Diagnostics.Link(id: "demo-link-2", role: .peripheral, rssi: -81, writeLimit: 20),
+            ],
+            framesSent: tick,
+            framesReceived: tick * 2 / 3,
+            framesRelayed: tick / 5,
+            framesDropped: tick / 40,
+            lastBluetoothFrameAt: now.addingTimeInterval(-Double(t % 4)),
+            lastInternetPacketAt: now.addingTimeInterval(-Double(t % 25)),
+            lastInternetPublishAt: now.addingTimeInterval(-Double(t % 15)),
+            lastInternetError: nil,
+            recentLog: [
+                "ble: central link opened demo-link-1",
+                "ble: peripheral link opened demo-link-2",
+                "ble: hello from a1b2c3d4 (\(hello.formatted(.iso8601.time(includingFractionalSeconds: false))))",
+                "net: publish ok",
+                "ble: frame relayed for 00000000000000b2",
+                "net: packet received, \(tick % 60) pending",
+            ]
+        )
     }
 
     // MARK: Helpers

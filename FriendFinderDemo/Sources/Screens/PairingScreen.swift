@@ -5,6 +5,17 @@ struct PairingScreen: View {
     @State private var isScanning = false
 
     var body: some View {
+        NavigationStack {
+            content
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        DiagnosticsButton(model: model)
+                    }
+                }
+        }
+    }
+
+    private var content: some View {
         VStack(spacing: 20) {
             Spacer()
             Text(Strings.pairingGreeting(model.status.displayName)).font(.title2)
