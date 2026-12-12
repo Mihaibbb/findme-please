@@ -95,7 +95,7 @@ final class AnnouncementCenter {
         bannerTask?.cancel()
         banner = announcement
         AccessibilityNotification.Announcement(
-            "\(Strings.announcementNotificationTitle(announcement.kind)). \(announcement.text)"
+            "\(Strings.announcementNotificationTitle(announcement.kind)). \(AnnouncementText.shown(announcement))"
         ).post()
         guard announcement.kind != .urgent else { return }
         bannerTask = Task { [weak self] in
@@ -127,7 +127,7 @@ final class AnnouncementCenter {
         guard !isInPreview else { return }
         let content = UNMutableNotificationContent()
         content.title = Strings.announcementNotificationTitle(announcement.kind)
-        content.body = announcement.text
+        content.body = AnnouncementText.shown(announcement)
         content.sound = .default
         content.threadIdentifier = "announcements"
         content.userInfo = [Self.announcementIDKey: announcement.idHex]

@@ -43,7 +43,7 @@ struct AnnouncementBanner: View {
                     Text(Strings.announcementNotificationTitle(announcement.kind))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(isUrgent ? Color.white.opacity(0.9) : .secondary)
-                    Text(announcement.text)
+                    Text(AnnouncementText.shown(announcement))
                         .font(.body)
                         .foregroundStyle(isUrgent ? .white : .primary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -136,7 +136,7 @@ struct AnnouncementRow: View {
                 Image(systemName: AnnouncementStyle.symbol(announcement.kind))
             }
             .foregroundStyle(AnnouncementStyle.color(announcement.kind))
-            Text(announcement.text)
+            Text(AnnouncementText.shown(announcement))
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
             Text("\(Strings.age(seconds: now.timeIntervalSince(announcement.issuedAt))) · \(Strings.announcementValidUntil(announcement.expiresAt))")

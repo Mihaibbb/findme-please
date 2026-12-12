@@ -61,6 +61,9 @@ struct MapScreen: View {
                 .sheet(isPresented: $model.showsAnnouncements) {
                     AnnouncementsScreen(center: model.announcements) { model.showsAnnouncements = false }
                 }
+                .sheet(isPresented: $model.showsProgramme) {
+                    ProgrammeScreen(center: model.announcements) { model.showsProgramme = false }
+                }
                 .sheet(isPresented: $model.showsOrganizer) {
                     OrganizerEntryView(finder: model.finder)
                 }
@@ -142,7 +145,7 @@ struct MapScreen: View {
             if model.status.announcementsAvailable, let announcement = model.announcements.banner {
                 AnnouncementBanner(
                     announcement: announcement,
-                    onOpen: { model.showsAnnouncements = true },
+                    onOpen: { if AnnouncementText.isProgrammeChange(announcement) { model.showsProgramme = true } else { model.showsAnnouncements = true } },
                     onDismiss: { model.announcements.dismissBanner() }
                 )
                 .padding(.horizontal)
@@ -292,6 +295,9 @@ struct MapScreen: View {
                             unreadAnnouncements > 0 ? Strings.announcementsMenuUnread(unreadAnnouncements) : Strings.announcementsMenu,
                             systemImage: unreadAnnouncements > 0 ? "megaphone.fill" : "megaphone"
                         )
+                    }
+                    Button { model.showsProgramme = true } label: {
+                        Label(Strings.programmeMenu, systemImage: "calendar")
                     }
                 }
             }

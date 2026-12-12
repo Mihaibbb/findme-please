@@ -384,6 +384,34 @@ enum Strings {
     static let announcementOpenList = "Vezi toate anunțurile"
     static let moreMenuUnread = "Mai multe. Ai anunțuri necitite."
 
+    // Programme
+    static let programmeTitle = "Program"
+    static let programmeMenu = "Program"
+    static let programmeIntro = "Programul se actualizează singur, și fără internet."
+    static let programmeCancelled = "Anulat"
+    /// "mutat de pe Scena Principală".
+    static func programmeMovedFrom(_ stage: String) -> String { "mutat de pe \(stage)" }
+    /// "Actualizat la 21:04". The app cannot tell whether it came over Bluetooth or the internet.
+    static func programmeUpdatedAt(_ date: Date) -> String {
+        "Actualizat la \(date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ro_RO"))))"
+    }
+    static func programmeWasAt(_ time: String) -> String { "înainte la \(time)" }
+    static let programmeOpenHint = "Deschide programul"
+    /// Shown for a programme change sent without human text.
+    static func programmeChangeSummary(_ change: ProgrammeChange, in programme: Programme) -> String {
+        let name = programme.act(change.actID)?.name ?? change.actID
+        var parts: [String] = []
+        switch change.start {
+        case .unchanged: break
+        case .cancelled: parts.append("anulat")
+        case let .at(minutes): parts.append("începe la \(ProgrammeTime.clock(minutes))")
+        }
+        if let stageID = change.stageID, let stage = programme.stage(stageID) {
+            parts.append("pe \(stage.name)")
+        }
+        return "\(name): \(parts.joined(separator: ", "))"
+    }
+
     // Menu
     static let organizerMenu = "Organizator"
 

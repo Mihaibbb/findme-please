@@ -104,6 +104,7 @@ final class AppModel {
     var showsDiagnostics = false
     /// The announcements list, the organizer screens and the crowd consent card are open.
     var showsAnnouncements = false
+    var showsProgramme = false
     var showsOrganizer = false
     var showsCrowdConsent = false
     /// This phone created the group it is in (it did not join). UI state only: it decides who is
@@ -344,6 +345,7 @@ final class AppModel {
         showsPermissions = false
         showsDiagnostics = false
         showsAnnouncements = false
+        showsProgramme = false
         showsOrganizer = false
         pings.dismissBanner()
     }
@@ -456,6 +458,7 @@ final class AppModel {
         showsPermissions = false
         showsDiagnostics = false
         showsAnnouncements = false
+        showsProgramme = false
         showsCrowdConsent = false
         selection = nil
         panelExpanded = false
