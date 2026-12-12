@@ -157,7 +157,7 @@ struct ProximityView: View {
                 .animation(.spring(duration: 0.6), value: fraction)
             // Me, named, so the dot is not read as the friend: the ring is where she is.
             Circle()
-                .fill(.blue)
+                .fill(BrandTheme.active.me)
                 .frame(width: 18, height: 18)
                 .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
                 .overlay {

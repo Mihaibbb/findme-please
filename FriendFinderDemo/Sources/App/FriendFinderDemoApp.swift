@@ -7,6 +7,7 @@ struct FriendFinderDemoApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: delegate.model)
+                .tint(BrandTheme.active.primary)
         }
     }
 }

@@ -342,7 +342,7 @@ private struct PlacePreview: View {
             }
         }
         .padding()
-        .background(Color.teal.opacity(0.2))
+        .background(BrandTheme.active.highlight.opacity(0.2))
     }
 }
 

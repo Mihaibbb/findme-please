@@ -233,7 +233,7 @@ private struct PanelPreview: View {
                 expandedHeight: 320
             )
         }
-        .background(Color.teal.opacity(0.3))
+        .background(BrandTheme.active.highlight.opacity(0.3))
     }
 }
 

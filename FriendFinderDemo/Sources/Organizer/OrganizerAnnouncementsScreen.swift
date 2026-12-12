@@ -156,7 +156,7 @@ struct OrganizerAnnouncementsScreen: View {
                 }
                 .font(.headline)
                 // A plain row button keeps its colours when disabled; dim it by hand.
-                .foregroundStyle(model.canSend ? Color.accentColor : Color.secondary)
+                .foregroundStyle(model.canSend ? BrandTheme.active.primary : Color.secondary)
             }
             .disabled(!model.canSend)
         } footer: {

@@ -116,5 +116,5 @@ struct RadarCrowdLayer: View {
 #Preview("Legendă") {
     CrowdLegend()
         .padding()
-        .background(Color.teal.opacity(0.3))
+        .background(BrandTheme.active.highlight.opacity(0.3))
 }
