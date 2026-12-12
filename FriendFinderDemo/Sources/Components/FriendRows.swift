@@ -74,6 +74,27 @@ struct PingSwipeAction: View {
     }
 }
 
+/// The visible "Vino la mine" button at the end of a friend's row in "Prieteni", the same action
+/// and cooldown as the swipe, for people who do not know to swipe. A bare icon, 44 pt wide.
+struct PingRowButton: View {
+    let model: AppModel
+    let friend: FriendID
+
+    var body: some View {
+        let sent = model.pings.isCoolingDown(friend, at: Date())
+        Button {
+            model.pings.send(to: friend)
+        } label: {
+            Image(systemName: sent ? "checkmark" : "hand.wave.fill")
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(sent)
+        .accessibilityLabel(sent ? Strings.pingSent : Strings.pingButton)
+    }
+}
+
 struct FreshnessDot: View {
     let freshness: Freshness?
     var size: CGFloat = 14
@@ -124,7 +145,7 @@ struct FriendsEmptyState: View {
                     .foregroundStyle(.secondary)
                 if model.isGroupCreator {
                     Button(Strings.showGroupCode) { model.showGroupCode() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.ffProminent)
                 }
             }
         }

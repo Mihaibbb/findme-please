@@ -68,7 +68,7 @@ struct OrganizerPlacesScreen: View {
             Button(OrganizerStrings.tryAgain) {
                 Task { await model.retryServer() }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.ffGlass)
             .disabled(model.isLoadingStats)
         }
     }

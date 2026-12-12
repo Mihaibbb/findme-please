@@ -16,7 +16,7 @@ struct NameScreen: View {
                 .submitLabel(.continue)
                 .onSubmit(submit)
             Button(Strings.nameContinue, action: submit)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.ffProminent)
                 .controlSize(.large)
                 .disabled(trimmed.isEmpty)
             Spacer()

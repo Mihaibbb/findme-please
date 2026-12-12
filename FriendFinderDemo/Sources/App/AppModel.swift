@@ -58,6 +58,14 @@ enum CompassTarget: Hashable {
     case meetingPoint
 }
 
+/// The four tabs at the bottom of the screen.
+enum AppTab: Hashable {
+    case map
+    case friends
+    case announcements
+    case profile
+}
+
 /// The two lists of the bottom panel.
 enum PanelSegment: Hashable {
     case people
@@ -122,19 +130,19 @@ final class AppModel {
     }
     /// True once the person has finished the permissions screen. UI state only.
     private(set) var permissionsCompleted: Bool
-    /// The permissions checklist sheet and the diagnostics sheet are open. Kept here, not in the
-    /// views, so that opening a compass from a ping can close them.
-    var showsPermissions = false {
-        didSet { coversChanged() }
-    }
+    /// The tab in front. Asking for a compass, a friend on the map or the announcements switches
+    /// it, so a notification lands on the right page.
+    var selectedTab: AppTab = .map
+    /// The diagnostics sheet is open. Kept here, not in the views, so that opening a compass
+    /// from a ping can close it.
     var showsDiagnostics = false {
         didSet { coversChanged() }
     }
-    /// The announcements list, the organizer screens and the crowd consent card are open.
-    var showsAnnouncements = false {
+    /// The organizer's panel (or the code entry, while locked) and the announcement composer.
+    var showsOrganizer = false {
         didSet { coversChanged() }
     }
-    var showsOrganizer = false {
+    var showsOrganizerComposer = false {
         didSet { coversChanged() }
     }
     /// The sheet that asks for the meeting point's name is open, for this place.
@@ -290,11 +298,14 @@ final class AppModel {
     var drawsCrowdLayer: Bool { status.crowdAvailable && showsCrowdLayer }
 
     /// Selects a friend or a place, or clears the selection with `nil`. Selecting asks the map
-    /// to frame it, also when it was already selected.
+    /// to frame it, also when it was already selected, and brings the map tab to the front.
     func select(_ new: MapSelection?) {
         meeting.selectionCleared()
         selection = new
-        if new != nil { selectionRequest &+= 1 }
+        if new != nil {
+            selectionRequest &+= 1
+            selectedTab = .map
+        }
     }
 
     /// A friend's name from the list, or the last one known for a friend who left it.
@@ -429,10 +440,9 @@ final class AppModel {
     /// notification is in view.
     private func closeCovers() {
         shownQR = nil
-        showsPermissions = false
         showsDiagnostics = false
-        showsAnnouncements = false
         showsOrganizer = false
+        showsOrganizerComposer = false
         pings.dismissBanner()
     }
 
@@ -440,6 +450,7 @@ final class AppModel {
     func openCompass(_ id: FriendID) {
         guard status.group != nil else { return }
         closeCovers()
+        selectedTab = .map
         // Coming back from the compass leaves this friend selected on the map.
         select(.friend(id))
         panelExpanded = false
@@ -449,17 +460,18 @@ final class AppModel {
     /// Opens the compass toward a place.
     func openPlaceCompass(_ id: String) {
         guard status.group != nil else { return }
+        selectedTab = .map
         select(.place(id))
         panelExpanded = false
         path = [.place(id)]
     }
 
-    /// Opens the announcements list, for example from a notification.
+    /// Brings the announcements tab to the front, for example from a notification.
     func openAnnouncements() {
         guard status.announcementsAvailable, status.group != nil else { return }
         closeCovers()
         path = []
-        showsAnnouncements = true
+        selectedTab = .announcements
     }
 
     func pauseSharing(_ duration: PauseDuration) {
@@ -472,17 +484,23 @@ final class AppModel {
 
     // MARK: Covers
 
-    /// A sheet is up over the main screen (the group code, permissions, diagnostics,
-    /// announcements, organizer). The consent card waits for it to close: only one sheet can be
-    /// presented at a time, and a second one asked for meanwhile is dropped.
+    /// A sheet is up over the tabs (the group code, diagnostics, the organizer screens). The
+    /// consent card waits for it to close: only one sheet can be presented at a time, and a
+    /// second one asked for meanwhile is dropped.
     var hasCover: Bool {
-        shownQR != nil || showsPermissions || showsDiagnostics || showsAnnouncements || showsOrganizer || meetingDraft != nil
+        shownQR != nil || showsDiagnostics || showsOrganizer || showsOrganizerComposer || meetingDraft != nil
     }
 
-    /// The announcement banner of the main screen is what the person sees: the map is in front,
-    /// with no sheet and no compass over it. Then an announcement needs no system banner too.
+    /// What the person sees already shows an arriving announcement: the map, with its banner and
+    /// no compass over it, or the announcements list. A sheet covers both. Then an announcement
+    /// needs no system banner too.
     var isAnnouncementBannerInFront: Bool {
-        status.group != nil && status.announcementsAvailable && path.isEmpty && !hasCover && !showsCrowdConsent
+        guard status.group != nil, status.announcementsAvailable, !hasCover, !showsCrowdConsent else { return false }
+        switch selectedTab {
+        case .map: return path.isEmpty
+        case .announcements: return true
+        case .friends, .profile: return false
+        }
     }
 
     private func coversChanged() {
@@ -615,9 +633,10 @@ final class AppModel {
         finder.leaveGroup()
         setGroupCreator(false)
         shownQR = nil
-        showsPermissions = false
         showsDiagnostics = false
-        showsAnnouncements = false
+        showsOrganizer = false
+        showsOrganizerComposer = false
+        selectedTab = .map
         consentOfferTask?.cancel()
         consentOfferTask = nil
         showsCrowdConsent = false
@@ -629,6 +648,33 @@ final class AppModel {
     private func setGroupCreator(_ value: Bool) {
         isGroupCreator = value
         defaults.set(value, forKey: Self.groupCreatorKey)
+    }
+
+    // MARK: Organizer switch
+
+    /// The Profil switch "Mod organizator" turned on. Already unlocked: nothing to do. With a
+    /// throwaway demo code in the build, unlocks with it; if that fails, or without one, opens
+    /// the code entry. The code is not kept here.
+    func turnOrganizerOn() {
+        guard !status.isOrganizer else { return }
+        guard status.announcementsAvailable, let code = Composition.demoOrganizerCode() else {
+            showsOrganizer = true
+            return
+        }
+        let finder = finder
+        Task { [weak self] in
+            // Deriving the key takes a moment; off the main actor, as the entry screen does.
+            let unlocked = await Task.detached { finder.unlockOrganizer(code: code) }.value
+            if !unlocked { self?.showsOrganizer = true }
+        }
+    }
+
+    /// The switch turned off, after the question: leaves organizer mode and the package forgets
+    /// the code on this phone.
+    func turnOrganizerOff() {
+        showsOrganizer = false
+        showsOrganizerComposer = false
+        finder.lockOrganizer()
     }
 
     // MARK: Precision finding

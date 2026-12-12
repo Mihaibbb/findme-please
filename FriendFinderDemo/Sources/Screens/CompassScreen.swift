@@ -87,7 +87,7 @@ struct CompassScreen: View {
                 .font(.title3)
                 .multilineTextAlignment(.center)
             Button(Strings.compassBack) { dismiss() }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.ffProminent)
                 .controlSize(.large)
         }
         .padding(.top, 40)
@@ -282,7 +282,7 @@ struct PlaceCompassScreen: View {
                             .font(.title3)
                             .multilineTextAlignment(.center)
                         Button(Strings.compassBack) { dismiss() }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.ffProminent)
                             .controlSize(.large)
                     }
                     .padding(.top, 40)

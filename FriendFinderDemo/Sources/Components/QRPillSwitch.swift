@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The two halves of the QR screen.
 enum QRMode: Hashable {
@@ -9,7 +10,8 @@ enum QRMode: Hashable {
 }
 
 /// A two-pill switch in the manner of a payment app's "receive / pay" switch: both pills are
-/// outlined, and a filled capsule slides from one to the other (a matched geometry effect).
+/// outlined, and a filled capsule slides from one to the other: Liquid Glass that morphs between
+/// the pills from iOS 26, a matched geometry effect before (see `glassThumb`).
 /// With Reduce Motion on the capsule jumps. Each pill is at least 52 pt tall; at accessibility
 /// text sizes the pills stack, so neither label is cut.
 struct QRPillSwitch: View {
@@ -27,30 +29,28 @@ struct QRPillSwitch: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8))
             : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-            ForEach(pills, id: \.mode) { pill in
-                Button { select(pill.mode) } label: {
-                    Label(pill.title, systemImage: pill.symbol)
-                        .font(.headline)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(selection == pill.mode ? Color.white : Color.accentColor)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .padding(.horizontal, 12)
-                        .background {
-                            ZStack {
+        GlassContainer(spacing: 8) {
+            layout {
+                ForEach(pills, id: \.mode) { pill in
+                    Button { select(pill.mode) } label: {
+                        Label(pill.title, systemImage: pill.symbol)
+                            .font(.headline)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(selection == pill.mode ? Color.white : Color.accentColor)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .padding(.horizontal, 12)
+                            .background {
                                 Capsule().strokeBorder(Color.accentColor, lineWidth: 1.5)
-                                if selection == pill.mode {
-                                    Capsule()
-                                        .fill(Color.accentColor)
-                                        .matchedGeometryEffect(id: "thumb", in: thumb)
-                                }
                             }
-                        }
-                        .contentShape(Capsule())
+                            // The filled capsule: glass that morphs from one pill to the other
+                            // on iOS 26, an opaque sliding capsule before that.
+                            .glassThumb(selection == pill.mode, tint: .accentColor, in: thumb)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selection == pill.mode ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == pill.mode ? .isSelected : [])
             }
         }
         .accessibilityElement(children: .contain)
@@ -59,6 +59,7 @@ struct QRPillSwitch: View {
 
     private func select(_ mode: QRMode) {
         guard mode != selection else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if reduceMotion {
             selection = mode
         } else {

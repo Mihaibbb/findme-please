@@ -66,7 +66,7 @@ struct CrowdConsentCard: View {
         Button { onAnswer(!isOn) } label: {
             Text(isOn ? Strings.consentStop : Strings.consentStart).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.ffProminent)
         .controlSize(.large)
     }
 
@@ -74,7 +74,7 @@ struct CrowdConsentCard: View {
         Button { onClose() } label: {
             Text(isOn ? Strings.consentKeep : Strings.consentLater).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.ffGlass)
         .controlSize(.large)
     }
 }

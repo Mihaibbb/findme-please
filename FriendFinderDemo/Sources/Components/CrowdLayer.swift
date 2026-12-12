@@ -100,15 +100,14 @@ struct CrowdLegend: View {
         // One row when it fits, otherwise one level per line; the words are never cut.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) { items }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.regularMaterial, in: Capsule())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .glassCapsule()
             VStack(alignment: .leading, spacing: 3) { items }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .glassRounded(14)
         }
-        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Strings.crowdLegendLabel)

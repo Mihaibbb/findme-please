@@ -19,7 +19,7 @@ struct PingButton: View {
                 )
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.ffProminent)
             .controlSize(.large)
             .disabled(isSent)
             if showsExplanation {
@@ -44,7 +44,7 @@ struct PingBannerView: View {
                 Text(Strings.pingBannerTitle(name: banner.name))
                     .font(.headline)
                 Button(Strings.pingShowMe, action: onShow)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ffProminent)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: onDismiss) {

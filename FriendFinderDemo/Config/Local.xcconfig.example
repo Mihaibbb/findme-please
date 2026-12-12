@@ -19,3 +19,9 @@ FF_BACKEND_KEY =
 // Announcements are shown only when signed by it, and only its code unlocks organizer mode.
 // Leave empty for no announcements. It is public: the secret code never goes here.
 FF_ORGANIZER_PUBKEY =
+
+// Optional, for a demo: a throwaway organizer code, so the Profil switch "Mod organizator"
+// unlocks with one tap and asks for nothing. A throwaway demo code only, never the real
+// organizer code: it is compiled into the app's Info.plist, and this file is not in the
+// repository. Leave empty and the switch asks for the code.
+FF_DEMO_ORGANIZER_CODE =

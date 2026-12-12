@@ -272,7 +272,7 @@ struct SelectedPlaceCard: View {
                 .lineLimit(1)
                 .fixedSize()
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.ffProminent)
         .controlSize(compact ? .regular : .large)
         .disabled(spot.distance == nil)
     }

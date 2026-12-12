@@ -46,7 +46,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// - `-FFDemoConsent YES`: shows the crowd consent card, as on the first visit; without it the
 ///   card counts as already shown.
 /// - `-FFDemoBanner urgent|info`: an announcement of that kind arrives 2 s after launch.
-/// - `-FFDemoAnnouncements YES`: opens the announcements list.
+/// - `-FFDemoAnnouncements YES`: opens the announcements tab.
+/// - `-FFDemoTab map|friends|announcements|profile`: opens that tab.
+/// - `-FFDemoOrganizer YES`: organizer mode is unlocked at launch, as after the Profil switch.
+/// - `-FFDemoProfileScroll bottom`: the Profil page scrolls to its last row.
 /// - `-FFDemoNoVenue YES`: no backend: no crowd layer, places or announcements.
 /// - `-FFDemoHeading none`: the phone gives no heading, as with an uncalibrated compass.
 /// - `-FFDemoNear YES`: Ana stands 6 m away, inside the GPS limit.
@@ -66,6 +69,8 @@ struct DemoLaunch {
     var consent = false
     var banner: AnnouncementKind?
     var announcements = false
+    var tab: AppTab?
+    var organizer = false
     var noVenue = false
     var hasHeading = true
     var friendIsNear = false
@@ -99,6 +104,14 @@ struct DemoLaunch {
         default: break
         }
         launch.announcements = defaults.bool(forKey: "FFDemoAnnouncements")
+        launch.organizer = defaults.bool(forKey: "FFDemoOrganizer")
+        switch defaults.string(forKey: "FFDemoTab") {
+        case "map": launch.tab = .map
+        case "friends": launch.tab = .friends
+        case "announcements": launch.tab = .announcements
+        case "profile": launch.tab = .profile
+        default: break
+        }
         launch.noVenue = defaults.bool(forKey: "FFDemoNoVenue")
         launch.hasHeading = defaults.string(forKey: "FFDemoHeading") != "none"
         launch.friendIsNear = defaults.bool(forKey: "FFDemoNear")
@@ -167,8 +180,14 @@ struct DemoLaunch {
         if announcements {
             Task { @MainActor [weak model] in
                 try? await Task.sleep(for: .seconds(1))
-                model?.showsAnnouncements = true
+                model?.selectedTab = .announcements
             }
+        }
+        if let tab {
+            model.selectedTab = tab
+        }
+        if organizer {
+            _ = model.finder.unlockOrganizer(code: DemoFriendFinder.organizerCode)
         }
         if showsGroupCode {
             // Set before the first status arrives, as `createGroup()` does.

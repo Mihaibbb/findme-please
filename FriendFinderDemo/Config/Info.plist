@@ -24,6 +24,8 @@
 	<string>$(FF_BACKEND_KEY)</string>
 	<key>FFBackendURL</key>
 	<string>$(FF_BACKEND_URL)</string>
+	<key>FFDemoOrganizerCode</key>
+	<string>$(FF_DEMO_ORGANIZER_CODE)</string>
 	<key>FFOrganizerPublicKey</key>
 	<string>$(FF_ORGANIZER_PUBKEY)</string>
 	<key>LSRequiresIPhoneOS</key>

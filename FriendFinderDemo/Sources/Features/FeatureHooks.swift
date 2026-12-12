@@ -36,15 +36,6 @@ private struct FeatureHooks: ViewModifier {
             }
             .task(id: seekTrigger) { await runSeek(seekTrigger) }
             .environment(\.meetingCenter, model.meeting)
-            .sheet(item: Binding(get: { model.meetingDraft }, set: { model.meetingDraft = $0 })) { draft in
-                MeetingPointSheet(
-                    onSet: { label in
-                        model.meeting.set(draft.coordinate, label: label)
-                        model.meetingDraft = nil
-                    },
-                    onCancel: { model.meetingDraft = nil }
-                )
-            }
     }
 
     /// Tells the friend after the delay and keeps the notice up until this task is cancelled by a
@@ -59,21 +50,35 @@ private struct FeatureHooks: ViewModifier {
     }
 }
 
-/// The rows of the "…" menu that belong to the new features.
-struct FeatureMenuRows: View {
+/// The group's meeting point, set from where I stand: a row of "Prieteni". Long-pressing the map
+/// sets it somewhere else.
+struct MeetingPointRow: View {
     let model: AppModel
 
     var body: some View {
-        Section {
-            Button {
-                if let mine = model.me.coordinate { model.meetingDraft = MeetingDraft(coordinate: mine) }
-            } label: {
-                Label(Strings.meetingMenuRow, systemImage: "flag")
-            }
-            .disabled(model.me.coordinate == nil)
-            Toggle(isOn: Binding(get: { model.seeks.announces }, set: { model.seeks.announces = $0 })) {
-                Label(Strings.seekToggle, systemImage: "bell.badge")
-            }
+        Button {
+            if let mine = model.me.coordinate { model.meetingDraft = MeetingDraft(coordinate: mine) }
+        } label: {
+            Label(Strings.meetingMenuRow, systemImage: "flag")
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .disabled(model.me.coordinate == nil)
+    }
+}
+
+extension View {
+    /// The sheet that asks for the meeting point's name. Attached above the tabs, so it opens from
+    /// the map (long press) and from "Prieteni" alike.
+    func meetingPointSheet(_ model: AppModel) -> some View {
+        sheet(item: Binding(get: { model.meetingDraft }, set: { model.meetingDraft = $0 })) { draft in
+            MeetingPointSheet(
+                onSet: { label in
+                    model.meeting.set(draft.coordinate, label: label)
+                    model.meetingDraft = nil
+                },
+                onCancel: { model.meetingDraft = nil }
+            )
         }
     }
 }

@@ -2,15 +2,36 @@ import FriendFinderKit
 import MapKit
 import SwiftUI
 
-/// Whether the 3D venue screen is up. Shared so the map's button and the menu row open the same one.
+/// Whether the 3D venue screen is up. Shared so the map's button and the Profil row open the same one.
 @MainActor @Observable
 final class VenueUI {
     static let shared = VenueUI()
     var shows3D = false
 }
 
+extension View {
+    /// Presents the 3D venue screen whenever `VenueUI.shared.shows3D` is set. Attached once, above
+    /// the tabs, so the map's button and the Profil row both open it, whichever tab is in front.
+    func venue3DCover(model: AppModel) -> some View {
+        modifier(Venue3DCover(model: model))
+    }
+}
+
+private struct Venue3DCover: ViewModifier {
+    let model: AppModel
+    @Bindable private var ui = VenueUI.shared
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(isPresented: $ui.shows3D) {
+            if let plan = VenueCatalog.focus(near: model.me.coordinate) {
+                Venue3DScreen(model: model, plan: plan) { ui.shows3D = false }
+            }
+        }
+    }
+}
+
 /// The building button next to "Eu" and "Toți": a tap flies the map's camera to the venue, tilted
-/// for 3D; a long press (or the "Vedere 3D" row of the menu) opens the 3D venue screen. On the
+/// for 3D; a long press (or the "Vedere 3D" row of Profil) opens the 3D venue screen. On the
 /// radar, where there is no camera to fly, a tap opens the 3D screen.
 struct VenueCameraButton: View {
     let model: AppModel
@@ -28,23 +49,16 @@ struct VenueCameraButton: View {
                 if model.mapView == .map { fly(to: plan) } else { ui.shows3D = true }
             } label: {
                 Image(systemName: "building.2.fill")
-                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(VenueStyle.text)
                     .frame(width: 22, height: 22)
-                    .padding(10)
-                    .background(.regularMaterial, in: Circle())
-                    .shadow(color: .black.opacity(0.18), radius: 4, y: 1)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.ffFloatingCircle())
             .contextMenu {
                 Button { ui.shows3D = true } label: { Label(Strings.venue3D, systemImage: "cube.transparent") }
             }
             .accessibilityLabel(model.mapView == .map ? Strings.venueFlyLabel(plan.name) : Strings.venue3D)
             .accessibilityHint(Strings.venue3DHint)
             .accessibilityAction(named: Strings.venue3D) { ui.shows3D = true }
-            .fullScreenCover(isPresented: $ui.shows3D) {
-                Venue3DScreen(model: model, plan: plan) { ui.shows3D = false }
-            }
             #if DEBUG
             .task { await debugLaunch(plan) }
             #endif
@@ -73,17 +87,6 @@ struct VenueCameraButton: View {
         onFly()
         withAnimation(.easeInOut(duration: 1.2)) {
             position = .camera(VenueCamera.camera(for: plan))
-        }
-    }
-}
-
-/// The "Vedere 3D" row for the map's menu.
-struct VenueMenuRow: View {
-    var body: some View {
-        if !VenueCatalog.plans.isEmpty {
-            Button { VenueUI.shared.shows3D = true } label: {
-                Label(Strings.venue3D, systemImage: "cube.transparent")
-            }
         }
     }
 }

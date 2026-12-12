@@ -227,7 +227,7 @@ struct SelectedFriendCard: View {
                 .lineLimit(1)
                 .fixedSize()
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.ffGlass)
         .controlSize(compact ? .regular : .large)
     }
 }

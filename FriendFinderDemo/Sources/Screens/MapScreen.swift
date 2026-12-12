@@ -2,12 +2,12 @@ import FriendFinderKit
 import MapKit
 import SwiftUI
 
-/// The main screen for a person in a group, in the style of Find My: the map (or the radar once
-/// the internet is lost) with the crowd layer, the places and the friends; the "Persoane |
-/// Locuri" panel at the bottom; and, when something is selected, its card in place of the panel.
+/// The "Hartă" tab, in the style of Find My: the map (or the radar once the internet is lost) with
+/// the crowd layer, the places and the friends; the "Persoane | Locuri" panel at the bottom; and,
+/// when something is selected, its card in place of the panel. The menu that used to sit in the
+/// top left is gone: its rows live in the other tabs (see `MainTabs`).
 struct MapScreen: View {
     @Bindable var model: AppModel
-    @State private var confirmLeave = false
     @State private var position: MapCameraPosition = VenueCatalog.initialPosition
     /// What the camera keeps in view. `nil` once the person moved the map, until they press
     /// "Toți" or "Eu" or select something: the app never fights their hand.
@@ -50,29 +50,7 @@ struct MapScreen: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
                 .readableToolbarOverMap()
-                .confirmationDialog(Strings.leaveGroupConfirmTitle, isPresented: $confirmLeave, titleVisibility: .visible) {
-                    Button(Strings.leaveGroup, role: .destructive) { model.leaveGroup() }
-                    Button(Strings.cancel, role: .cancel) {}
-                } message: {
-                    Text(Strings.leaveGroupConfirmMessage)
-                }
-                .sheet(isPresented: $model.showsPermissions) {
-                    PermissionsScreen(model: model, finishTitle: Strings.done) { model.showsPermissions = false }
-                }
-                .diagnosticsSheet(model)
-                .sheet(isPresented: $model.showsAnnouncements) {
-                    AnnouncementsScreen(center: model.announcements) { model.showsAnnouncements = false }
-                }
-                .sheet(isPresented: $model.showsOrganizer) {
-                    OrganizerEntryView(finder: model.finder)
-                }
-                .crowdConsentSheet(model)
                 .featureHooks(model)
-                .task { await model.requestNotificationsIfNeeded() }
-                .onChange(of: model.isAnnouncementBannerInFront, initial: true) { _, inFront in
-                    model.pings.setAnnouncementBannerInFront(inFront)
-                }
-                .onDisappear { model.pings.setAnnouncementBannerInFront(false) }
         }
     }
 
@@ -159,7 +137,7 @@ struct MapScreen: View {
             if model.status.announcementsAvailable, let announcement = model.announcements.banner {
                 AnnouncementBanner(
                     announcement: announcement,
-                    onOpen: { model.showsAnnouncements = true },
+                    onOpen: { model.openAnnouncements() },
                     onDismiss: { model.announcements.dismissBanner() }
                 )
                 .padding(.horizontal)
@@ -251,9 +229,6 @@ struct MapScreen: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            moreMenu
-        }
         ToolbarItem(placement: .principal) {
             Picker(Strings.viewSwitchLabel, selection: Binding(
                 get: { model.mapView },
@@ -278,79 +253,6 @@ struct MapScreen: View {
             .buttonBorderShape(.circle)
             .accessibilityLabel(Strings.qrButtonLabel)
         }
-    }
-
-    private var unreadAnnouncements: Int {
-        model.status.announcementsAvailable ? model.announcements.unreadCount : 0
-    }
-
-    private var moreMenu: some View {
-        Menu {
-            if model.status.announcementsAvailable {
-                Section {
-                    Button { model.showsAnnouncements = true } label: {
-                        Label(
-                            unreadAnnouncements > 0 ? Strings.announcementsMenuUnread(unreadAnnouncements) : Strings.announcementsMenu,
-                            systemImage: unreadAnnouncements > 0 ? "megaphone.fill" : "megaphone"
-                        )
-                    }
-                }
-            }
-            if model.status.isSharing {
-                Section(Strings.sharingOn) {
-                    Button(Strings.pause15) { model.pauseSharing(.quarterHour) }
-                    Button(Strings.pause60) { model.pauseSharing(.hour) }
-                    Button(Strings.pauseUntilResumed) { model.pauseSharing(.untilResumed) }
-                }
-            } else {
-                Section(Strings.pausedBannerTitle) {
-                    Button { model.resumeSharing() } label: { Label(Strings.resume, systemImage: "play.fill") }
-                }
-            }
-            if model.status.crowdAvailable {
-                Section {
-                    Toggle(isOn: $model.showsCrowdLayer) {
-                        Label(Strings.crowdLayerToggle, systemImage: "square.grid.3x3.fill")
-                    }
-                    Button { model.openCrowdConsent() } label: {
-                        Label(
-                            model.status.isCrowdSharing ? Strings.crowdSharingMenuOn : Strings.crowdSharingMenuOff,
-                            systemImage: "person.3.sequence"
-                        )
-                    }
-                }
-            }
-            FeatureMenuRows(model: model)
-            Section {
-                Button { model.showsPermissions = true } label: {
-                    Label(Strings.permissionsOpen, systemImage: "checkmark.shield")
-                }
-                Button { model.showsDiagnostics = true } label: {
-                    Label(Strings.diagnosticsOpen, systemImage: "stethoscope")
-                }
-                VenueMenuRow()
-                LiveSearchMenuRow(model: model)
-                Button { model.showsOrganizer = true } label: {
-                    Label(Strings.organizerMenu, systemImage: "person.badge.key")
-                }
-            }
-            Section {
-                Button(role: .destructive) { confirmLeave = true } label: {
-                    Label(Strings.leaveGroup, systemImage: "rectangle.portrait.and.arrow.right")
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .overlay(alignment: .topTrailing) {
-                    if unreadAnnouncements > 0 {
-                        Circle()
-                            .fill(.red)
-                            .frame(width: 9, height: 9)
-                            .offset(x: 6, y: -5)
-                    }
-                }
-        }
-        .accessibilityLabel(unreadAnnouncements > 0 ? Strings.moreMenuUnread : Strings.moreMenu)
     }
 
     // MARK: Camera

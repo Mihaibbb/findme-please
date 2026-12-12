@@ -15,7 +15,7 @@ struct PausedBanner: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button(Strings.resume) { model.resumeSharing() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ffProminent)
             }
             .padding(.horizontal)
             .padding(.vertical, 10)
@@ -37,7 +37,7 @@ struct LocationUpgradeHint: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(Strings.locationHint).font(.subheadline)
                 Button(Strings.openSettings, action: onOpenSettings)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.ffGlass)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: onDismiss) {
