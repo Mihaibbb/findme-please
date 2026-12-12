@@ -108,7 +108,7 @@ import Testing
 
     @Test func rejectsUnknownType() {
         var bytes = frame(type: .position, payloadSize: 60).encoded()
-        for type: UInt8 in [0x00, 0x02, 0x13, 0xff] {
+        for type: UInt8 in [0x00, 0x02, 0x16, 0x7f, 0xff] {
             bytes[1] = type
             #expect(throws: MeshFrameError.unknownType) { try MeshFrame(decoding: bytes) }
         }

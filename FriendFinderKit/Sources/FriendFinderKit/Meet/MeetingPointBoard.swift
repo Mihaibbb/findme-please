@@ -233,7 +233,18 @@ final class MeetingPointBoard {
 
     /// Takes a decoded packet. `sender` is the authenticated sender of the frame; it is not
     /// compared with `setBy`, on purpose (see the trust statement on the class).
-    func handle(_ packet: MeetingPointPacket, sender: FriendID, now: Date) -> Outcome {
+    ///
+    /// `hearingCountsAsSending` says whether hearing the held record, a new one or the same
+    /// again, moves this phone's next send a full interval away and cancels a send asked for by
+    /// `memberAppeared` (the default). The engine passes `false` for a packet that did not come
+    /// over Bluetooth: a copy fetched from the internet says nothing about the neighbours in
+    /// Bluetooth range, who may have heard no copy at all.
+    func handle(
+        _ packet: MeetingPointPacket,
+        sender: FriendID,
+        now: Date,
+        hearingCountsAsSending: Bool = true
+    ) -> Outcome {
         let nowMillis = Self.millis(now)
         dropExpired(nowMillis: nowMillis)
 
@@ -265,7 +276,7 @@ final class MeetingPointBoard {
         if let held = before {
             if incoming.sameKey(as: held) {
                 counters.duplicates += 1
-                heardHeldRecord(now: now)
+                if hearingCountsAsSending { heardHeldRecord(now: now) }
                 return .duplicate
             }
             guard incoming.isNewer(than: held) else {
@@ -275,7 +286,7 @@ final class MeetingPointBoard {
         }
         record = incoming
         counters.accepted += 1
-        heardHeldRecord(now: now)
+        if hearingCountsAsSending { heardHeldRecord(now: now) }
         let wasShown = before.map { !$0.isCleared } ?? false
         let changed = incoming.isCleared ? wasShown : true
         return .accepted(changed: changed)

@@ -15,6 +15,17 @@ struct PersistedState: Codable, Equatable, Sendable {
         var memberID: UInt64
         /// Name of the member whose invite this phone scanned; this phone's own name when it created the group.
         var inviterName: String
+        /// The meeting point record this phone holds (`MeetingPointBoard.persisted`): a point
+        /// or a tombstone. Contains a coordinate: never log it. Absent in state written before
+        /// the meeting point existed, which decodes with none. Dropped with the group.
+        var meetingPoint: Data?
+
+        init(key: Data, memberID: UInt64, inviterName: String, meetingPoint: Data? = nil) {
+            self.key = key
+            self.memberID = memberID
+            self.inviterName = inviterName
+            self.meetingPoint = meetingPoint
+        }
     }
 
     struct KnownFriend: Codable, Equatable, Sendable {

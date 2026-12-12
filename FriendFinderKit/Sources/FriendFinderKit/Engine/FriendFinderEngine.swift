@@ -62,6 +62,16 @@ import Foundation
 /// every tick while running, on every read of the list and new subscription, and by the
 /// expiry job (running or stopped).
 ///
+/// Meeting point ("Ne vedem aici", WIRE_FORMAT §13): while in a group the engine owns one
+/// `MeetingPointBoard`, built on create, join and restore and dropped on leave. A local set or
+/// clear goes out at once and twice more (the board's burst), each copy a fresh frame over
+/// Bluetooth and the internet, like a ping. Incoming type `0x14` frames skip the friend table
+/// (its replay rule is per member and type, while the frame's sender is not the member who set
+/// the point): the board orders and deduplicates by `(setAt, setBy)`. The board is ticked by the
+/// engine tick (every `bluetoothSendInterval`), and a new neighbour or a new member wakes it
+/// within 3 s. The held record is kept in `PersistedState.Group.meetingPoint`. `meetingPoint`
+/// publishes when the shown point changes or expires, running or stopped.
+///
 /// Heading: compass readings from the location source reach `me` at most once per
 /// `headingPublishInterval` (later readings replace a waiting one; a fix is published at once
 /// and carries the newest reading, so a heading never delays or reorders a fix). Heading
@@ -137,6 +147,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var pingEvents = 0
         /// Pings sent more than `maxPingAge` before they arrived: ignored.
         var stalePings = 0
+        /// Meeting point records that became the held one (set, moved or cleared by a member).
+        var meetingPoints = 0
     }
 
     /// The fate of the announcement parts that reached the engine. For tests and diagnostics.
@@ -212,6 +224,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// completes at most `AnnouncementStore.defaultCapacity` announcements (one fetch filling
     /// the store); this holds two such bursts plus a ping from every sender tracked.
     static let eventsBufferSize = 2 * AnnouncementStore.defaultCapacity + pingSendersTracked
+    /// A round of meeting point resends skips the internet when a copy came from there less
+    /// than this long ago: another member refreshes it, and the backend keeps few packets.
+    static let meetingInternetQuietTime: TimeInterval = 90
     /// Heading changes reach `me` at most this often; a fix never waits for it.
     static let headingPublishInterval: TimeInterval = 0.1
     /// Only unusable compass readings for this long: the heading becomes nil.
@@ -266,6 +281,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var precisionSession: PrecisionSession?
     private var lastPrecisionState: PrecisionState = .idle
     private let placesOut: Broadcaster<PlacesSnapshot>
+    private let meetingPointOut: Broadcaster<MeetingPoint?>
 
     // MARK: Queue-confined state
 
@@ -356,6 +372,19 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var headingUnusableGeneration: UInt64 = 0
     /// Values given to `me`. For tests.
     private var selfPublishCount = 0
+    /// The group's meeting point; nil while in no group. Holds a coordinate: never logged.
+    private var meetingBoard: MeetingPointBoard?
+    /// The later copies of a meeting point this phone set or cleared, by an ID of their own.
+    private var pendingMeetingCopies: [UInt64: MeshScheduledWork] = [:]
+    private var nextMeetingCopyID: UInt64 = 0
+    /// The job that publishes the end of the shown point at its expiry (running or stopped).
+    private var meetingExpiryWork: MeshScheduledWork?
+    private var meetingExpiryGeneration: UInt64 = 0
+    /// The job that ticks the board when `memberAppeared` asked for a send.
+    private var meetingWakeWork: MeshScheduledWork?
+    private var meetingWakeGeneration: UInt64 = 0
+    /// When a meeting point record last arrived from the internet or a bridge (this phone's clock).
+    private var lastMeetingPointFromInternetAt: Date?
 
     // MARK: - Init
 
@@ -433,6 +462,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         self.crowdOut = Broadcaster(initial: CrowdSnapshot.empty, replaysLatest: true, bufferSize: 1)
         self.announcementsOut = Broadcaster(initial: [], replaysLatest: true, bufferSize: 1)
         self.placesOut = Broadcaster(initial: PlacesSnapshot.empty, replaysLatest: true, bufferSize: 1)
+        // `.some(nil)`: replay "no point" to the first reader, not "no value yet".
+        self.meetingPointOut = Broadcaster(initial: .some(nil), replaysLatest: true, bufferSize: 1)
 
         mesh.setFrameHandler { [weak self] received in
             self?.hop { $0.handleMeshFrame(received) }
@@ -479,6 +510,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 appendLog("organizer public key is not a valid key: announcements off")
             }
             restoreOrganizer()
+            rebuildMeetingBoard()
             courier?.setGroup(group?.cipher.tag)
             applyCrowdSharing()
             if shouldResumeAfterRelaunch {
@@ -499,6 +531,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         announcementExpiryWork?.cancel()
         headingPublishWork?.cancel()
         headingUnusableWork?.cancel()
+        meetingExpiryWork?.cancel()
+        meetingWakeWork?.cancel()
+        for work in pendingMeetingCopies.values { work.cancel() }
         for work in pendingPingCopies.values { work.cancel() }
         for work in pendingAnnouncementCopies.values { work.cancel() }
         if isRunning {
@@ -516,6 +551,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         crowdOut.finish()
         announcementsOut.finish()
         placesOut.finish()
+        meetingPointOut.finish()
     }
 
     // MARK: - FriendFinder
@@ -728,17 +764,30 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         return try await venueSync.stats(organizerToken: token)
     }
 
-    // WIRING: meeting point
-    func setMeetingPoint(_ coordinate: Coordinate, label: String?) async {}
+    // MARK: Meeting point
 
-    // WIRING: meeting point
-    func clearMeetingPoint() async {}
+    /// Sets the group's meeting point (see the type's documentation). Does nothing in no group
+    /// or for a coordinate that is not finite or out of range. While stopped the point is held
+    /// and shown, and goes out once neighbours are there.
+    func setMeetingPoint(_ coordinate: Coordinate, label: String?) async {
+        queue.sync { setMeetingPointOnQueue(coordinate, label: label) }
+    }
 
-    // WIRING: meeting point
-    var meetingPoint: AsyncStream<MeetingPoint?> { Self.replaying(nil) }
+    /// Clears the point for the whole group. Does nothing when there is none.
+    func clearMeetingPoint() async {
+        queue.sync { clearMeetingPointOnQueue() }
+    }
 
-    // WIRING: meeting point
-    func currentMeetingPoint() async -> MeetingPoint? { nil }
+    /// The shown point, `nil` when none. Replays the current value; the value is brought up to
+    /// date (an expired point is gone) before the stream is made.
+    var meetingPoint: AsyncStream<MeetingPoint?> {
+        queue.sync { publishMeetingPoint() }
+        return meetingPointOut.stream()
+    }
+
+    func currentMeetingPoint() async -> MeetingPoint? {
+        queue.sync { meetingBoard?.current(now: clock.now()) }
+    }
 
     // WIRING: seeking
     func startSeeking(_ friend: FriendID) async {}
@@ -912,6 +961,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         venueSync?.counters()
     }
 
+    /// The meeting point board's counters; nil in no group. Tests only.
+    func currentMeetingPointCounters() -> MeetingPointBoard.Counters? {
+        queue.sync { meetingBoard?.counters }
+    }
+
     func currentAnnouncementCounters() -> AnnouncementCounters {
         queue.sync { announcementCounters }
     }
@@ -1019,6 +1073,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         runGeneration &+= 1
         tickTimer.cancel()
         cancelPendingPingCopies()
+        cancelPendingMeetingCopies()
+        meetingWakeWork?.cancel()
+        meetingWakeWork = nil
+        meetingWakeGeneration &+= 1
         cancelAnnouncementSends()
         mesh.stop()
         location.stop()
@@ -1060,6 +1118,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         internetCadence.reset()
         cancelPendingPingCopies()
         lastPingEventAt.removeAll()
+        rebuildMeetingBoard()
     }
 
     // MARK: - Pings (queue)
@@ -1120,6 +1179,191 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         appendLog("ping received")
     }
 
+    // MARK: - Meeting point (queue)
+
+    private func setMeetingPointOnQueue(_ coordinate: Coordinate, label: String?) {
+        guard let board = meetingBoard else { return }
+        let outgoing = board.set(coordinate: coordinate, label: label, now: clock.now())
+        guard !outgoing.packets.isEmpty else { return }
+        appendLog("meeting point set")
+        sendLocalMeetingAction(outgoing)
+        afterMeetingBoardChange()
+    }
+
+    private func clearMeetingPointOnQueue() {
+        guard let board = meetingBoard else { return }
+        let outgoing = board.clear(now: clock.now())
+        guard !outgoing.packets.isEmpty else { return }
+        appendLog("meeting point cleared")
+        sendLocalMeetingAction(outgoing)
+        afterMeetingBoardChange()
+    }
+
+    /// The packet of a local set or clear goes out now and again after each of the burst's
+    /// delays, a fresh frame each time. A newer local action drops the copies still waiting.
+    private func sendLocalMeetingAction(_ outgoing: MeetingPointBoard.Outgoing) {
+        cancelPendingMeetingCopies()
+        guard isRunning, let group, let burst = outgoing.burst else { return }
+        let generation = runGeneration
+        let memberID = group.memberID
+        for packet in outgoing.packets {
+            sendMeetingPoint(packet)
+            for delay in burst.copyDelays {
+                nextMeetingCopyID &+= 1
+                let id = nextMeetingCopyID
+                pendingMeetingCopies[id] = scheduler.schedule(after: delay) { [weak self] in
+                    self?.hop { $0.sendMeetingPointCopy(id: id, packet: packet, generation: generation, memberID: memberID) }
+                }
+            }
+        }
+    }
+
+    /// A later copy: sent only while the run and the group it was set in still hold.
+    private func sendMeetingPointCopy(id: UInt64, packet: MeetingPointPacket, generation: UInt64, memberID: FriendID) {
+        guard pendingMeetingCopies.removeValue(forKey: id) != nil else { return }
+        guard isRunning, generation == runGeneration, group?.memberID == memberID else { return }
+        sendMeetingPoint(packet)
+    }
+
+    /// Seals a fresh frame around `packet` and sends it over Bluetooth and the internet.
+    private func sendMeetingPoint(_ packet: MeetingPointPacket, toInternet: Bool = true) {
+        guard let frame = seal(.meetingPoint(packet)) else { return }
+        broadcast(frame, toInternet: toInternet)
+    }
+
+    /// Whether a round of resends should also go to the internet: not when a copy came from
+    /// there less than `meetingInternetQuietTime` ago, because somebody else is refreshing it.
+    private func meetingResendGoesToInternet(now: Date) -> Bool {
+        guard let last = lastMeetingPointFromInternetAt else { return true }
+        let elapsed = now.timeIntervalSince(last)
+        return elapsed < 0 || elapsed >= Self.meetingInternetQuietTime
+    }
+
+    private func cancelPendingMeetingCopies() {
+        for work in pendingMeetingCopies.values { work.cancel() }
+        pendingMeetingCopies.removeAll()
+    }
+
+    /// A frame of type `0x14` that opened with this group's key. Only rule 5 applies (`sentAt`
+    /// not ahead of the clock; rule 7 was checked on entry): rule 6 does not, because the
+    /// frame's sender is not `setBy` and any member sends the record again, so the board's own
+    /// ordering and duplicate handling take its place (WIRE_FORMAT §13). Never logs the point.
+    private func handleMeetingPoint(_ packet: MeetingPointPacket, frame: MeshFrame, source: Source, now: Date) {
+        guard frame.header.sentAtMillis <= Self.millis(now) &+ FriendTable.maxFutureSkewMillis else {
+            groupCounters.fromTheFuture += 1
+            return
+        }
+        guard let board = meetingBoard else { return }
+        // `sender` is not used by the board, which trusts every member of the group alike. A copy
+        // that did not come over Bluetooth tells nothing about the neighbours in range, so it
+        // neither moves this phone's next send nor cancels one that was asked for.
+        let overBluetooth = source == .bluetooth
+        let outcome = board.handle(packet, sender: packet.setBy, now: now, hearingCountsAsSending: overBluetooth)
+        if !overBluetooth {
+            switch outcome {
+            case .accepted, .duplicate: lastMeetingPointFromInternetAt = now
+            case .stale, .rejected: break
+            }
+        }
+        guard case .accepted = outcome else { return }
+        groupCounters.meetingPoints += 1
+        if !overBluetooth {
+            // New to the neighbours in range, who cannot have it from the internet.
+            noteMeetingMemberAppeared()
+        }
+        appendLog(packet.isCleared ? "meeting point cleared by a member" : "meeting point received")
+        afterMeetingBoardChange()
+    }
+
+    /// After anything that may have changed the held record: keeps the stored copy and the
+    /// published value in step with it.
+    private func afterMeetingBoardChange() {
+        persistMeetingPointIfChanged()
+        publishMeetingPoint()
+    }
+
+    private func persistMeetingPointIfChanged() {
+        guard persisted.group != nil, let board = meetingBoard else { return }
+        let data = board.persisted
+        guard data != persisted.group?.meetingPoint else { return }
+        persisted.group?.meetingPoint = data
+        save()
+    }
+
+    /// Gives `meetingPoint` the point as it is now (nil once expired) and arms the job that
+    /// ends it at its expiry.
+    private func publishMeetingPoint() {
+        let current = meetingBoard?.current(now: clock.now())
+        meetingPointOut.update(current)
+        meetingExpiryWork?.cancel()
+        meetingExpiryWork = nil
+        meetingExpiryGeneration &+= 1
+        guard let current else { return }
+        let generation = meetingExpiryGeneration
+        let delay = max(0, current.expiresAt.timeIntervalSince(clock.now()))
+        meetingExpiryWork = scheduler.schedule(after: delay) { [weak self] in
+            self?.hop { $0.meetingExpiryFired(generation: generation) }
+        }
+    }
+
+    private func meetingExpiryFired(generation: UInt64) {
+        guard generation == meetingExpiryGeneration else { return }
+        meetingExpiryWork = nil
+        if isRunning {
+            meetingTick()
+        } else {
+            // When the scheduler ran ahead of the wall clock nothing expired yet: wait for the rest.
+            publishMeetingPoint()
+        }
+    }
+
+    /// Ticks the board, sends what it returns while running, and publishes an expiry.
+    private func meetingTick() {
+        guard let board = meetingBoard else { return }
+        let now = clock.now()
+        let packets = board.tick(now: now)
+        if isRunning {
+            let toInternet = meetingResendGoesToInternet(now: now)
+            for packet in packets { sendMeetingPoint(packet, toInternet: toInternet) }
+        }
+        afterMeetingBoardChange()
+    }
+
+    /// A new member or a new link: the board sends the held record again after 1 to 3 s. The
+    /// engine tick is coarser than that, so a job at the end of the range ticks the board.
+    private func noteMeetingMemberAppeared() {
+        guard isRunning, let board = meetingBoard, board.memberAppeared(now: clock.now()) else { return }
+        meetingWakeWork?.cancel()
+        meetingWakeGeneration &+= 1
+        let generation = meetingWakeGeneration
+        let run = runGeneration
+        meetingWakeWork = scheduler.schedule(after: board.config.appearedDelay.upperBound + 0.05) { [weak self] in
+            self?.hop { $0.meetingWakeFired(generation: generation, run: run) }
+        }
+    }
+
+    private func meetingWakeFired(generation: UInt64, run: UInt64) {
+        guard generation == meetingWakeGeneration, isRunning, run == runGeneration else { return }
+        meetingWakeWork = nil
+        meetingTick()
+    }
+
+    /// A board for the current group (none in no group), from the stored record. Drops the
+    /// copies and wake-ups of the previous one and publishes the result.
+    private func rebuildMeetingBoard() {
+        cancelPendingMeetingCopies()
+        meetingWakeWork?.cancel()
+        meetingWakeWork = nil
+        meetingWakeGeneration &+= 1
+        lastMeetingPointFromInternetAt = nil
+        if let group {
+            meetingBoard = MeetingPointBoard(me: group.memberID, restoring: persisted.group?.meetingPoint)
+        } else {
+            meetingBoard = nil
+        }
+        publishMeetingPoint()
+    }
+
     // MARK: - Sending (queue)
 
     private func tick(generation: UInt64) {
@@ -1134,6 +1378,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             feedCrowdFix()
         }
         removeSilentFriends()
+        meetingTick()
         reportDecryptFailuresIfDue(now: clock.now(), force: false)
         repeatHelloIfDue()
         pruneAnnouncements()
@@ -1359,6 +1604,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             reportDecryptFailuresIfDue(now: now, force: false)
         case .malformed:
             groupCounters.malformed += 1
+        case .packet(.meetingPoint(let point)):
+            handleMeetingPoint(point, frame: frame, source: source, now: now)
         case .packet(let packet):
             if case .ping(let ping) = packet, ping.to != group.memberID, ping.from != group.memberID {
                 groupCounters.pingsForOthers += 1
@@ -1394,6 +1641,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 groupCounters.accepted += 1
                 if accepted.isFirstFromMember {
                     appendLog("first packet from a group member")
+                    noteMeetingMemberAppeared()
                 }
                 if case .ping(let ping) = packet {
                     notePingReceived(from: ping.from, sentAt: frame.header.sentAt, now: now)
@@ -1450,6 +1698,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 }
                 // Announcements need no group: every phone passes them on.
                 resendAnnouncements(to: .only(linkID))
+                noteMeetingMemberAppeared()
             }
         case .gone(let linkID):
             guard readyLinks.removeValue(forKey: linkID) != nil else { return }
