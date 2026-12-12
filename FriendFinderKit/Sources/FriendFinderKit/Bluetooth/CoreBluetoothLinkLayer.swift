@@ -30,6 +30,7 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
     private var loggedDrops: Set<LinkID> = []
     private var mergedAvailability: LinkLayerAvailability = .unknown
     private var refreshTimer: DispatchSourceTimer?
+    private let environment: AppEnvironment
 
     // MARK: Snapshot (lock)
     private let lock = NSLock()
@@ -41,6 +42,7 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
     init(roles: [BLERole], queue: DispatchQueue, environment: AppEnvironment) {
         self.roles = roles
         self.queue = queue
+        self.environment = environment
         queue.setSpecific(key: queueKey, value: 1)
 
         onQueue {
@@ -75,8 +77,14 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
             guard !started else { return }
             started = true
             Log.bluetooth.info("Link layer starting \(self.roles.count, privacy: .public) roles")
+            // Roles assume the app is in front. After a background relaunch by iOS
+            // (state restoration) that is false, and no lifecycle event will say so.
+            let startsInBackground = !environment.isAppActive
             for role in roles {
                 role.start()
+                if startsInBackground {
+                    role.appDidEnterBackground()
+                }
             }
             refreshSnapshot(emitAvailabilityChange: true)
             startRefreshTimer()

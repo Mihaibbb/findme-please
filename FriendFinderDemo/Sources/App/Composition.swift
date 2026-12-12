@@ -1,8 +1,8 @@
 import FriendFinderKit
 
+/// The one place where the app chooses which `FriendFinder` it runs on.
 enum Composition {
     static func makeFriendFinder() -> any FriendFinder {
-        // Replaced by the FriendFinderKit factory when the engine lands.
-        DemoFriendFinder()
+        FriendFinderFactory.make()
     }
 }
