@@ -31,6 +31,16 @@ final class RecordingDropSender: DropFrameSender, @unchecked Sendable {
         lock.unlock()
     }
 
+    /// What `neighbourCount()` answers; one neighbour unless a test says more.
+    var neighbours: Int {
+        get { lock.lock(); defer { lock.unlock() }; return neighbourTotal }
+        set { lock.lock(); neighbourTotal = newValue; lock.unlock() }
+    }
+
+    private var neighbourTotal = 1
+
+    func neighbourCount() -> Int { neighbours }
+
     /// What the hub asked the mesh to hold as seen: type, payload, until.
     var held: [(type: MeshFrameType, payload: Data, until: Date)] {
         lock.lock()

@@ -1,6 +1,6 @@
 # Drop Sync
 
-„Artistul sau DJ-ul apasă un buton și toate telefoanele din mulțime se aprind în aceeași culoare, în același moment, fără internet.” Acest document spune ce face funcția, ce valori implicite are, cât de precisă e, ce poate face un atacator din rază și cum o încerci cu două telefoane. Formatul cadrelor e în [WIRE_FORMAT.md](WIRE_FORMAT.md) secțiunea 14; deciziile sunt 70–75 în [DECISIONS.md](DECISIONS.md).
+„Artistul sau DJ-ul apasă un buton și toate telefoanele din mulțime se aprind în aceeași culoare, în același moment, fără internet.” Acest document spune ce face funcția, ce valori implicite are, cât de precisă e, ce poate face un atacator din rază și cum o încerci cu două telefoane. Formatul cadrelor e în [WIRE_FORMAT.md](WIRE_FORMAT.md) secțiunea 14; deciziile sunt 70–78 în [DECISIONS.md](DECISIONS.md).
 
 ## Cum merge
 
@@ -36,7 +36,7 @@ Pagina de setări (Profil) pune `DropSyncSettingsRows()` sau `DropSyncSettingsSe
 - **Nu poate aprinde telefoane.** Fiecare drop e semnat; cheia organizatorului nu pleacă de pe telefonul lui.
 - **Nu poate repeta un drop vechi:** se refuză ce vine cu peste 1 s după `fireAt`, ce are același ID, ce e lângă alt drop (sub 3 s) și ce depășește 16 drop-uri ținute.
 - **Poate folosi un permis de DJ prins** (fotografiat sau copiat) până expiră (cel mult 2 ore implicit). Nu poate fi retras. Poate porni drop-uri, nu mai des de o dată la 3 s, nu cu strobe, cel mult 4 ținute pe permis și cel mult 10 minute înainte (decizia 77). Nu poate bloca drop-urile organizatorului: acestea au prioritate și scot drop-urile cu permis dacă e plin sau prea aproape.
-- **Poate mișca ceasul unui telefon cu cel mult 2 s** dacă acel telefon n-are decât vecini atacatori (cadrele de ceas nu sunt semnate). Telefonul se aprinde atunci cu cel mult 2 s alături de ceilalți; nu pierde drop-ul cât avansul e de 4 s sau mai mult. Cu vecini cinstiți în majoritate, nu se mișcă.
+- **Poate muta momentul drop-ului pe un telefon cu cel mult 2 s** (decizia 78), dacă ține cel puțin tot atâtea dintre legăturile directe ale telefonului cât vecinii cinstiți (doi mincinoși contra unuia câștigă mediana; cadrele de ceas nu sunt semnate). Cel mult 0,5 s pe rundă și 2 s în total. Nu poate aprinde telefonul și nu poate opri un drop (avansul e de 4 s sau mai mult). E un efect asupra spectacolului, nu o limită de securitate. Un singur vecin care minte nu mută un telefon care are alții, și nu se aplică nicio corecție din mai puțin de doi vecini (decât dacă telefonul are unul singur).
 - **Poate obosi bateria** trimițând cereri de ceas: răspunsurile sunt limitate la 30 pe secundă și nu pornesc nicio rundă proprie.
 - **Poate bruia** radioul. Atunci nimic din rețea nu merge, nici drop-urile.
 

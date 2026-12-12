@@ -7,9 +7,13 @@ protocol DropFrameSender: AnyObject, Sendable {
     func sendDropFrame(_ frame: MeshFrame, to target: LinkTarget)
     /// Holds the content key of a verified drop or pass until `until` (WIRE_FORMAT §6 rule 4a).
     func holdSignedContent(_ payload: Data, of type: MeshFrameType, until: Date)
+    /// Neighbours this phone has right now (distinct sessions on open links).
+    func neighbourCount() -> Int
 }
 
 extension MeshRelay: DropFrameSender {
+    func neighbourCount() -> Int { degree() }
+
     func sendDropFrame(_ frame: MeshFrame, to target: LinkTarget) {
         send(frame, to: target, announcementValidUntil: nil)
     }
@@ -707,7 +711,7 @@ final class DropSyncHub: @unchecked Sendable {
             // A drop is about to fire or is firing: no correction moves it now.
             estimator.discardRound()
         } else {
-            estimator.finishRound()
+            estimator.finishRound(neighbours: sender.neighbourCount())
             if estimator.lastRoundNeighbours > 0 {
                 lastClockUpdate = meshNow()
             }

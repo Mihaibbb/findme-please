@@ -303,6 +303,83 @@ import Testing
         #expect(abs(estimator.offset - 0.11) < 1e-9)
     }
 
+    /// Two liars against one honest neighbour win the median (DECISIONS 78): what holds is the
+    /// cap, 0.5 s per round and 2 s in all.
+    @Test func twoLiarsAgainstOneHonestNeighbourShiftThePhoneByHalfASecondPerRoundAndTwoSecondsInAll() {
+        var estimator = ClockSyncEstimator()
+        var previous = 0.0
+        for round in 1...12 {
+            estimator.add(link: LinkID(rawValue: "liar 1"), t1: 0, t2: 10, t3: 10, t4: 0)
+            estimator.add(link: LinkID(rawValue: "liar 2"), t1: 0, t2: 10, t3: 10, t4: 0)
+            estimator.add(link: LinkID(rawValue: "honest"), t1: 0, t2: 0, t3: 0, t4: 0)
+            estimator.finishRound(neighbours: 3)
+            #expect(estimator.offset - previous <= ClockSyncEstimator.maxStep + 1e-9, "round \(round)")
+            #expect(abs(estimator.offset) <= ClockSyncEstimator.maxCorrection)
+            if round == 1 { #expect(abs(estimator.offset - 0.5) < 1e-9) } // they do win the median
+            previous = estimator.offset
+        }
+        #expect(estimator.offset == 2)
+    }
+
+    @Test func oneNeighbourCannotContributeTwoSamplesToOneRound() {
+        var estimator = ClockSyncEstimator()
+        let neighbour = LinkID(rawValue: "a")
+        estimator.add(link: neighbour, t1: 0, t2: 3, t3: 3, t4: 0)
+        estimator.add(link: neighbour, t1: 0, t2: 3, t3: 3, t4: 0)
+        estimator.finishRound(neighbours: 3)
+        // One voice among three neighbours: nothing is applied.
+        #expect(estimator.offset == 0)
+        #expect(estimator.lastRoundNeighbours == 0)
+    }
+
+    @Test func aSingleSampleIsAppliedOnlyWhenThereIsOnlyOneNeighbourAtAll() {
+        var alone = ClockSyncEstimator()
+        alone.add(link: LinkID(rawValue: "a"), t1: 0, t2: 0.3, t3: 0.3, t4: 0)
+        alone.finishRound(neighbours: 1)
+        #expect(abs(alone.offset - 0.15) < 1e-9)
+
+        var among = ClockSyncEstimator()
+        among.add(link: LinkID(rawValue: "a"), t1: 0, t2: 0.3, t3: 0.3, t4: 0)
+        among.finishRound(neighbours: 2)
+        #expect(among.offset == 0)
+
+        // Two distinct neighbours are enough.
+        var two = ClockSyncEstimator()
+        two.add(link: LinkID(rawValue: "a"), t1: 0, t2: 0.3, t3: 0.3, t4: 0)
+        two.add(link: LinkID(rawValue: "b"), t1: 0, t2: 0.3, t3: 0.3, t4: 0)
+        two.finishRound(neighbours: 5)
+        #expect(abs(two.offset - 0.3) < 1e-9)
+    }
+
+    @Test func theHubCountsTheNeighboursThePhoneHasNotOnlyTheOnesThatAnswered() {
+        let fast = Phone(clockAt: Self.start.addingTimeInterval(0.8))
+        let slow = Phone(clockAt: Self.start)
+        fast.sender.neighbours = 3 // two others did not answer in time
+        fast.hub.sendClockRequestForTesting()
+        fast.deliver(from: 0, to: slow, link: LinkID(rawValue: "fast"))
+        slow.deliver(from: 0, to: fast, link: LinkID(rawValue: "slow"))
+        #expect(fast.hub.counters.timeSamples == 1)
+        fast.hub.finishClockRoundForTesting()
+        #expect(fast.hub.clockOffset == 0)
+    }
+
+    @Test func aPhoneAnswersAtMost30TimeRequestsInASecond() throws {
+        let phone = Phone(clockAt: Self.start)
+        let asker = Phone(clockAt: Self.start)
+        for _ in 0..<40 { asker.hub.sendClockRequestForTesting() }
+        asker.deliver(from: 0, to: phone, link: LinkID(rawValue: "asker"))
+        #expect(phone.hub.counters.timeRequestsAnswered == DropSyncHub.maxTimeRepliesPerSecond)
+        #expect(DropSyncHub.maxTimeRepliesPerSecond == 30)
+        #expect(phone.hub.counters.timeIgnored == 10)
+        #expect(phone.sender.frames.filter { $0.frame.header.type == .timeSync }.count == 30)
+
+        // A second later the budget is back.
+        phone.clock.advance(by: 1.1)
+        asker.hub.sendClockRequestForTesting()
+        asker.deliver(from: 40, to: phone, link: LinkID(rawValue: "asker"))
+        #expect(phone.hub.counters.timeRequestsAnswered == 31)
+    }
+
     @Test func aDiscardedRoundMovesNothing() {
         var estimator = ClockSyncEstimator()
         estimator.add(link: LinkID(rawValue: "a"), t1: 0, t2: 0.3, t3: 0.3, t4: 0)

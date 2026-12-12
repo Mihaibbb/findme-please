@@ -18,8 +18,12 @@ import Foundation
 // - the phone moves by the median of {0, the samples left}, at most 0.5 s per round;
 // - the offset never exceeds ±2 s in total: the system clocks are set by the network and only
 //   need a fine correction; a phone set wrong by hand stays wrong.
+// - no correction from a single sample unless the phone has only one neighbour at all, and one
+//   sample per link per round.
 // There is no leader: every phone moves towards its neighbours, so the mesh converges to a
-// common time, and one neighbour lying about its time cannot move a phone that has others.
+// common time. One lying neighbour cannot move a phone that has others, but liars that are as
+// many as the honest neighbours win the median: they can shift the phone by 2 s in all, never
+// more, and they cannot light it or stop a drop. A show effect, not a security boundary.
 // When rounds run (only while a drop is pending or just after organizer activity) is the
 // hub's decision.
 
@@ -132,16 +136,22 @@ struct ClockSyncEstimator: Sendable {
 
     /// Moves the offset by the median of {0, the round's samples without outliers}, at most
     /// `maxStep`, and starts a new round. Returns the change applied (0 without samples).
+    /// There is one sample per link: a neighbour cannot vote twice. Nothing is applied from
+    /// fewer than two samples unless `neighbours`, the neighbours this phone has in all, is one
+    /// or none: one voice among several is not enough (DECISIONS 78).
     @discardableResult
-    mutating func finishRound() -> TimeInterval {
+    mutating func finishRound(neighbours: Int = 1) -> TimeInterval {
         var samples = round.values.map(\.offset)
         round.removeAll()
         if samples.count >= 3 {
             let middle = Self.median(samples)
             samples = samples.filter { abs($0 - middle) <= Self.outlierDistance }
         }
+        guard samples.count >= 2 || (samples.count == 1 && neighbours <= 1) else {
+            lastRoundNeighbours = 0
+            return 0
+        }
         lastRoundNeighbours = samples.count
-        guard !samples.isEmpty else { return 0 }
         let step = min(Self.maxStep, max(-Self.maxStep, Self.gain * Self.median(samples + [0])))
         let updated = min(Self.maxCorrection, max(-Self.maxCorrection, offset + step))
         let change = updated - offset
