@@ -48,6 +48,22 @@ Planul complet e în [PLAN.md](PLAN.md). Deciziile D1–D6 au fost confirmate de
 | 33 | Evenimentele Nostr folosesc un tip propriu (4313), nu tipul „courier drop” al Bitchat (1401). | Tipul 1401. | Testul pe relee reale a arătat că toate cele patru îl acceptă; nu amestecăm pachetele noastre cu ale utilizatorilor Bitchat. |
 | 34 | Iconița aplicației e desenată de un script din depozit (`scripts/make-app-icon.swift`), după schița primită de la proprietar. | Imagine adusă din afară. | Reproductibilă și fără drepturi de autor străine. |
 
+## 12 dec 2026 · Schimbări de domeniu cerute de proprietar
+
+Cerute în conversație, peste ce spune DESIGN.md. Unde cele două diferă, intrările de mai jos au întâietate.
+
+| # | Decizie | Respins | Motiv |
+| --- | --- | --- | --- |
+| 35 | Ecranul principal e o hartă, în stilul Find My: Apple Maps cu prietenii ca puncte cu nume; fără internet, aceeași vedere trece pe un radar fără date de hartă. | Doar busolă; hartă offline cu date incluse. | Cerința proprietarului. Radarul nu cere date sau licențe. Harta offline reală rămâne în LATER.md. |
+| 36 | Spre prietenul ales se desenează o linie dreaptă, nu un traseu pe alei. Poziția proprie vine din pachet, nu din punctul albastru al MapKit. | Traseu de mers cu `MKDirections`. | Un traseu ar trimite la Apple, în clar, poziția ta și a prietenului. |
+| 37 | Aglomerație: cu acord separat, oprit implicit, telefonul raportează la un minut celula de 50 m în care se află, sub un cod aleatoriu schimbat la 10 minute. Fără nume, fără grup, fără poziție exactă. | Poziții exacte; identități; numărare doar locală. | Cerința proprietarului („ca Google Maps sau Waze”). Regula „nicio poziție în clar nu părăsește telefonul” se relaxează doar pentru cine a acceptat și doar pentru indicele celulei. |
+| 38 | Grilă automată de celule de 50 m, definită pe telefon; pentru server o celulă e un text opac. Nivelul unei celule vine din ponderea ei în totalul zonei. | Zone numite desenate de organizator. | Alegerea proprietarului. Numărăm doar telefoanele cu aplicația, deci ponderea e mai cinstită decât numărul absolut. |
+| 39 | Backend propriu (Node, fără dependențe, totul în memorie): releu de pachete criptate, numărare de aglomerație, locuri, anunțuri. | Doar relee Nostr publice. | Cerința proprietarului. Fără backend configurat, aplicația cade pe releele Nostr și nu are aglomerație. |
+| 40 | Locuri (restaurant, bar, scenă, intrare, toalete, punct medical) definite de organizator; fiecare utilizator vede cât de aglomerat e fiecare. | Locuri luate dintr-un serviciu de hărți. | Organizatorul își cunoaște incinta; nimic nu se caută la terți. |
+| 41 | Anunțuri ale organizatorului către toate telefoanele, prin Bluetooth din telefon în telefon și prin backend. Fiecare anunț e semnat (Ed25519) și verificat de fiecare telefon; cheia publică a organizatorului e în configurarea aplicației. | Anunțuri nesemnate; cheie simetrică comună. | Orice telefon retransmite și afișează anunțul; fără semnătură, oricine ar putea trimite o alarmă falsă. O cheie comună ar fi în fiecare telefon, deci tot falsificabilă. |
+| 42 | Modul de organizator se deblochează cu un cod lung; din el se derivă cheia de semnare și jetonul pentru backend. Organizatorul vede totaluri, celule și locuri, nu persoane. | Un panou cu poziția fiecărui participant. | Pozițiile sunt criptate pe grup și nu ajung la organizator sau la server; un panou cu persoane ar cere urmărirea tuturor. Personalul propriu poate fi văzut printr-un grup obișnuit. |
+| 43 | Pentru test, backend-ul rulează pe Mac-ul de dezvoltare, expus printr-un tunel Cloudflare temporar. | Găzduire permanentă acum. | Alegerea proprietarului. Adresa se schimbă la fiecare pornire; pentru demo trebuie o gazdă stabilă. |
+
 ### Limite cunoscute, acceptate în demo
 
 - Releele Nostr publice văd adresa IP a telefoanelor care publică sub un `GroupTag`. Conținutul rămâne necitibil. Dispare la M5.
@@ -58,3 +74,7 @@ Planul complet e în [PLAN.md](PLAN.md). Deciziile D1–D6 au fost confirmate de
 - Cine are o poză a codului QR poate citi și trimite pachete cât există grupul. Singura revocare e un grup nou.
 - Lungimea blocului criptat arată tipul pachetului și lungimea numelui.
 - Cu aplicația suspendată, nimic nu se citește de pe internet; pozițiile de pe internet sosesc la revenirea în față.
+- Aglomerația numără doar telefoanele cu semnal care au acceptat raportarea. Un loc fără semnal apare gol, deși poate fi cel mai plin; rapoartele duse prin Bluetooth sunt în LATER.md.
+- Rapoartele de aglomerație sunt anonime, deci pot fi inventate. Backend-ul limitează doar ritmul per adresă.
+- Backend-ul vede adresa IP și, timp de 10 minute, șirul de celule al unui cod. Nu vede nume, grupuri sau poziții exacte.
+- Codul de organizator dă drept de semnare a anunțurilor. Cine îl află poate trimite anunțuri până la schimbarea cheii publice din aplicație.
