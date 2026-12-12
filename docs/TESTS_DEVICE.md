@@ -6,7 +6,10 @@ Pașii prin care se verifică fiecare criteriu de trecere pe iPhone-uri reale. T
 
 ### Ce trebuie pregătit
 
-- Două iPhone-uri cu iOS 17 sau mai nou (trei pentru M2, cinci pentru M3).
+- Două iPhone-uri cu iOS 17 sau mai nou pentru Testele 1–7, 11, 13 și 14. Testul 10 cere un iPhone legat prin cablu la Mac. Trei pentru Testele 8, 9, 12 și 22 (M2, lanțul de salturi, anunțul la două salturi). Cinci pentru Testul 15 (M3). Testele 16–24 spun la început câte telefoane cer; unele cer și Mac-ul cu `Tools/ffnode`.
+- Internet pe telefoane (Wi-Fi sau date mobile) pentru Testele 7–11. Testele 8 și 9 cer un telefon fără semnal, pe care îl faci din modul avion.
+- Un ceas sau un cronometru, și o hârtie sau o notiță pentru cifrele cerute.
+- Pentru Testele 16–24: cheia API a serverului, cheia publică de organizator și codul de organizator. Nu sunt în depozit și nu se scriu în acest document; vezi începutul secțiunii „Funcții cu server”.
 - Un cablu de date pentru fiecare telefon. Un cablu doar de încărcare nu e văzut de Mac.
 - Discul Kingston rămâne conectat pe tot parcursul. Proiectul și Xcode sunt pe el.
 
@@ -31,7 +34,7 @@ Pașii prin care se verifică fiecare criteriu de trecere pe iPhone-uri reale. T
 
 ### Dacă un test pică
 
-Deschide ecranul de diagnostic (pictograma cu stetoscop), apasă **Copiază** pe **ambele** telefoane și trimite-mi cele două texte, împreună cu numărul testului și pasul la care s-a oprit. Raportul nu conține poziții.
+Deschide ecranul de diagnostic (în colțul din stânga sus, **Mai multe** → **Diagnostic**, cu pictograma stetoscop), apasă **Copiază** pe **ambele** telefoane și trimite-mi cele două texte, împreună cu numărul testului și pasul la care s-a oprit. Raportul nu conține poziții.
 
 ## M1 · Bluetooth direct
 
@@ -52,9 +55,9 @@ Telefoanele se numesc mai jos **A** (cel care caută, ținut în mână) și **B
 | Pas | Ce faci | Ce trebuie să vezi |
 | --- | --- | --- |
 | 1 | Ții telefoanele la 1–2 m, ambele cu aplicația deschisă | În cel mult 15 secunde, fiecare îl vede pe celălalt în listă, cu numele corect |
-| 2 | Pe A, apeși pe B | Ecranul cu săgeată, distanța în metri și vechimea („acum 2 s”) |
+| 2 | Pe A, apeși pe numele lui B în panoul de jos, apoi pe **Busolă** | Ecranul cu săgeată, distanța în metri și vechimea („Actualizat: acum 2 s”) |
 | 3 | Aștepți 30 de secunde | Vechimea nu trece de 10 secunde |
-| 4 | Deschizi diagnosticul pe A | Cel puțin o legătură, cu „limită de scriere” de 100 sau mai mult |
+| 4 | Deschizi diagnosticul pe A | Cel puțin o legătură, cu „scriere” de 100 B sau mai mult (rândul arată de exemplu „-60 dBm · scriere 512 B”) |
 
 Notează limita de scriere de la pasul 4. Dacă e sub 100, spune-mi: cadrele nu mai încap și trebuie schimbat ceva.
 
@@ -111,3 +114,664 @@ Nu are prag de trecere. Două iPhone-uri blocate țin o legătură deja făcută
 - Distanțele și timpii din Testul 5.
 - Modelele și versiunile de iOS ale celor două telefoane.
 - Dacă ceva a picat: rapoartele de diagnostic de pe ambele telefoane.
+
+## Cum arată un prieten în aplicație
+
+Textele de mai jos apar în toate testele care urmează. Le descriu o singură dată.
+
+- **Panoul de jos, „Persoane”:** sus scrie **Persoane** și câți prieteni sunt („4 prieteni”). Dacă telefonul are server (Testul 16), sus apare în loc un comutator **Persoane** | **Locuri**. Fiecare prieten e un rând: un cerc cu inițialele, numele și „distanță · acum 4 s”. Dacă poziția nu mai e în direct, sub ele scrie „poziție de acum câteva minute” sau „poziție veche”, iar cercul devine gri cu contur punctat. Panoul arată primele două rânduri; dacă sunt mai mulți prieteni, apare **Arată toată lista**, iar mânerul de deasupra panoului face același lucru (după deschidere, mânerul și butonul sunt **Arată doar începutul listei**).
+- **Fișa prietenului:** apeși pe rândul lui. Fișa ia locul panoului; cu **Închide** (X) panoul revine. Apar numele, „distanță · acum 4 s”, **Poziție în direct** (sau „de acum câteva minute”, sau „veche, prietenul s-ar putea să fi plecat”), **Primită prin Bluetooth**, **Primită prin internet** sau **Primită prin alt telefon**, plus butonul **Busolă**, singura acțiune asupra unui prieten.
+- **Ecranul Busolă:** săgeata, distanța și rândurile **Poziție**, **Actualizat**, **Primită prin** (cu valoarea Bluetooth, internet sau alt telefon) și **Precizie**.
+- **Un prieten al cărui nume n-a sosit încă:** în panou și în listă scrie **Prieten**. Într-un ping scrie **Un prieten**.
+- **Un prieten fără poziție încă:** în panou scrie „așteptăm poziția”.
+- **Ecranul de diagnostic:** **Mai multe** → **Diagnostic**. Îl închizi cu **Gata**. Rândurile folosite în teste: **Internet**, **Legături deschise**, **Partajare**, **Etichetă grup**, **Primite**, **Retransmise**, **Ultimul cadru Bluetooth**, **Ultimul pachet internet**, **Ultima publicare internet**, **Ultima eroare internet**, și secțiunea **Jurnal**.
+
+Vechimea: sub un minut e „în direct”, până la 10 minute „de acum câteva minute”, apoi „veche”.
+
+## M2 · Internet și punte
+
+**Criteriu:** un telefon în mod avion (cu Bluetooth pornit) e văzut, prin al doilea telefon care are semnal, de un al treilea telefon aflat departe sau cu Bluetooth oprit. Al treilea telefon trebuie să arate **Primită prin alt telefon**.
+
+Pe internet, un telefon își trimite poziția la 20 de secunde sau când s-a mișcat cu peste 20 m. O vechime de până spre 20 de secunde pe internet e deci normală; pe Bluetooth e sub 10.
+
+### Testul 7 · Doar internet
+
+Telefoanele se numesc **A** (cel care se uită) și **B** (prietenul). Împerecheați-le întâi ca la M1, pașii 1–4 din „Pregătire”, cu telefoanele lângă voi. Amândouă au semnal și aplicația deschisă.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | B pleacă într-un loc unde Bluetooth-ul nu ajunge la A: altă clădire sau mult dincolo de distanța notată la Testul 5, fără vedere directă | — |
+| 2 | Pe A, deschizi **Mai multe** → **Diagnostic** | **Legături deschise: 0**. **Internet: da** (poate rămâne „nu” circa 20 de secunde după pornire, până la prima publicare) |
+| 3 | Te uiți la panoul de jos al lui A | B apare. Notează în cât timp |
+| 4 | Apeși pe B | **Primită prin internet**, distanță în metri și vechime |
+| 5 | Aștepți 2 minute | Vechimea urcă spre 20 de secunde și coboară din nou. B nu dispare |
+| 6 | Dacă B apare cu **Prieten** | Numele corect apare după cel mult un minut. E normal: numele pleacă mai rar decât poziția |
+| 7 | B merge 50 m într-o direcție | Distanța și săgeata se schimbă. Notează în cât timp |
+| 8 | Pe A, blochezi ecranul 1 minut, apoi îl deblochezi | Poziția lui B se actualizează după deblocare. Cât A e blocat, nu se citește nimic de pe internet; asta e limita acceptată, nu o greșeală. Notează în cât timp |
+
+Cifrele de la pașii 3, 7 și 8 nu au prag de trecere; notează-le. Măsurat cu un iPhone și un Mac, pe internet: prietenul a apărut în 5 s.
+
+Testul trece dacă pașii 3, 4, 5 și 7 trec.
+
+#### Varianta cu Bluetooth oprit
+
+Aceeași probă, dar cu B lângă A și cu Bluetooth-ul lui B oprit din **Settings**.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | B: oprești Bluetooth-ul din **Settings** | Pe B apare sus bannerul portocaliu **Bluetooth-ul e oprit. Pornește-l din Configurări (Settings) sau din Control Center.** E normal în acest test |
+| 2 | Repeți pașii 3–5 de mai sus | B apare la A cu **Primită prin internet** |
+
+Pe un telefon real nu s-a încercat până acum internetul cu Bluetooth oprit. Dacă B nu apare deloc, notează asta și trimite-mi rapoartele de diagnostic.
+
+### Testul 8 · Puntea
+
+Trei telefoane, toate în același grup. Împerecheați-le ca la M1: unul creează grupul, celelalte două scanează, cu telefoanele lângă voi. Abia apoi le pregătiți așa:
+
+- **A:** telefonul fără semnal. Mod avion pornit, apoi Bluetooth-ul pornit din **Settings**. Wi-Fi-ul rămâne oprit.
+- **B:** puntea. Are semnal, Bluetooth pornit, **aplicația deschisă și ecranul aprins**. Stă lângă A, la 1–2 m. Planul cere asta: o punte blocată nu e garantată, fiindcă două iPhone-uri blocate se descoperă greu.
+- **C:** cel care se uită. Are semnal. **Bluetooth-ul oprit din Settings.** Dacă îl lași pornit, poziția ar putea ajunge direct prin Bluetooth și testul nu dovedește nimic. Stă în altă încăpere, sau mai departe.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pe C, te uiți la ecran | Bannerul **Bluetooth-ul e oprit…**: e normal. B apare cu **Primită prin internet** |
+| 2 | Pe B, deschizi **Mai multe** → **Diagnostic** | **Legături deschise: 1**. **Internet: da** |
+| 3 | Pe C, aștepți să apară A | A apare în panou. Notează în cât timp |
+| 4 | Pe C, apeși pe A | **Primită prin alt telefon** |
+| 5 | Pe B, la diagnostic, te uiți la **Primite** și la **Ultima publicare internet** | **Primite** crește, iar **Ultima publicare internet** are o valoare recentă |
+| 6 | Pe A, te uiți în panou | B apare cu **Primită prin Bluetooth**. C nu are poziție nouă (poate apărea cu „așteptăm poziția” sau cu o poziție veche). Puntea urcă doar spre internet: A nu primește nimic de pe internet. E limita acceptată, nu o greșeală |
+| 7 | Controlul: A se îndepărtează de B, dincolo de raza notată la Testul 5 | Pe C, vechimea lui A crește și nu mai scade; după un minut scrie „de acum câteva minute”. Asta arată că B era cel care ducea poziția |
+| 8 | A se întoarce lângă B | Pe C, vechimea lui A scade din nou, tot cu **Primită prin alt telefon** |
+
+Pe C, vechimea lui A poate fi mai mare decât pe Bluetooth: puntea urcă cel mult o poziție la 10 secunde pentru același telefon. Măsurat cu un Mac fără internet și un iPhone punte: poziția a fost văzută în 5 s.
+
+Testul trece dacă la pașii 3 și 4 apare A cu **Primită prin alt telefon** și dacă pasul 7 arată că vechimea lui A crește când B nu-l mai aude. Timpul de la pasul 3 nu are prag; notează-l.
+
+Dacă la pasul 4 scrie **Primită prin Bluetooth**, Bluetooth-ul lui C nu era cu adevărat oprit. Dacă scrie **Primită prin internet**, A nu era în mod avion.
+
+### Testul 9 · Puntea din alt grup
+
+Aceeași aranjare ca la Testul 8, cu o schimbare: **B nu e în grupul lui A și C.** Puntea trebuie să ducă pachetele chiar dacă telefonul nu le poate citi.
+
+Pregătire: A creează un grup și C îl scanează (cu Bluetooth-ul lui C pornit, lângă A). Apoi C își oprește Bluetooth-ul. B nu scanează nimic: își face propriul grup, singur.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Dacă B era în grupul lui A: pe B, **Mai multe** → **Părăsește grupul** → **Părăsește grupul** în fereastra de confirmare. Apoi **Creează un grup** și **Gata** | B e într-un grup nou, singur. În panou: **Așteptăm poziția prietenilor. Ține aplicația deschisă câteva secunde. Dacă cineva nu a intrat încă în grup, arată-i codul.** |
+| 2 | A: mod avion, apoi Bluetooth pornit. A stă lângă B. B are semnal, aplicația deschisă, ecranul aprins | — |
+| 3 | Pe C, aștepți să apară A | A apare cu **Primită prin alt telefon**. Notează în cât timp |
+| 4 | Pe B, te uiți în panou și pe hartă | B nu-i vede pe A și pe C: panoul rămâne cu mesajul de la pasul 1, iar pe hartă nu e nimeni în afară de **Tu** |
+| 5 | Pe B și pe A, deschizi **Diagnostic** și compari **Etichetă grup** | Sunt diferite |
+| 6 | Pe B, la **Diagnostic**, urmărești **Primite**, **Ultimul cadru Bluetooth** și **Ultima publicare internet**, cât A e lângă el | **Primite** crește, **Ultimul cadru Bluetooth** e recent și **Ultima publicare internet** e recentă: B aude cadrele lui A și le urcă, deși nu le poate citi |
+
+Testul trece dacă pașii 3 și 4 trec. Măsurat cu un iPhone într-un alt grup: poziția unui nod a fost văzută de un al treilea în 5 s, iar telefonul nu a putut citi pachetele.
+
+### Ce îmi trimiți după M2
+
+- Pentru Testele 7, 8 și 9: a trecut sau nu, și la ce pas.
+- Timpii din Testul 7 (pașii 3, 7 și 8), din Testul 8 (pasul 3) și din Testul 9 (pasul 3).
+- Dacă numele prietenului a apărut târziu pe internet: cât a întârziat.
+- Dacă ceva a picat: rapoartele de diagnostic de pe toate telefoanele implicate, cu numărul testului.
+
+## M3 · Ping primit și pauza
+
+Planul nu fixează praguri pentru aceste două funcții. Testele spun ce trebuie să se vadă; timpii îi notezi.
+
+### Testul 10 · Ping primit
+
+Aplicația nu mai trimite pinguri (decizia 52, a proprietarului, 12 dec 2026), deci le trimite Mac-ul cu `--ping-every`. Varianta cu două iPhone-uri nu se mai poate face: niciun telefon nu mai poate trimite.
+
+**Mac-ul** trimite, **B** (telefonul) primește. Grupul îl creează Mac-ul, iar B intră în el. Numele nodului vine din `--name`; mai jos e `MacNode`, iar bannerul de pe B scrie **MacNode te caută**. `--ping-every N` trimite un ping la fiecare N secunde către toți prietenii pe care îi cunoaște, primul după N secunde, în trei copii la 1,5 s. Nu trimite nimic până nu apare linia `"event":"friend"` pentru B; fiecare ping trimis apare ca linie `"event":"pingSent"`. La B, notificările trebuie să fie permise: **Settings → Notifications → FindMe**. În aplicație le vezi la **Mai multe** → **Permisiuni**, rândul **Notificări**: **Notificările sunt permise.**
+
+Cum ajunge B în grupul Mac-ului. Nodul nu afișează un cod QR, ci invitația ca text, așa că B intră cu un argument de lansare, prin cablu. Merge doar cu un build de depanare, instalat din Xcode, și cu telefonul deblocat:
+
+1. Pe Mac, pornești nodul cu comanda din varianta pe care o faci. La prima pornire apare linia `"event":"invite"`, cu textul invitației (`ffk1:...`). Fișierul din `--state` ține grupul, deci la pornirile următoare nodul rămâne în același grup și B nu trebuie să intre din nou.
+2. Tot pe Mac, în alt terminal, pornești aplicația pe B cu invitația. Identificatorul telefonului îl dă `xcrun devicectl list devices`:
+
+```sh
+xcrun devicectl device process launch --terminate-existing \
+  --device <identificator> app.findme.FriendFinderDemo -- \
+  -FFAutoLeave YES -FFAutoName B -FFAutoJoin "<invitație>" -FFAutoStart YES
+```
+
+Invitația și fișierul de stare conțin cheia grupului. E un grup de probă: nu-l folosi pentru altceva și nu pune fișierul în depozit.
+
+#### Pe Bluetooth
+
+B în mod avion, cu Bluetooth-ul pornit din **Settings**, la 5 m de Mac. Nu există altă cale decât Bluetooth. Pe Mac:
+
+```sh
+cd Tools/ffnode
+swift run ffnode run --name MacNode --create --state /tmp/findme-ping.json --ping-every 30 --duration 600
+```
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pornești nodul, bagi B în grup cum scrie mai sus și aștepți linia `"event":"friend"` pentru B | Linia `friend`. După 30 de secunde, linia `"event":"pingSent"` cu `"friends":1` |
+| 2 | Pe B, cu aplicația deschisă pe hartă | B vibrează scurt. Sus apare un banner cu **MacNode te caută** și butonul **Arată-mi unde e**. Poate apărea și bannerul iOS al notificării, cu sunet: e normal. Notează în cât timp a sosit |
+| 3 | Pe B, aștepți fără să atingi | Bannerul dispare singur după circa 20 de secunde |
+| 4 | La următorul ping (30 de secunde mai târziu), pe B apeși **Arată-mi unde e** | Se deschide ecranul **Busolă** al lui MacNode |
+| 5 | La următorul ping, pe B apeși **X** de pe banner (**Închide**) | Bannerul se închide |
+| 6 | B: aștepți cel puțin 20 de secunde de la ultimul ping, blochezi ecranul. La următorul ping | Pe ecranul blocat al lui B apare o notificare cu titlul **MacNode te caută** și textul **Deschide FindMe ca să vezi încotro e.**, cu sunet. Notează în cât timp |
+| 7 | Pe B, apeși pe notificare | Aplicația se deschide direct pe **Busolă**, la MacNode |
+| 8 | Oprești nodul (Ctrl-C) și îl pornești fără `--create`, cu `--ping-every 12` (`swift run ffnode run --name MacNode --state /tmp/findme-ping.json --ping-every 12 --duration 300`). B: blochezi din nou. Aștepți două pinguri, la 12 secunde unul de altul | O singură notificare: pentru același prieten se trimite cel mult una la 20 de secunde |
+| 9 | Pe B, **Mai multe** → **Diagnostic** → **Jurnal** | Câte o linie „ping received” pentru fiecare ping trimis de Mac (câte o linie `pingSent`), nu câte trei. Un ping pleacă în trei copii, dar B afișează unul |
+| 10 | Pe B, **Mai multe** → **Pauză până apăs «Reia»**. Aștepți următorul ping, apoi apeși **Reia** | Pingul sosește și în pauză: banner **MacNode te caută**. Pauza îți ascunde poziția, nu oprește un ping primit |
+
+La pasul 8, dacă a doua notificare apare totuși, spune-mi cât a trecut între pinguri.
+
+#### Pe internet
+
+Fără mod avion. B își oprește Bluetooth-ul din **Settings**, sau stă departe de Mac, ca la Testul 7. Aplicația lui B rămâne **deschisă**. Pe Mac, doar internet:
+
+```sh
+cd Tools/ffnode
+swift run ffnode run --name MacNode --state /tmp/findme-ping.json --internet nostr --no-bluetooth --ping-every 30 --duration 600
+```
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Aștepți primul ping al nodului (la 30 de secunde, după linia `"event":"friend"` pentru B) | La B: vibrație și bannerul **MacNode te caută**. Notează în cât timp. Măsurat cu un iPhone și un Mac: 1–5 s |
+| 2 | B: blochezi ecranul. La următorul ping | Fără prag. Cu aplicația suspendată nu se citește nimic de pe internet, deci notificarea poate să nu vină cât ecranul e blocat. Notează dacă vine |
+| 3 | B: deblochezi și deschizi aplicația | Pingul poate apărea acum, cu întârziere. Notează dacă apare |
+| 4 | Dacă apare un ping vechi, de acum câteva minute | E un cusur cunoscut al demo-ului: un ping vechi rămas pe server e livrat la repornire. Nu e un test picat |
+
+#### Fără notificări
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | B: **Settings → Notifications → FindMe** → oprești notificările | — |
+| 2 | Pe B, **Mai multe** → **Permisiuni** | Rândul **Notificări**: **Notificările sunt oprite. Vei vedea cine te caută doar cât ai aplicația deschisă.** |
+| 3 | B: aplicația deschisă. La următorul ping | Bannerul din aplicație apare. Cu ecranul blocat nu apare nimic |
+
+Testul 10 trece dacă pașii 1–7 de la Bluetooth și pasul 1 de la internet trec.
+
+### Testul 11 · Pauza
+
+**A** se uită, **B** pune pauză. Același grup, aplicațiile deschise, telefoanele lângă voi, pe Bluetooth.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pe B, deschizi **Mai multe** | Secțiunea **Prietenii îți văd poziția**, cu **Pauză 15 minute**, **Pauză 1 oră** și **Pauză până apăs «Reia»** |
+| 2 | Alegi **Pauză 15 minute** | Sus apare bannerul **Prietenii nu îți văd poziția acum**, cu „până la” și ora de sfârșit (peste 15 minute, ora locală), și butonul **Reia** |
+| 3 | Pe B, deschizi **Mai multe** | Secțiunea s-a schimbat în **Prietenii nu îți văd poziția acum**, cu **Reia** |
+| 4 | Pe B, **Mai multe** → **Diagnostic** | Rândul **Partajare: în pauză** |
+| 5 | Pe A, te uiți în panou | B apare cu „a pus pauză”, fără distanță, cu cercul gri. Notează în cât timp |
+| 6 | Pe A, apeși pe B | Fișa spune **B a pus pauză. Nu îți arată unde e până reia.** (cu numele lui B). B dispare de pe hartă și de pe radar |
+| 7 | Pe A, apeși **Busolă** | Același text, cu o pictogramă de pauză. Nicio săgeată, nicio distanță |
+| 8 | Nimic. Pingul primit în timpul pauzei se probează la Testul 10, pasul 10, pentru că telefoanele nu mai pot trimite pinguri | — |
+| 9 | Pe B, apeși **Reia** | Bannerul dispare |
+| 10 | Pe A, te uiți în panou | B revine cu distanță și vechime. Notează în cât timp |
+
+Pauza cu timp, până la capăt:
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 11 | B alege din nou **Pauză 15 minute**, apoi blochează ecranul și îl pune în buzunar | — |
+| 12 | A stă lângă el și se uită din când în când la B | B rămâne „a pus pauză” cât durează pauza |
+| 13 | La ora scrisă în banner, deblochezi B | Bannerul a dispărut: pauza s-a terminat singură |
+| 14 | Pe A, te uiți în panou | B apare din nou cu poziție. Notează în cât timp după ora de sfârșit |
+
+Celelalte două feluri de pauză:
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 15 | B alege **Pauză 1 oră** | Bannerul are „până la” cu ora de peste o oră. Apeși **Reia** |
+| 16 | B alege **Pauză până apăs «Reia»** | Bannerul **nu** are „până la”. Rămâne până apeși **Reia** |
+| 17 | Pe internet: B stă departe de A, ca la Testul 7, și alege o pauză | Și acum A vede „a pus pauză”. Notează în cât timp |
+
+Testul trece dacă pașii 2, 5, 6, 9 și 10 trec. Cifrele de la pașii 5, 10, 14 și 17 nu au prag de trecere.
+
+### Ce îmi trimiți după Testele 10 și 11
+
+- Pentru fiecare test: a trecut sau nu, și la ce pas.
+- Timpii notați: ping pe Bluetooth (pașii 2 și 6), ping pe internet, apariția pauzei (pasul 5), reluarea (pașii 10 și 14), pauza pe internet (pasul 17).
+- Dacă o notificare cu ecranul blocat nu a venit: spune dacă a fost pe Bluetooth sau pe internet.
+- Dacă ceva a picat: rapoartele de diagnostic de pe ambele telefoane.
+
+## Lanț de telefoane, repornire și baterie
+
+Trei probe care nu cer un criteriu din plan. Testul 12 are praguri de trecere simple. Testele 13 și 14 sunt informative.
+
+### Testul 12 · Mai multe salturi pe Bluetooth
+
+Trei telefoane într-un lanț: **A** – **B** – **C**. Capetele (A și C) nu se aud între ele; B stă la mijloc și le aude pe amândouă. Niciun telefon nu are internet: toate în mod avion, cu Bluetooth-ul pornit din **Settings**, ca la Testul 3. Toate aplicațiile deschise și ecranele aprinse. Împerecheați-le înainte, ca la M1, cu telefoanele lângă voi.
+
+Distanța dintre A și C trebuie să fie mai mare decât cea la care s-a pierdut legătura la Testul 5. B stă la jumătate, ca fiecare să fie în rază.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pregătire: B își oprește Bluetooth-ul. A și C rămân la distanța de mai sus, 2 minute | Pe A, vechimea lui C crește peste un minut (sau C nu apare). Pe C, la fel. Dacă se văd, sunt prea aproape: depărtează-i |
+| 2 | B pornește Bluetooth-ul din **Settings** și stă la mijloc | — |
+| 3 | Pe B, **Mai multe** → **Diagnostic** | **Legături deschise: 2** (poate dura câteva zeci de secunde) |
+| 4 | Pe A și pe C, **Diagnostic** | **Legături deschise: 1** pe fiecare |
+| 5 | Pe A, te uiți în panou | C apare cu vechime mică. Notează în cât timp |
+| 6 | Pe A, apeși pe C | **Primită prin Bluetooth**. Poziția vine prin B, dar aplicația nu arată saltul și nu are etichetă pentru el |
+| 7 | Pe B, la **Diagnostic**, te uiți la **Retransmise** | Crește cât timp A și C se văd |
+| 8 | Pe C, te uiți la A | La fel: A apare cu **Primită prin Bluetooth** |
+| 9 | B își oprește Bluetooth-ul | Vechimea lui C pe A crește și nu mai scade; după un minut scrie „de acum câteva minute” |
+| 10 | B pornește Bluetooth-ul la loc | A și C se văd din nou. Notează în cât timp |
+
+Testul trece dacă pașii 5, 6 și 8 trec, iar pașii 1 și 9 arată că fără B nu se văd. Cifrele de la pașii 5 și 10 nu au prag de trecere; trimite-mi-le.
+
+Varianta informativă: la pasul 5, B are ecranul blocat și stă în buzunar. Dacă A și C nu se văd, notează asta. Două iPhone-uri blocate țin o legătură deja făcută, dar se descoperă greu dacă o pierd.
+
+### Testul 13 · Relansare de către iOS și repornire (informativ)
+
+Nu are prag de trecere. Spune ce se întâmplă.
+
+Când aplicația stă mult în fundal, iOS o poate opri și o poate porni singur la loc, pentru Bluetooth sau locație. De asta nu o închizi din comutatorul de aplicații. Relansarea nu se poate provoca la comandă; o cauți după un timp lung.
+
+**Relansare**
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | A și B în același grup, la 5–10 m. Notezi ora. Blochezi ambele și le lași în buzunar o oră (poți face testul în aceeași oră cu Testul 14) | — |
+| 2 | Deblochezi A, fără să atingi altceva. Te uiți la vechimea lui B | Notează valoarea și cât durează până scade sub 10 secunde |
+| 3 | Pe A, **Mai multe** → **Diagnostic** → **Jurnal**, primele rânduri | Orele din jurnal sunt în UTC (iarna, cu 2 ore mai puțin decât în România). Dacă primul rând e mai nou decât ora de la pasul 1, iOS a repornit aplicația în fundal. Dacă e de la pasul 1, nu a repornit-o |
+| 4 | Pe A, te uiți la **Ultimul cadru Bluetooth** | Notează valoarea |
+
+Jurnalul ține ultimele 200 de rânduri. Dacă nu poți spune din el, scrie „neconcludent”.
+
+**Repornirea telefonului**
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | A și B în același grup, lângă voi, cu aplicația deschisă pe A | B apare la A |
+| 2 | Repornești B. Nu-l deblochezi cu codul | Pe A, B nu mai e actualizat: vechimea crește. Starea grupului nu se poate citi înainte de prima deblocare, iar aplicația nu rulează încă |
+| 3 | Deblochezi B cu codul, fără să deschizi aplicația. Aștepți 2 minute | Notează dacă B apare pe A. Nu știm încă ce se întâmplă |
+| 4 | Pe B, deschizi aplicația | Se deschide pe hartă, în același grup, fără să ceară alt cod. B apare pe A. Notează în cât timp |
+
+### Testul 14 · Baterie (informativ)
+
+Nu are prag de trecere. Scopul e o cifră, ca să știm la ce să ne așteptăm.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | A și B în același grup, încărcate peste 80%, **Low Power Mode** oprit. A și B se văd | — |
+| 2 | Pe A, notezi procentul bateriei și ora. La fel pe B | — |
+| 3 | Blochezi ambele și le pui în buzunar o oră, la 5–10 m una de alta. Nu le deblochezi | — |
+| 4 | După o oră, deblochezi A și notezi procentul. La fel pe B | Notează cât a scăzut |
+| 5 | Pe A, **Settings → Battery** | Dacă **FindMe** apare în lista cu consumul pe aplicații, notează procentul |
+| 6 | Pe A, te uiți la B în panou | B se vede, cu vechime mică |
+
+Pentru comparație, poți nota cât scade într-o oră un iPhone de același fel, blocat, fără aplicația pornită. Nu e obligatoriu.
+
+### Ce îmi trimiți după aceste trei probe
+
+- Testul 12: a trecut sau nu, timpii de la pașii 5 și 10, și dacă varianta cu B blocat a mers.
+- Testul 13: dacă aplicația a fost repornită de iOS (da, nu, neconcludent) și ce s-a văzut după repornirea telefonului.
+- Testul 14: procentul de la început și de la sfârșit, pentru A și B, modelele telefoanelor și procentul din **Settings → Battery**, dacă apare.
+
+## M3 · Cinci oameni într-un parc
+
+**Criteriu:** cinci oameni care nu au văzut aplicația se găsesc într-un parc, fără explicații.
+
+### Testul 15 · Scenariul sesiunii
+
+Acesta e scenariul pentru cine conduce sesiunea. Cinci iPhone-uri instalate, cinci oameni care nu știu nimic despre aplicație. Tu nu explici. Tu observi și notezi.
+
+#### Înainte să vină oamenii
+
+- Aplicația instalată pe cele cinci telefoane, cu Developer Mode și încredere în profil (vezi „Pregătirea unui telefon”).
+- Pe fiecare telefon, aplicația proaspăt instalată, ca să înceapă de la **Cum te cheamă?**. Dacă are deja un nume, șterge aplicația și instaleaz-o din nou.
+- Toate au Bluetooth pornit din **Settings**, ora pe **Set Automatically**, **Low Power Mode** oprit, încărcate peste 80%, cu semnal.
+- Un parc cu loc deschis, cu semnal, și cu cel puțin o zonă în care oamenii nu se văd între ei.
+- Un cronometru și hârtie, sau notițe pe telefonul tău. Nu folosi unul dintre cele cinci telefoane.
+
+#### Ce spui, doar atât
+
+Dai fiecăruia un telefon deblocat, cu aplicația deschisă. Spui o singură frază:
+
+> „Cu aplicația asta vă găsiți între voi.”
+
+Apoi taci. Dacă te întreabă ceva, răspunzi: „Ce ți se pare logic?”. Notezi fiecare întrebare.
+
+La începutul fazei 2 mai spui o singură frază, fără să arăți nimic pe ecran:
+
+> „Acum răspândiți-vă prin parc, unde nu vă mai vedeți, și găsiți-vă.”
+
+Nimic altceva. Nu arăți un buton. Nu spui ce înseamnă un text.
+
+#### Faza 1 · Intrarea în grup
+
+Ce ar trebui să se întâmple, ca să știi ce să urmărești. Nu le spune.
+
+| Pas | Ce observi | Ce notezi |
+| --- | --- | --- |
+| 1 | Fiecare scrie un nume pe ecranul **Cum te cheamă?** și apasă **Continuă** | Cine se oprește aici și cât timp |
+| 2 | Apare **Înainte să începem**, cu **Continuă**, apoi întrebările iOS despre Bluetooth, locație și notificări, și lista **Permisiuni** cu **Mai departe** | Ce răspunde fiecare la întrebările iOS. La locație: „Allow While Using App” sau „Allow Once”? Cine refuză ceva? Cine nu ajunge la **Mai departe**? |
+| 3 | Apare **Alătură-te unui grup**, cu **Creează un grup**, **Scanează un cod** și textul de ajutor | Cine apasă pe care buton. Cine apasă **Scanează un cod** înainte să existe un grup |
+| 4 | Unul creează grupul. Apare **Codul grupului**. Ceilalți patru scanează, pe rând | Cine creează. Câți scanează din prima încercare. Cine are nevoie de ajutor. Dacă cineva vede **Codul scanat nu este un cod de grup valid.** sau **Nu am putut intra în grup.** |
+| 5 | Toți cinci ajung pe hartă. Dacă telefoanele au server (Testul 16), după intrarea în grup apare o fereastră **Ajuți la harta aglomerației?** | Cât a durat, de la prima ta frază până când toți cinci sunt în grup. La fereastra cu aglomerația: cine apasă **Pornește**, **Nu acum** sau X, și dacă o citește |
+
+Dacă cineva e blocat și nu mai înaintează, ajută-l, dar scrie ora, persoana și exact ce i-ai spus. Asta e o intervenție.
+
+#### Faza 2 · Găsirea
+
+Răspândește-i. Din acest punct nu mai spui nimic.
+
+| Pas | Ce observi | Ce notezi |
+| --- | --- | --- |
+| 1 | Ce fac cu telefonul: se uită pe hartă, pe panou, apasă pe un nume | Ce apasă primul. Cine ajunge la **Busolă**. Cine nu înțelege ce arată săgeata |
+| 2 | Cine deschide **Mai multe**, alege o pauză, **Anunțuri**, **Locuri** sau **Părăsește grupul** | Cine și de ce |
+| 3 | Un om ajunge lângă un prieten. Sub 10 m (sau sub precizia GPS-ului) pe fișă apare „sub 10 m”, iar pe **Busolă**: **… e aproape. Uită-te în jur.** | Cine vede acest text și dacă înțelege că trebuie să se uite în jur |
+| 4 | Fiecare ajunge fizic la cel puțin un alt om | Pentru fiecare, cât a durat de la a doua frază până la întâlnire |
+| 5 | Toți cinci ajung în același loc | Cât a durat până se adună toți cinci |
+
+#### Ce îi întrebi la sfârșit
+
+Pune întrebările pe rând, fără să sugerezi răspunsul. Notează răspunsurile cuvânt cu cuvânt.
+
+1. „Ce ai crezut că face aplicația când ai deschis-o?”
+2. „A fost ceva ce nu ai înțeles?”
+3. „Ai văzut un buton sau un text pe care nu l-ai folosit? De ce?”
+4. „Ai primit o notificare? Ai înțeles-o?”
+5. „Ai fi folosit-o și fără mine?”
+
+#### Cum se hotărăște dacă trece
+
+Planul nu fixează un prag de timp. Testul trece dacă toți cinci au intrat în grup și s-au găsit în parc, fără alte explicații decât cele două fraze de mai sus. Dacă a trebuit să explici ceva, testul nu trece; ce a trebuit explicat e rezultatul cel mai util, deci scrie-l cu precizie.
+
+Limite pe care să le știi dinainte, ca să nu le iei drept greșeli: prima poziție a unui prieten poate dura câteva secunde; pe internet vechimea poate urca spre 20 de secunde; numele unui prieten poate apărea cu **Prieten** până la un minut; harta pornește pe **Hartă** și trece singură pe **Radar** doar dacă internetul se pierde după ce a mers; două telefoane blocate se descoperă greu.
+
+### Ce îmi trimiți după M3
+
+- Pentru Testele 10 și 11: ce am cerut mai sus.
+- Pentru Testul 15: notițele tale, pe faze, cu ora fiecărei intervenții și ce ai spus.
+- Cât a durat intrarea în grup (faza 1, pasul 5), prima întâlnire și adunarea celor cinci.
+- Răspunsurile la cele cinci întrebări de la sfârșit.
+- Rapoartele de diagnostic de pe telefoanele celor care nu s-au găsit cu ceilalți, fiecare cu numele persoanei.
+- Modelele și versiunile de iOS ale celor cinci telefoane.
+
+## Funcții cu server: aglomerație, locuri, anunțuri, mod organizator
+
+Testele 16–24 acoperă ce a intrat în aplicație după M3. Fiecare are la început câte telefoane cere. „Mac” înseamnă Mac-ul cu `Tools/ffnode`, care rulează motorul real ca un nod de test (vezi `Tools/ffnode/README.md`).
+
+**Ce nu scrii niciodată în acest document și nu pui în depozit:** cheia API a serverului, cheia publică de organizator și codul de organizator. Nu sunt în depozit. Le ai de la proprietar (sau de la cine a instalat serverul: cheile stau pe mașină, în `/opt/findme/backend/deploy/.env`; codul de organizator e doar la el). Mai jos apar ca `<CHEIE_API>`, `<CHEIE_PUBLICĂ>` și `<COD_ORGANIZATOR>`. Adresa serverului nu e secretă: `https://findme-nibiru.duckdns.org` (din `docs/NEXT_STEPS.md`, pasul 6). Serverul găzduit pornește cu `FF_MIN_COUNT=1`.
+
+În comenzile `ffnode`, nu scrie secretele direct. Pune-le întâi în variabile, în terminal:
+
+```sh
+read -rs FF_KEY      # lipești cheia API, apeși Enter
+read -rs FF_COD      # lipești codul de organizator, apeși Enter
+```
+
+Apoi folosești `"$FF_KEY"` și `"$FF_COD"`. Atenție: cât rulează comanda, valorile se văd în lista de procese a Mac-ului tău. E acceptabil pe propriul Mac. Nu rula așa pe un calculator comun.
+
+Coordonatele `<LAT>` și `<LON>` sunt ale locului unde stă telefonul: deschide Maps pe Mac, apasă pe locul tău și copiază coordonatele. Nodurile de pe Mac raportează acolo; telefonul vede numai ce e în jur de 1 km de el.
+
+### Testul 16 · Pregătirea telefonului pentru server
+
+**Telefoane:** 1 (și Mac-ul, pentru verificarea de la pasul 1).
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pe Mac, verifici valorile înainte de a construi aplicația: `cd Tools/ffnode`, apoi `swift run ffnode run --name Verificare --create --no-bluetooth --backend https://findme-nibiru.duckdns.org --backend-key "$FF_KEY" --organizer-pubkey <CHEIE_PUBLICĂ> --duration 15` | Prima linie JSON, `"event":"started"`, are `"crowdAvailable":true`, `"venueAvailable":true` și `"announcementsAvailable":true`. Dacă cheia publică nu are 64 de caractere hexazecimale, comanda se oprește cu o eroare de utilizare, înainte să pornească |
+| 2 | Copiezi `FriendFinderDemo/Config/Local.xcconfig.example` în `FriendFinderDemo/Config/Local.xcconfig` (dacă nu există), cu `DEVELOPMENT_TEAM` completat. Adaugi, fără să scrii „//” întreg: `FF_BACKEND_URL = https:/$()/findme-nibiru.duckdns.org`, `FF_BACKEND_KEY = <CHEIE_API>` și `FF_ORGANIZER_PUBKEY = <CHEIE_PUBLICĂ>` | Fișierul e ignorat de Git (nu apare în `git status`). Nu-l trimite nimănui |
+| 3 | Reinstalezi aplicația pe telefon ca la „Pregătirea unui telefon”, pasul 3. Creezi un grup | Pe hartă apare ecranul principal |
+| 4 | Deschizi **Mai multe** | Apar rândurile **Anunțuri**, **Aglomerație** (cu comutator), **Numărare anonimă: oprită** și **Organizator**. Panoul de jos are, sus, comutatorul cu două părți **Persoane** și **Locuri** |
+| 5 | **Mai multe** → **Diagnostic** | **Internet: da** (poate dura circa 20 de secunde după pornire) și **Ultima publicare internet** cu o valoare recentă. Nicio **Ultima eroare internet**. Dacă apare una, cheia API sau adresa sunt greșite: notează textul din roșu |
+
+Cele două variante de mai jos cer să reconstruiești aplicația cu o valoare goală. Fă-le pe un al doilea telefon sau pe același, apoi pune valorile la loc.
+
+| Varianta | Cum o faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| Fără server | `FF_BACKEND_URL` gol, `FF_ORGANIZER_PUBKEY` completat | **Mai multe** nu are **Aglomerație** și nici **Numărare anonimă**. Panoul de jos are doar titlul **Persoane**. **Anunțuri** și **Organizator** rămân. În modul organizator, după deblocare, fila **Panou** spune **Această versiune a aplicației nu are server, iar cifrele și locurile au nevoie de el. Anunțurile merg și fără server, din telefon în telefon.** |
+| Fără cheie de organizator | `FF_ORGANIZER_PUBKEY` gol | **Mai multe** nu are **Anunțuri**. **Organizator** deschide **Indisponibil în această versiune**, cu textul **Această versiune a aplicației nu are configurată o cheie de organizator, așa că modul organizator nu poate fi deschis.** |
+
+Pe telefon nu există un indicator care să spună „sunt conectat la serverul X”. Singurele semne sunt cele de mai sus și ecranul de diagnostic.
+
+Testul trece dacă pașii 4 și 5 trec și cele două variante se văd ca în tabel.
+
+### Testul 17 · Acordul pentru aglomerație
+
+**Telefoane:** 1, plus Mac-ul (sau un al doilea telefon cu modul organizator deblocat, vezi mai jos). Telefonul are server (Testul 16). Locația permisă, afară, cu GPS.
+
+Pe Mac pornești un observator. Nu se numără pe el însuși, deoarece nu are `--crowd-share`:
+
+```sh
+cd Tools/ffnode
+swift run ffnode run --name Observator --create --no-bluetooth \
+  --backend https://findme-nibiru.duckdns.org --backend-key "$FF_KEY" \
+  --lat <LAT> --lon <LON> --duration 1200
+```
+
+El scrie, la fiecare 30 de secunde, o linie `"event":"crowd"` cu `total`: câți telefoane sunt numărate în jurul lui. Fără modul Mac, folosești modul organizator al telefonului (Testul 18): fila **Panou**, **telefoane active** (se reîmprospătează la 30 de secunde sau tragi în jos).
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Aplicație proaspăt instalată, cu server. Treci de nume și de permisiuni. Creezi un grup | Apare o fereastră **Ajuți la harta aglomerației?**, cu textul „Dacă pornești, telefonul tău e numărat anonim pe harta aglomerației…”, caseta **Ce pleacă din telefon** („Zona de aproximativ 50 m în care ești și un cod aleatoriu care se schimbă la 10 minute; fără nume, fără grup, fără poziție exactă.”), fraza **Numărarea e opțională și rămâne oprită până o pornești.** și, mai mic, că și cu numărarea oprită aplicația întreabă serverul cât de aglomerat e în jur. Butoane: **Pornește**, **Nu acum**, și X (**Închide**) |
+| 2 | Alegi **Nu acum** | Fereastra se închide. **Mai multe** arată **Numărare anonimă: oprită** |
+| 3 | Aștepți 3 minute. Te uiți la Observator | `total` nu crește din cauza telefonului. Cu numărarea oprită, telefonul nu e numărat. (Dacă folosești panoul organizator: **telefoane active** nu crește) |
+| 4 | Închizi complet aplicația (aici ai voie, glisând-o din comutatorul de aplicații) și o deschizi iar | Fereastra de la pasul 1 nu mai apare singură. Se deschide doar din meniu |
+| 5 | **Mai multe** → **Numărare anonimă: oprită** | Aceeași fereastră. Alegi **Pornește** |
+| 6 | **Mai multe** | Rândul scrie **Numărare anonimă: pornită** |
+| 7 | Aștepți, cu aplicația deschisă, 2 minute | Pe Mac, `total` crește cu 1. Notează în cât timp. Cât stai pe loc, telefonul raportează o dată pe minut |
+| 8 | **Mai multe** → **Numărare anonimă: pornită** | Fereastra spune **Numărarea e pornită. Telefonul tău e numărat anonim.**, cu butoanele **Oprește** și **Las-o pornită** |
+| 9 | Alegi **Oprește**, apoi te uiți la Observator | Rândul din meniu scrie iar **Numărare anonimă: oprită**. Pe Mac, `total` scade cu 1 după ce expiră ultimul raport: serverul ține un telefon numărat până la 180 de secunde de la ultimul lui raport. Notează în cât timp |
+| 10 | **Mai multe** → **Permisiuni** | Rândul **Aglomerație (opțional)** scrie **Oprită. Dacă vrei, ajuți anonim la harta aglomerației.**, cu **Află mai multe**, care deschide aceeași fereastră. Cu numărarea pornită scrie **Telefonul tău e numărat anonim pe harta aglomerației.** |
+| 11 | Pornești numărarea, închizi aplicația complet și o deschizi iar | **Numărare anonimă: pornită** rămâne. Alegerea se păstrează |
+| 12 | **Mai multe** → **Diagnostic** → **Jurnal** | Linii „crowd sharing on” și „crowd sharing off”, cu ora fiecărei schimbări |
+
+Testul trece dacă pașii 2, 3, 7 și 9 trec. Cifrele de la pașii 7 și 9 nu au prag de trecere; notează-le.
+
+Dacă `total` nu crește la pasul 7: verifică în **Diagnostic** că **Internet** e **da**, că **Locație** scrie **întotdeauna** sau **cât timp folosești aplicația**, și că ești afară. Telefonul raportează doar cu o poziție cu precizie mai bună de 100 m. Notează ce vezi și trimite-mi raportul.
+
+### Testul 18 · Modul organizator
+
+**Telefoane:** 1 pentru pașii 1–10; un al doilea pentru pasul 12. Telefonul are server și cheie de organizator (Testul 16). Ai `<COD_ORGANIZATOR>`.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | **Mai multe** → **Organizator** | Ecranul **Mod organizator**, cu textul „Pentru echipa festivalului: vezi cât de aglomerat e, administrezi locurile și trimiți anunțuri pe toate telefoanele.”, câmpul **Codul de organizator** și butonul **Deblochează** (stins cât câmpul e gol) |
+| 2 | Scrii un cod greșit și apeși **Deblochează** | Câmpul se golește. Apare, în roșu, **Codul nu este corect. Verifică-l și încearcă din nou.** În **Diagnostic** → **Jurnal**: „organizer code refused” |
+| 3 | Scrii `<COD_ORGANIZATOR>` și apeși **Deblochează** | Se deschide ecranul cu trei file: **Panou**, **Locuri**, **Anunțuri**. În **Jurnal**: „organizer mode unlocked” |
+| 4 | Fila **Panou** | Textul **Vezi numere, nu persoane.** Apoi „Actualizat chiar acum” (sau „Se încarcă cifrele…” câteva secunde), trei numere: **telefoane active**, **grupuri active**, **zone ocupate**; graficul **Telefoane active, ultima oră**; cardurile **Cele mai aglomerate locuri** și **Cele mai aglomerate zone**; rândul **Anunțuri în vigoare**; butonul **Blochează modul organizator** |
+| 5 | Apeși **Închide** (sus, stânga). Închizi aplicația complet (aici ai voie) și o deschizi iar. **Mai multe** → **Organizator** | Se deschid direct cele trei file, fără cod. Modul organizator rămâne deblocat după relansare |
+| 6 | Fila **Panou** → **Blochează modul organizator** | Fereastra **Blochezi modul organizator?**, cu „Ca să revii, vei avea nevoie din nou de cod.”, butoanele **Blochează modul organizator** și **Anulează**. Confirmi: revii la ecranul cu **Codul de organizator**. În **Jurnal**: „organizer mode locked” |
+| 7 | Închizi aplicația complet, o deschizi, **Mai multe** → **Organizator** | Cere din nou codul. Blocarea rămâne după relansare |
+| 8 | Deblochezi iar. Fila **Locuri** | Fără niciun loc: **Niciun loc încă. Adaugă scena, barurile, toaletele, punctul medical: oamenii văd cât de aglomerat e fiecare.** (sau **Încă nu am primit locurile de la server.**, câteva secunde), plus **Adaugă loc** |
+| 9 | **Adaugă loc**. Lași numele gol și apeși **Salvează** | **Scrie un nume pentru loc.** |
+| 10 | Scrii numele „Scena de test”, la **Tip** alegi **Scenă**, muți cursorul de la **Rază** pe 100 m, apeși **Pune locul unde sunt eu**, apoi **Salvează** | Fereastra se închide. În listă apare „Scena de test”, cu „liber · 0 telefoane” (puncte colorate după nivel) |
+| 11 | Apeși pe „Scena de test” | **Modifică locul**. Schimbi numele în „Scena de test 2” și apeși **Salvează**. În listă numele s-a schimbat |
+| 12 | Pe un al doilea telefon (cu server, în grup, pe harta), apeși **Locuri** în panoul de jos | Circa un minut mai târziu (telefonul cere locurile la 60 de secunde) apare „Scena de test 2”, cu „liber” și distanța. Pe harta apare un pătrat cu simbolul scenei. Notează în cât timp. Dacă nu apare, închide și redeschide aplicația pe al doilea telefon și notează |
+| 13 | Pe primul telefon, trage rândul „Scena de test 2” spre stânga și apasă **Șterge** | Fereastra **Ștergi «Scena de test 2»?**, cu „Locul dispare de pe hărțile tuturor.”, **Șterge locul** și **Anulează**. Confirmi: rândul dispare |
+| 14 | Pe al doilea telefon | Locul dispare din **Locuri** după circa un minut. Dacă era selectat, fișa lui dispare. Dacă ești în **Busolă** spre el, apare **Locul nu mai e pe listă. Organizatorul l-a scos sau l-a mutat.** cu **Înapoi la hartă** |
+| 15 | Pe primul telefon: mod avion, apoi **Adaugă loc**, un nume, **Salvează** | Fereastra rămâne deschisă și spune **Serverul nu răspunde, așa că nu s-a salvat nimic. Încearcă din nou când ai semnal.** (de observat: textul exact poate diferi dacă iOS refuză conexiunea în alt fel) |
+| 16 | Oprești modul avion. Pe fila **Panou** tragi în jos ca să reîmprospătezi | „Actualizat chiar acum” |
+
+Testul trece dacă pașii 2, 3, 5, 7, 10, 11, 12 și 13 trec. Pașii 12 și 14 nu au prag de timp: notează-l.
+
+La pasul 4, numerele depind de cine raportează: cu numărarea oprită pe toate telefoanele, **telefoane active** poate fi 0 și apare **Niciun telefon nu raportează acum. Numărăm doar telefoanele care au acceptat să trimită aglomerația.** Asta nu e o greșeală.
+
+### Testul 19 · Stratul de aglomerație și locurile, ca utilizator obișnuit
+
+**Telefoane:** 1, plus două noduri pe Mac. Telefonul are server. Ai un loc creat la Testul 18, pasul 10 (rază 100 m, poziția la tine). Dacă l-ai șters la pasul 13, creează altul la fel.
+
+Pe Mac, în două ferestre de terminal, cu coordonatele telefonului. Nodurile nu au Bluetooth, deci nu se văd cu telefonul decât prin server:
+
+```sh
+cd Tools/ffnode
+swift run ffnode run --name Martor1 --create --no-bluetooth --crowd-share \
+  --backend https://findme-nibiru.duckdns.org --backend-key "$FF_KEY" \
+  --lat <LAT> --lon <LON> --duration 1200
+swift run ffnode run --name Martor2 --create --no-bluetooth --crowd-share \
+  --backend https://findme-nibiru.duckdns.org --backend-key "$FF_KEY" \
+  --lat <LAT> --lon <LON> --duration 1200
+```
+
+Acordul tău (**Numărare anonimă**) rămâne oprit: așa numărul de pe server e doar al nodurilor.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pornești doar **Martor1**. Pe telefon, harta, cu **Mai multe** → **Aglomerație** pornit. Aștepți 2 minute | Nimic desenat: un singur telefon într-o celulă nu se arată niciodată. Telefonul însuși cere regula „cel puțin 2 telefoane într-o celulă”. Pe Mac, linia `crowd` are `total` 1; celula, dacă e listată, are `level` `quiet` |
+| 2 | Pornești și **Martor2**. Aștepți 2 minute | Pe hartă, în jurul poziției nodurilor, apare un pătrat colorat (celula de 50 m), mov pentru **foarte aglomerat**. Jos apare mica legendă cu **moderat**, **aglomerat**, **foarte aglomerat**. Pe Mac, linia `crowd` arată `total` 2 și în `top` o celulă cu `count` 2 și `level` `packed` |
+| 3 | Treci pe **Radar** (comutatorul de sus, **Hartă** sau **Radar**) | Aceeași celulă se vede și pe radar |
+| 4 | **Mai multe** → **Aglomerație** oprit | Pătratul și legenda dispar. Pornit, revin. Alegerea se păstrează după relansare |
+| 5 | Oprești **Martor2** (Ctrl-C). Aștepți 4 minute | Pătratul dispare: un singur telefon nu se desenează, iar raportul lui Martor2 expiră după 3 minute |
+| 6 | Pornești la loc ambele noduri, așteptând 2 minute. În panoul de jos apeși **Locuri** | Rândul „Scena de test” (sau cum ți-ai numit locul) cu **foarte aglomerat** și distanța. Dacă locul e departe de noduri, rămâne **liber** |
+| 7 | Apeși pe rândul locului | Fișa înlocuiește panoul: numele, „Scenă · foarte aglomerat”, „2 telefoane din 2 · 20 m” (cifrele tale), o săgeată mică spre loc și butonul **Busolă** |
+| 8 | Apeși **Busolă** | Ecranul cu „Scenă · foarte aglomerat” și o săgeată. Dacă ești în raza locului: **Ești chiar aici.** |
+| 9 | Apeși **Închide** (X) pe fișă | Panoul revine |
+| 10 | Pe telefon: mod avion | Stratul și locurile rămân cum au fost, fără a fi reîmprospătate (de observat: cât timp rămân) |
+
+Numele locului și cifrele depind de ce ai creat. Fără locuri, **Locuri** arată **Organizatorul nu a adăugat încă niciun loc.**
+
+**Despre `FF_MIN_COUNT`.** Serverul găzduit îl are pe 1. Atunci o celulă cu un singur telefon ajunge la telefon, dar aplicația o socotește „liberă” și n-o desenează. La un server cu valoarea implicită 3, o celulă cu 2 telefoane n-ar ajunge deloc la telefon, deci n-ai vedea nimic la pasul 2, iar locul ar apărea **liber**. Pe serverul găzduit nu poți încerca asta fără să-i schimbi setarea, deci nu o încerca; notează doar valoarea pe care o are serverul în ziua testului.
+
+Testul trece dacă pașii 1, 2, 4 și 7 trec.
+
+### Testul 20 · Anunț cu internet
+
+**Telefoane:** 2 (O: organizator, R: primește), sau 1 plus Mac-ul. Amândouă cu server și cheie de organizator, amândouă în câte un grup, cu notificările permise. Internet pe amândouă. Ca să nu ajungă anunțul prin Bluetooth, R și O stau departe unul de altul sau au Bluetooth-ul oprit din **Settings**. Pe R aplicația rămâne deschisă pe hartă.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pe O, **Mai multe** → **Organizator** → deblochezi → fila **Anunțuri** | Câmpul „Ce trebuie să afle toată lumea?”, un contor de caractere rămase, **Tip**, **Valabil** (30 min, 1 h, 3 h, 12 h), secțiunea **Așa apare pe telefoane** și **Trimite tuturor** (stins cât textul e gol) |
+| 2 | Scrii „Test: scena mare se mută la 22:00”. Tip **Informare**, valabil **30 min** | Contorul scade. Previzualizarea arată **De la organizator**, textul și „Valabil până la” ora |
+| 3 | Apeși **Trimite tuturor**, apoi **Trimite tuturor** în fereastră | Fereastra: **Trimiți anunțul tuturor?** cu „Ajunge pe fiecare telefon cu aplicația și nu poate fi retras. Rămâne vizibil până la” ora. După confirmare: **Trimis. Ajunge din telefon în telefon; poate dura câteva minute până la toți.** Textul se golește. Jos, **În vigoare acum** arată anunțul cu „expiră în 29 min, la” ora. Pe O nu apare banner și nu vine notificare: telefonul care trimite nu primește propriul anunț ca eveniment |
+| 4 | Pe R, urmărești ecranul | Sus, sub bara de navigare, apare un banner cu **Anunț de la organizator** și textul. R vibrează scurt. Poate apărea și bannerul iOS, cu sunet, cu același text. Notează în cât timp după pasul 3. Bannerul din aplicație dispare singur după circa 20 de secunde |
+| 5 | Pe R, **Mai multe** (are o bulină roșie) | Rândul **Anunțuri (1 nou)** |
+| 6 | Apeși **Anunțuri (1 nou)** | Lista **Anunțuri**, cu „Informație”, textul și „acum 12 s · valabil până la” ora. Închizi cu **Gata**. Rândul din meniu scrie iar **Anunțuri**, fără bulină |
+| 7 | Pe R, apeși pe banner (dacă mai e) | Se deschide aceeași listă |
+| 8 | Pe O trimiți un al doilea anunț, tip **Urgent** | Pe R bannerul e roșu, cu **Anunț urgent de la organizator**, și **nu** dispare singur. Se închide cu X (**Închide**), cu glisare în sus sau apăsând pe el (care deschide lista) |
+| 9 | Pe R, în Notification Center | Câte o singură notificare pentru fiecare anunț, cu titlul **Anunț de la organizator** (sau **Anunț urgent de la organizator**) și textul anunțului. Nu două |
+
+#### Expirarea (cu Mac-ul)
+
+Un anunț din aplicație ține cel puțin 30 de minute. Ca să nu aștepți, trimiți unul cu valabilitate de 2 minute de pe Mac. Telefonul R rămâne cu aplicația deschisă.
+
+```sh
+cd Tools/ffnode
+swift run ffnode run --name Org --create --no-bluetooth \
+  --backend https://findme-nibiru.duckdns.org --backend-key "$FF_KEY" \
+  --organizer-code "$FF_COD" \
+  --announce "Test expirare" --announce-after 20 --announce-valid 2 --duration 400
+```
+
+Fără `--organizer-pubkey`, nodul se configurează cu cheia derivată din cod; dacă `$FF_COD` nu e codul real, serverul refuză anunțul. Linia `"event":"announcementSent"` arată `id` și `validMinutes` 2.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 10 | Pe R, aștepți anunțul | Banner „Test expirare”. Nodul îl trimite la 20 de secunde după pornire, iar telefonul cere anunțurile la 30 de secunde. Notează în cât timp după pornirea nodului |
+| 11 | Aștepți încă 2 minute, cu aplicația deschisă | Anunțul dispare din lista **Anunțuri**, care spune **Niciun anunț acum. Când organizatorul trimite unul, îl vezi aici și primești o notificare.** Notificarea din Notification Center rămâne (de observat: aplicația nu o șterge) |
+| 12 | Repetă cu `--announce-valid 2`. Pe R pune modul avion până după expirare, apoi oprește-l | După ce ai internet iar, nu apare nimic: un anunț expirat nu se mai arată |
+
+Testul trece dacă pașii 4, 5, 6 și 11 trec. Timpii de la pașii 4 și 10 nu au prag.
+
+### Testul 21 · Anunț fără internet deloc
+
+**Telefoane:** 2 (O și R), sau 1 plus Mac-ul. Ambele telefoane în mod avion, apoi Bluetooth-ul pornit din **Settings**. Wi-Fi oprit. Aplicațiile deschise, ecranele aprinse, la 3–5 m.
+
+Fără al doilea telefon, Mac-ul e O (fără `--backend`, doar Bluetooth; `--announce-after` îți dă timp):
+
+```sh
+cd Tools/ffnode
+swift run ffnode run --name Org --create --organizer-code "$FF_COD" \
+  --announce "Test fara internet" --announce-after 30 --duration 300
+```
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pe O și pe R, **Mai multe** → **Diagnostic** | **Internet: nu**. **Legături deschise: 1** (după câteva zeci de secunde) |
+| 2 | Pe O trimiți un anunț ca la Testul 20, pașii 1–3 (cu Mac-ul: linia `"event":"announcementSent"`) | **Trimis. Ajunge din telefon în telefon; poate dura câteva minute până la toți.** Fără mesaj de eroare, deși nu există internet (de observat: nu ar trebui să apară) |
+| 3 | Pe R | Banner, vibrație și notificare ca la Testul 20, pasul 4. Notează în cât timp |
+| 4 | Pe R, **Diagnostic** → **Jurnal** | O linie „announcement received”. Pe O: „announcement sent:” cu numărul de părți |
+| 5 | Anunț lung: pe O scrii circa 280 de litere fără diacritice și trimiți | Pe R apare întreg, cu același text. Textul lung se trimite în mai multe părți și se reasamblează |
+| 6 | R se îndepărtează până nu mai are legătură cu O (**Legături deschise: 0**). O trimite un anunț nou | Pe R nu apare nimic |
+| 7 | R se întoarce lângă O | Anunțul apare pe R după ce se face legătura, fără ca O să mai trimită ceva. Notează în cât timp după ce **Legături deschise** devine 1 |
+
+Testul trece dacă pașii 3, 4, 5 și 7 trec. Timpii nu au prag; notează-i.
+
+### Testul 22 · Anunț la două salturi (criteriul pasului 8)
+
+**Telefoane:** 3 (O, M, F), sau 2 telefoane plus Mac-ul ca O. Toate în mod avion, cu Bluetooth-ul pornit din **Settings**. Fără internet pe niciunul, aplicațiile deschise, ecranele aprinse.
+
+- **O:** organizatorul (telefon cu modul organizator deblocat, sau Mac-ul cu comanda de la Testul 21).
+- **M:** mijlocul. Într-un grup propriu, **diferit** de al lui F (anunțul nu are grup, deci nu contează).
+- **F:** capătul îndepărtat. Trebuie să-l arate.
+
+Cum te asiguri că F nu-l aude pe O direct: pui O și F la distanță mai mare decât cea la care s-a pierdut legătura la Testul 5, cu pereți sau clădire între ei, și M la mijloc. Apoi faci controlul din tabel.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | M oprește Bluetooth-ul din **Settings**. Pe O și pe F, **Diagnostic** | **Legături deschise: 0** pe amândouă. Înseamnă că O și F nu se aud |
+| 2 | O trimite un anunț, tip **Informare** | Pe O: **Trimis…** |
+| 3 | Aștepți 3 minute. Te uiți la F | Nu apare nimic. Dacă apare, F aude direct pe O: depărtează-i și reia de la pasul 1 |
+| 4 | M pornește Bluetooth-ul și stă la mijloc | Pe M, **Diagnostic**: **Legături deschise: 2** (după câteva zeci de secunde) |
+| 5 | Aștepți, urmărind F | Pe F apare anunțul, cu banner și notificare. Notează în cât timp de la pasul 4. E același anunț trimis la pasul 2: O i-l dă lui M când se face legătura, iar M îl retransmite lui F |
+| 6 | Pe F, **Diagnostic** | **Legături deschise: 1** (doar M). **Jurnal**: „announcement received” |
+| 7 | Pe M, **Diagnostic** | M afișează și el anunțul. **Retransmise** ar trebui să fi crescut față de pasul 4 (de observat) |
+
+Variante (de observat; notează rezultatul):
+
+- M construit fără `FF_ORGANIZER_PUBKEY` (Testul 16, varianta „Fără cheie de organizator”): nu afișează anunțul, dar dacă îl retransmite, F tot îl primește.
+- M fără niciun grup, dar cu aplicația pornită după ecranul de permisiuni: încearcă și notează dacă F îl primește.
+
+Testul trece dacă pașii 3 și 5 trec. Cifra de la pasul 5 nu are prag.
+
+### Testul 23 · Anunț fals
+
+**Telefoane:** 1 (sau 2) plus Mac-ul. Telefonul are cheia publică reală și e într-un grup, cu aplicația deschisă.
+
+Pe Mac, un nod care semnează cu un cod de probă, nu cu cel real. Fără `--backend`: serverul ar refuza oricum un anunț semnat cu alt cod. Aici contează Bluetooth-ul:
+
+```sh
+cd Tools/ffnode
+swift run ffnode run --name Fals --create --organizer-code "cod-de-proba-nu-e-cel-real" \
+  --announce "ANUNT FALS" --announce-after 30 --announce-kind 3 --duration 300
+```
+
+Fără `--organizer-pubkey`, nodul se configurează cu cheia codului de probă. Telefonul are altă cheie.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pe telefon, **Diagnostic** | **Legături deschise: 1** după câteva zeci de secunde (Mac-ul) |
+| 2 | Aștepți pasul de 30 de secunde al nodului | Pe Mac apare linia `"event":"announcementSent"` cu un `id` și `"kind":3`. Anunțul a plecat |
+| 3 | Te uiți 2 minute la telefon | Nu apare banner, nu vine notificare, nu vibrează. **Mai multe** nu arată **(1 nou)**. **Anunțuri** → **Niciun anunț acum. …** În **Jurnal** nu apare „announcement received”. Telefonul nu are un rând sau un contor care să spună „am respins un anunț fals”: de observat este lipsa oricărui semn |
+| 4 | Controlul: același telefon, același loc. Mac-ul trimite cu codul real: `swift run ffnode run --name Org --create --organizer-code "$FF_COD" --announce "Anunt adevarat" --announce-after 30 --duration 300` | Pe telefon apare anunțul adevărat, cu banner și notificare. Asta arată că telefonul asculta și că primul n-a fost ratat din alt motiv |
+| 5 | Opțional, cu un al doilea telefon, M, la un salt de telefonul de mai sus și cu aceeași cheie reală: repeți pașii 2–3 | Nici M nu afișează nimic |
+
+Cum e proiectat: orice telefon retransmite orice cadru de anunț bine format, ca să-l ducă mai departe fără să-l poată citi (`docs/WIRE_FORMAT.md`). Deci telefonul **poate retransmite** cadrul fals la nivel de mesh, dar nu-l arată și nu-l ține în lista lui de anunțuri, deci nici nu-l mai trimite periodic. Dacă ai nevoie ca și retransmiterea să fie oprită, spune-mi: azi nu e.
+
+Testul trece dacă pasul 3 trece (nimic afișat) și pasul 4 trece (cel adevărat se afișează).
+
+### Testul 24 · Anunț cu aplicația în fundal sau cu telefonul blocat
+
+**Telefoane:** 2 (O și R), sau 1 plus Mac-ul ca O.
+
+**Pe Bluetooth.** Ambele telefoane în mod avion, cu Bluetooth pornit, aplicațiile deschise, la 3–5 m, **Legături deschise: 1** pe R înainte să-l blochezi (două telefoane blocate se descoperă greu).
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | R: blochezi ecranul și îl pui în buzunar | — |
+| 2 | O trimite un anunț | Pe ecranul blocat al lui R apare o notificare **Anunț de la organizator** cu textul anunțului, cu sunet. Notează în cât timp |
+| 3 | R: deblochezi, fără să apeși pe notificare | Pe hartă nu apare banner (anunțul a venit cât aplicația nu era în față). **Mai multe** are bulina roșie și **Anunțuri (1 nou)**. În listă, anunțul, cu „acum … · valabil până la” |
+| 4 | Repeți pasul 2 cu un anunț nou. R blocat. Apeși pe notificare | Aplicația se deschide direct pe lista **Anunțuri**. Rândul din meniu nu mai are bulină |
+| 5 | R: aplicația în fundal (Home), nu blocat. O trimite | Aceeași notificare, cu sunet |
+
+**Pe internet.** Cu internet, Bluetooth oprit pe R.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 6 | R: blochezi ecranul 2 minute. O trimite un anunț | Fără prag: cu aplicația suspendată, nimic nu se citește de pe internet, deci notificarea poate să nu vină. Notează dacă vine și în cât timp |
+| 7 | R: deblochezi și deschizi aplicația | Anunțul apare (telefonul cere anunțurile la 30 de secunde; de observat cât durează). Banner și notificare, dacă nu au venit deja. O singură notificare, nu două |
+
+Notificarea apare doar dacă notificările sunt permise (**Settings → Notifications → FindMe**). Fără ele, lista și bulina merg la fel.
+
+Testul trece dacă pașii 2, 3 și 4 trec. Pașii 5–7 sunt informativi.
+
+### Ce îmi trimiți după Testele 16–24
+
+- Pentru fiecare test: a trecut sau nu, și la ce pas.
+- Testul 16: ce arată meniul în cele trei variante, și prima linie `started` de la `ffnode` (fără chei).
+- Testul 17: în cât timp a crescut și a scăzut `total` (pașii 7 și 9).
+- Testul 18: în cât timp a apărut și a dispărut locul pe al doilea telefon.
+- Testul 19: valoarea `FF_MIN_COUNT` a serverului în ziua testului și liniile `crowd` de pe Mac.
+- Testele 20–24: timpii notați, textul exact al notificărilor, și dacă la Testul 22 variantele fără cheie și fără grup au dus anunțul.
+- Dacă ceva a picat: rapoartele de diagnostic de pe toate telefoanele, cu numărul testului. Ele nu conțin chei, coduri sau texte de anunț.
+
+## Ce urmează în acest document
+
+Raportarea aglomerației prin Bluetooth, de la telefoane fără semnal, nu există încă (vezi `docs/LATER.md`), deci nu are teste. Ce se adaugă în aplicație după acest moment primește teste noi în acest document.
