@@ -81,16 +81,31 @@ struct FriendsTab: View {
         }
     }
 
+    /// The two ways in, above the tab bar: the code, and bringing two phones together.
     private var addPersonButton: some View {
-        Button {
-            model.shownQR = .myCode
-        } label: {
-            Label(Strings.addPerson, systemImage: "person.badge.plus")
-                .frame(maxWidth: .infinity)
+        GlassContainer(spacing: 10) {
+            VStack(spacing: 10) {
+                Button {
+                    model.shownQR = .myCode
+                } label: {
+                    Label(Strings.addPerson, systemImage: "person.badge.plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.ffProminent)
+                .accessibilityHint(Strings.addPersonHint)
+                if model.status.pairingAvailable {
+                    Button {
+                        model.openNearbyPairing(.inviter)
+                    } label: {
+                        Label(Strings.nearbyAdd, systemImage: "iphone.gen3.radiowaves.left.and.right")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.ffGlass)
+                    .accessibilityHint(Strings.nearbyAddHint)
+                }
+            }
         }
-        .buttonStyle(.ffProminent)
         .controlSize(.large)
-        .accessibilityHint(Strings.addPersonHint)
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
     }

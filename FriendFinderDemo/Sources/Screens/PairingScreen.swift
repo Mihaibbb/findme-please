@@ -32,6 +32,14 @@ struct PairingScreen: View {
                 model.shownQR = .scan
             }
             .buttonStyle(.ffGlass)
+            if model.status.pairingAvailable {
+                Button(Strings.nearbyJoin) {
+                    model.errorMessage = nil
+                    model.openNearbyPairing(.joiner)
+                }
+                .buttonStyle(.ffGlass)
+                .accessibilityHint(Strings.nearbyJoinHint)
+            }
             Text(Strings.pairingHelp)
                 .font(.callout)
                 .foregroundStyle(.secondary)

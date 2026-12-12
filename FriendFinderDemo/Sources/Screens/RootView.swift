@@ -39,6 +39,12 @@ struct RootView: View {
         )) {
             QRScreen(model: model)
         }
+        .sheet(isPresented: Binding(
+            get: { model.showsNearbyPairing },
+            set: { model.showsNearbyPairing = $0 }
+        )) {
+            NearbyPairingSheet(model: model)
+        }
         .alert(
             Strings.startFailed,
             isPresented: Binding(

@@ -68,6 +68,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   closes it 5 s later, as the person would; the consent card must wait for it.
 /// - `-FFDemoQR scan|code`: opens the QR screen on that half and leaves it open.
 /// - `-FFDemoNoGroup YES`: the demo phone is named but in no group, as before pairing.
+/// - `-FFDemoPair inviter|joiner`: opens "Adaugă prin apropiere" or "Intră prin apropiere" 1 s after
+///   launch, with an invented phone called Ana held near after 2 s.
+/// - `-FFDemoPairFail mismatch|timeout|crowded|rejected`: how that ends: Ana sees another code, no
+///   one confirms (60 s), a third phone is near, this person says the codes differ. Without it, both
+///   confirm.
+/// - `-FFDemoPairConfirm <s>`: this person taps "E același cod" that many seconds after the code appears.
 struct DemoLaunch {
     var view: MapViewKind?
     var selectIndex: Int?
@@ -89,6 +95,9 @@ struct DemoLaunch {
     var showsGroupCode = false
     var qrMode: QRMode?
     var noGroup = false
+    var pairRole: PairingRole?
+    var pairEnding = PairingRehearsal.Ending.success
+    var pairConfirmAfter: Double?
 
     static func fromArguments(_ defaults: UserDefaults = .standard) -> DemoLaunch? {
         guard defaults.bool(forKey: "FFDemoData") else { return nil }
@@ -139,6 +148,21 @@ struct DemoLaunch {
         default: break
         }
         launch.noGroup = defaults.bool(forKey: "FFDemoNoGroup")
+        switch defaults.string(forKey: "FFDemoPair") {
+        case "inviter": launch.pairRole = .inviter
+        case "joiner": launch.pairRole = .joiner
+        default: break
+        }
+        switch defaults.string(forKey: "FFDemoPairFail") {
+        case "mismatch": launch.pairEnding = .codesDiffer
+        case "timeout": launch.pairEnding = .nobodyConfirms
+        case "crowded": launch.pairEnding = .severalPhones
+        case "rejected": launch.pairEnding = .thisPersonRejects
+        default: break
+        }
+        if defaults.object(forKey: "FFDemoPairConfirm") != nil {
+            launch.pairConfirmAfter = defaults.double(forKey: "FFDemoPairConfirm")
+        }
         return launch
     }
 
@@ -155,7 +179,8 @@ struct DemoLaunch {
         // The third canned announcement would put a banner on every screenshot after 20 s.
         let finder = DemoFriendFinder(
             name: "Mihai", inGroup: inGroup, scene: .downtown,
-            hasHeading: hasHeading, friendIsNear: friendIsNear, announcesAfter: nil
+            hasHeading: hasHeading, friendIsNear: friendIsNear, announcesAfter: nil,
+            pairingEnding: pairEnding
         ) {
             $0.internetReachable = !neverOnline
             $0.location = .always
@@ -210,6 +235,31 @@ struct DemoLaunch {
             }
         }
         if let qrMode { model.shownQR = qrMode }
+        if let pairRole {
+            let confirmAfter = pairConfirmAfter
+            Task { @MainActor [weak model] in
+                for _ in 0..<50 {
+                    guard let model else { return }
+                    if model.status.pairingAvailable { break }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                try? await Task.sleep(for: .seconds(1))
+                model?.openNearbyPairing(pairRole)
+                // The tap of "E același cod", for screenshots: a while after the code shows.
+                guard let confirmAfter else { return }
+                var shownAt: Date?
+                while let model, model.showsNearbyPairing {
+                    if model.nearby.step == .code {
+                        shownAt = shownAt ?? Date()
+                        if let shownAt, Date().timeIntervalSince(shownAt) >= confirmAfter {
+                            model.nearby.confirmCode()
+                            return
+                        }
+                    }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+            }
+        }
         if compassIndex != nil || compassPlaceIndex != nil {
             let compassIndex = compassIndex, compassPlaceIndex = compassPlaceIndex
             Task { @MainActor [weak model] in
