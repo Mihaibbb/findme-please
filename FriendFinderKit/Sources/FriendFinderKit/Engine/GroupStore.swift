@@ -3,6 +3,9 @@ import Foundation
 /// Everything the engine keeps across launches, stored as one small blob.
 ///
 /// Holds the group key: never log it, never print it.
+///
+/// Decoding tolerates missing fields (each takes its default), so a blob written by an
+/// older version still loads after an update that adds a field.
 struct PersistedState: Codable, Equatable, Sendable {
     struct Group: Codable, Equatable, Sendable {
         /// The 32-byte group key.
@@ -22,8 +25,9 @@ struct PersistedState: Codable, Equatable, Sendable {
     var group: Group?
     var knownFriends: [KnownFriend]
     var isSharing: Bool
-    /// When a pause ends; nil when sharing or paused until changed.
-    var sharingResumesAt: Date?
+    /// When `isSharing` flips to the opposite value; nil when no flip is scheduled.
+    /// Stored under the key `sharingResumesAt`, its name when only a pause could end.
+    var sharingFlipsAt: Date?
     /// True between `start()` and `stop()`, so a relaunch by iOS restarts the transports.
     var wasRunning: Bool
 
@@ -32,22 +36,54 @@ struct PersistedState: Codable, Equatable, Sendable {
         group: Group? = nil,
         knownFriends: [KnownFriend] = [],
         isSharing: Bool = true,
-        sharingResumesAt: Date? = nil,
+        sharingFlipsAt: Date? = nil,
         wasRunning: Bool = false
     ) {
         self.displayName = displayName
         self.group = group
         self.knownFriends = knownFriends
         self.isSharing = isSharing
-        self.sharingResumesAt = sharingResumesAt
+        self.sharingFlipsAt = sharingFlipsAt
         self.wasRunning = wasRunning
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case displayName
+        case group
+        case knownFriends
+        case isSharing
+        case sharingFlipsAt = "sharingResumesAt"
+        case wasRunning
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = PersistedState()
+        displayName = try container.decodeIfPresent(String.self, forKey: .displayName) ?? defaults.displayName
+        group = try container.decodeIfPresent(Group.self, forKey: .group)
+        knownFriends = try container.decodeIfPresent([KnownFriend].self, forKey: .knownFriends) ?? defaults.knownFriends
+        isSharing = try container.decodeIfPresent(Bool.self, forKey: .isSharing) ?? defaults.isSharing
+        sharingFlipsAt = try container.decodeIfPresent(Date.self, forKey: .sharingFlipsAt)
+        wasRunning = try container.decodeIfPresent(Bool.self, forKey: .wasRunning) ?? defaults.wasRunning
     }
 }
 
-/// Where the engine keeps `PersistedState`. Called only from the engine's queue.
+/// What `GroupStore.load()` found.
+enum GroupStoreLoad: Equatable, Sendable {
+    /// The stored state.
+    case found(PersistedState)
+    /// Definitely nothing stored (the item does not exist).
+    case empty
+    /// The store could not be read (for example the device has not been unlocked since
+    /// boot). Something may be stored: the engine must not save until a later load succeeds.
+    case unavailable
+}
+
+/// Where the engine keeps `PersistedState`. Called only from the engine's queue
+/// (and once from the engine's `init`).
 protocol GroupStore: AnyObject, Sendable {
-    /// The stored state, or nil when there is none or it cannot be read.
-    func load() -> PersistedState?
+    /// The stored state, definitely nothing, or "cannot tell now".
+    func load() -> GroupStoreLoad
     /// Replaces the stored state.
     func save(_ state: PersistedState)
 }

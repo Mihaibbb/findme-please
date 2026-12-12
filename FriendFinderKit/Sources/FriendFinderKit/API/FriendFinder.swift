@@ -6,7 +6,16 @@ import Foundation
 /// the current value to the new stream first, then yields later changes.
 public protocol FriendFinder: AnyObject, Sendable {
     /// Asks for permissions and starts the transports.
-    /// - Throws: `FriendFinderError`, for example when Bluetooth or location is refused.
+    ///
+    /// Calling it while already running does not throw: it checks the permissions again,
+    /// reports them through `status`, and returns.
+    ///
+    /// Bluetooth authorization is only known after the system's first prompt has been
+    /// answered, so `FriendFinderError.bluetoothUnauthorized` is thrown only when a refusal
+    /// is already known when `start()` is called. Otherwise `start()` succeeds and a
+    /// refusal shows up later as `FriendFinderStatus.bluetooth == .unauthorized`.
+    /// - Throws: `FriendFinderError`, for example when location is already refused, or
+    ///   Bluetooth is already known to be refused, and the finder is not running.
     func start() async throws
 
     /// Stops all transports and location updates.
@@ -48,6 +57,9 @@ public protocol FriendFinder: AnyObject, Sendable {
     func ping(_ friend: FriendID) async
 
     /// Turns position sharing on or off.
+    ///
+    /// `setSharing(false, until: t)` pauses and resumes at `t`; `setSharing(true, until: t)`
+    /// shares and pauses at `t`. The setting, `until` included, survives a relaunch.
     /// - Parameters:
     ///   - on: `false` pauses sharing.
     ///   - until: When sharing flips back to the opposite state; `nil` means until changed.

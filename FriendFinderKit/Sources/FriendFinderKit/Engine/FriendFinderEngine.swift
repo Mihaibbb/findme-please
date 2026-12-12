@@ -11,6 +11,18 @@ import Foundation
 /// Transports: Bluetooth only in this milestone. Outgoing group frames go through
 /// `broadcast(_:)` and incoming ones through `ingest(_:source:at:)`, which do not care where a
 /// frame goes to or comes from, so the internet path can plug in there later.
+///
+/// Sending: one function, `sendPositionIfDue(_:)`, decides whether a position is due (the
+/// last one went out at least one interval ago). The repeating timer calls it, and so do
+/// every location fix and every accepted group frame: when iOS throttles or suspends the
+/// process the timer runs late, and those wakes still drive a send. They never make
+/// positions go out more often than the interval.
+///
+/// Storage: when the store cannot be read (`GroupStoreLoad.unavailable`, for example before
+/// the first unlock after a boot) the engine comes up with no group and saves nothing,
+/// so it cannot overwrite the real state. It loads again on `start()`, when protected data
+/// becomes available and when the app becomes active; once a load succeeds it resumes as
+/// `init` would have.
 final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // @unchecked: mutable state is confined to `queue`; the rest is immutable or thread-safe.
 
@@ -44,6 +56,25 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var ownPackets = 0
     }
 
+    /// What asked for a position send.
+    enum SendTrigger: Sendable, Equatable {
+        /// The repeating timer.
+        case timer
+        /// A new location fix.
+        case locationFix
+        /// A group frame was accepted (a neighbour's traffic woke the process).
+        case groupFrame
+    }
+
+    /// A fix older than this is not sent: positions carry "no fix" instead.
+    static let maxFixAge: TimeInterval = 60
+    /// Lower bounds applied to the configuration's intervals.
+    static let minimumBluetoothSendInterval: TimeInterval = 0.5
+    static let minimumInternetInterval: TimeInterval = 1
+    /// The timer may send this fraction of an interval early: it runs on the uptime clock
+    /// while sends are timed on the wall clock, and the two drift apart slightly.
+    private static let timerSlackFraction = 0.1
+
     private struct GroupContext {
         let key: GroupKey
         let cipher: GroupCipher
@@ -54,7 +85,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private static let decryptFailureLogInterval: TimeInterval = 60
     private static let timestampStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
-    private let configuration: FriendFinderConfiguration
+    /// The configuration in use: the one given at init with its intervals clamped
+    /// (`effectiveConfiguration`). The internet transport reads its intervals here.
+    let configuration: FriendFinderConfiguration
     private let link: LinkLayer
     private let location: LocationSource
     private let store: GroupStore
@@ -77,10 +110,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var persisted: PersistedState
     private var group: GroupContext?
     private var friendTable: FriendTable
+    /// False after a load reported the store unavailable, until a later load succeeds.
+    /// While false, `save()` does nothing.
+    private var storeReadable: Bool
     private var isRunning = false
     /// Bumped on every start and stop, so a tick from an earlier run does nothing.
     private var runGeneration: UInt64 = 0
-    private var tickCount = 0
+    /// Positions broadcast in this run; every Nth one carries a profile too.
+    private var positionSends = 0
+    /// When the last position was broadcast, or when the run started (wall clock).
+    private var lastPositionSendAt: Date?
     private var bluetooth: BluetoothStatus
     private var locationPermission: LocationPermission
     private var readyLinks: [LinkID: SessionID] = [:]
@@ -97,8 +136,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// Builds the engine. When the stored state says the engine was running and there is a
     /// group, the mesh, location and the tick start before this returns, without asking for
     /// any permission (state restoration after a relaunch by iOS).
+    ///
+    /// When the store is unavailable the engine comes up with no group and does not save
+    /// until a later load succeeds (see the type's documentation).
     init(configuration: FriendFinderConfiguration, dependencies: Dependencies) {
-        self.configuration = configuration
+        self.configuration = Self.effectiveConfiguration(configuration)
         self.link = dependencies.link
         self.location = dependencies.location
         self.store = dependencies.store
@@ -108,18 +150,19 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         self.mesh = MeshRelay(link: dependencies.link, clock: dependencies.clock, scheduler: dependencies.scheduler)
         self.tickTimer = RepeatingTick(scheduler: dependencies.scheduler)
 
-        let stored = dependencies.store.load() ?? PersistedState()
-        let restoredGroup = stored.group.flatMap(Self.makeGroupContext)
-        var state = stored
-        if stored.group != nil, restoredGroup == nil {
-            // A stored key of the wrong size: forget it rather than run with no usable key.
-            state.group = nil
-            state.knownFriends = []
+        let loaded = dependencies.store.load()
+        let stored: PersistedState
+        if case .found(let state) = loaded {
+            stored = state
+        } else {
+            stored = PersistedState()
         }
-        let table = restoredGroup == nil ? FriendTable() : FriendTable(restoring: state.knownFriends)
+        let restored = Self.restore(stored, nowMillis: Self.millis(dependencies.clock.now()))
+        let table = restored.table
         let initialSelf = Self.selfState(fix: dependencies.location.lastFix, heading: nil)
-        self.persisted = state
-        self.group = restoredGroup
+        self.storeReadable = loaded != .unavailable
+        self.persisted = restored.state
+        self.group = restored.group
         self.friendTable = table
         self.bluetooth = Self.bluetoothStatus(dependencies.link.availability)
         self.locationPermission = Self.permission(dependencies.location.authorization)
@@ -146,8 +189,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         environment.addLifecycleObserver { [weak self] event in
             self?.hop { $0.handleLifecycle(event) }
         }
+        environment.addProtectedDataObserver { [weak self] in
+            self?.hop { $0.reloadStoreIfUnavailable(trigger: "protected data became available") }
+        }
 
         queue.sync {
+            if !storeReadable {
+                appendLog("stored state unavailable: no group and no saving until it can be read")
+            }
             if persisted.wasRunning, group != nil {
                 startTransports(logText: "restarted after relaunch")
             }
@@ -174,8 +223,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     /// Asks for location permission (without waiting for the answer), then starts location,
     /// the mesh and the send tick. Starting with no group is allowed: the phone only relays.
-    /// - Throws: `.locationUnauthorized` when location is already denied or restricted,
-    ///   `.bluetoothUnauthorized` when the link layer already reports `.unauthorized`.
+    /// When already running it only checks the permissions again, reports them through
+    /// `status` and returns without throwing. Loads the store again first if it was unavailable.
+    /// - Throws: when not running, `.locationUnauthorized` when location is already denied
+    ///   or restricted, `.bluetoothUnauthorized` when the link layer already reports
+    ///   `.unauthorized` (the real one knows only after the first prompt was answered).
     func start() async throws {
         try queue.sync { try startOnQueue() }
     }
@@ -192,13 +244,20 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
     }
 
+    /// Joins the invite's group. An invite for the group this phone is already in (the same
+    /// QR code scanned again) changes nothing: the member ID and the friends are kept.
     func join(_ invite: GroupInvite) throws {
         guard let key = invite.key else { throw FriendFinderError.invalidInvite }
         queue.sync {
+            if let group, group.key == key {
+                appendLog("invite for the current group: member ID and friends kept")
+                return
+            }
             adopt(key: key, inviterName: invite.inviterName, logText: "group joined")
         }
     }
 
+    /// Leaves the group. Nothing goes out: there is no group left to send for.
     func leaveGroup() {
         queue.sync {
             guard group != nil else { return }
@@ -251,23 +310,23 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     func ping(_ friend: FriendID) async {}
 
     /// `setSharing(false, until: t)` pauses: positions go out marked paused, with no
-    /// coordinate, and sharing resumes on the first tick after the clock passes `t`
-    /// (`nil`: paused until changed). `setSharing(true, until: _)` resumes at once;
-    /// `until` is ignored then. When running in a group, a position goes out at once.
+    /// coordinate, and sharing resumes once the clock passes `t`. `setSharing(true, until: t)`
+    /// shares and pauses once the clock passes `t`. `nil`: until changed. The flip is checked
+    /// whenever a position is built and on every tick, and is persisted. When running in a
+    /// group, a position goes out at once.
     func setSharing(_ on: Bool, until: Date?) {
         queue.sync {
-            if on {
-                persisted.isSharing = true
-                persisted.sharingResumesAt = nil
-                appendLog("sharing resumed")
-            } else {
-                persisted.isSharing = false
-                persisted.sharingResumesAt = until
-                appendLog(until == nil ? "sharing paused" : "sharing paused with a resume time")
+            persisted.isSharing = on
+            persisted.sharingFlipsAt = until
+            switch (on, until) {
+            case (true, nil): appendLog("sharing resumed")
+            case (true, _): appendLog("sharing resumed with an end time")
+            case (false, nil): appendLog("sharing paused")
+            case (false, _): appendLog("sharing paused with a resume time")
             }
             save()
-            if isRunning, let position = positionPacket(), let frame = seal(position) {
-                broadcast(frame)
+            if isRunning, group != nil {
+                sendPosition(trigger: nil, withProfile: false)
             }
             publishStatus()
         }
@@ -319,16 +378,28 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // MARK: - Start and stop (queue)
 
     private func startOnQueue() throws {
+        reloadStoreIfUnavailable(trigger: "start")
         location.requestAuthorization()
         let authorization = location.authorization
         updateLocationPermission(Self.permission(authorization))
+        let availability = link.availability
+        updateBluetooth(Self.bluetoothStatus(availability))
+        if isRunning {
+            // Idempotent: the permissions were checked again above; status reports them.
+            if !persisted.wasRunning {
+                persisted.wasRunning = true
+                save()
+            }
+            appendLog("start while running: permissions checked again")
+            publishStatus()
+            refreshDiagnostics()
+            return
+        }
         if authorization == .denied || authorization == .restricted {
             appendLog("start refused: location not authorized")
             publishStatus()
             throw FriendFinderError.locationUnauthorized
         }
-        let availability = link.availability
-        updateBluetooth(Self.bluetoothStatus(availability))
         if availability == .unauthorized {
             appendLog("start refused: bluetooth not authorized")
             publishStatus()
@@ -345,18 +416,26 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         guard !isRunning else { return }
         isRunning = true
         runGeneration &+= 1
-        tickCount = 0
+        positionSends = 0
+        // The start counts as a send: the first position goes out one interval later (the
+        // `.ready` catch-up covers new neighbours before that).
+        lastPositionSendAt = clock.now()
         location.start()
         mesh.start()
         updateBluetooth(Self.bluetoothStatus(link.availability))
+        restartTimer()
+        appendLog(logText)
+        applySharingFlipIfDue()
+        publishStatus()
+        refreshDiagnostics()
+    }
+
+    /// (Re)starts the send timer: it fires one interval from now, then every interval.
+    private func restartTimer() {
         let generation = runGeneration
         tickTimer.start(interval: configuration.bluetoothSendInterval) { [weak self] in
             self?.hop { $0.tick(generation: generation) }
         }
-        appendLog(logText)
-        resumeSharingIfDue()
-        publishStatus()
-        refreshDiagnostics()
     }
 
     private func stopOnQueue() {
@@ -389,27 +468,58 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         appendLog(logText)
         publishFriends()
         publishStatus()
+        if isRunning {
+            // Neighbours already linked get no new catch-up: tell them about the new member now.
+            sendPosition(trigger: nil, withProfile: true)
+        }
     }
 
     // MARK: - Sending (queue)
 
     private func tick(generation: UInt64) {
         guard isRunning, generation == runGeneration else { return }
-        tickCount += 1
-        resumeSharingIfDue()
-        if let position = positionPacket(), let frame = seal(position) {
-            broadcast(frame)
-        }
-        let every = max(1, configuration.profileEveryNthPosition)
-        if tickCount % every == 0, let profile = profilePacket(), let frame = seal(profile) {
-            broadcast(frame)
-        }
+        applySharingFlipIfDue()
+        sendPositionIfDue(.timer)
+        removeSilentFriends()
         reportDecryptFailuresIfDue(now: clock.now(), force: false)
         publishStatus()
         refreshDiagnostics()
     }
 
-    /// Every outgoing group frame for all neighbours goes through here.
+    /// The one place that decides whether a position is due: running in a group, and the
+    /// last position went out at least one interval ago (the timer gets a little slack, see
+    /// `timerSlackFraction`). A wall clock that stepped back makes a send due.
+    private func sendPositionIfDue(_ trigger: SendTrigger) {
+        guard isRunning, group != nil else { return }
+        if let last = lastPositionSendAt {
+            let elapsed = clock.now().timeIntervalSince(last)
+            let interval = configuration.bluetoothSendInterval
+            let slack = trigger == .timer ? interval * Self.timerSlackFraction : 0
+            if elapsed >= 0, elapsed < interval - slack { return }
+        }
+        sendPosition(trigger: trigger, withProfile: false)
+    }
+
+    /// Broadcasts a position now and records the send. Every Nth position also carries a
+    /// profile (`withProfile` forces one). A send not made by the timer (`trigger` other
+    /// than `.timer`; nil for a state change) restarts the timer, so the next timer send
+    /// comes one full interval later.
+    private func sendPosition(trigger: SendTrigger?, withProfile: Bool) {
+        guard let position = positionPacket(), let frame = seal(position) else { return }
+        broadcast(frame)
+        lastPositionSendAt = clock.now()
+        positionSends += 1
+        if withProfile || positionSends % configuration.profileEveryNthPosition == 0,
+           let profile = profilePacket(), let frame = seal(profile) {
+            broadcast(frame)
+        }
+        if trigger != .timer {
+            restartTimer()
+        }
+    }
+
+    /// Every outgoing group frame for all neighbours goes through here. The internet
+    /// transport plugs in here for outgoing frames.
     private func broadcast(_ frame: MeshFrame) {
         mesh.send(frame, to: .all)
     }
@@ -453,8 +563,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     }
 
     private func currentPositionState() -> PositionPacket.State {
+        applySharingFlipIfDue()
         guard persisted.isSharing else { return .paused }
-        guard let fix = location.lastFix else { return .noFix }
+        guard let fix = usableFix() else { return .noFix }
         return .fix(PositionPacket.Fix(
             time: fix.timestamp,
             coordinate: fix.coordinate,
@@ -462,13 +573,39 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         ))
     }
 
-    private func resumeSharingIfDue() {
-        guard !persisted.isSharing, let resumesAt = persisted.sharingResumesAt, clock.now() >= resumesAt else { return }
-        persisted.isSharing = true
-        persisted.sharingResumesAt = nil
+    /// The fix a position may carry: none while location is denied or restricted (the
+    /// fix from before the refusal must not go out), and none older than `maxFixAge`.
+    private func usableFix() -> LocationFix? {
+        let authorization = location.authorization
+        guard authorization != .denied, authorization != .restricted, let fix = location.lastFix else { return nil }
+        guard clock.now().timeIntervalSince(fix.timestamp) <= Self.maxFixAge else { return nil }
+        return fix
+    }
+
+    /// Flips `isSharing` once the clock passes `sharingFlipsAt`, in either direction.
+    private func applySharingFlipIfDue() {
+        guard let flipsAt = persisted.sharingFlipsAt, clock.now() >= flipsAt else { return }
+        persisted.isSharing.toggle()
+        persisted.sharingFlipsAt = nil
         save()
-        appendLog("sharing resumed (pause ended)")
+        appendLog(persisted.isSharing ? "sharing resumed (pause ended)" : "sharing paused (share time ended)")
         publishStatus()
+    }
+
+    /// Removes the friends not heard from for an hour and keeps the stored list in step.
+    private func removeSilentFriends() {
+        let removed = friendTable.removeSilentMembers(nowMillis: Self.millis(clock.now()))
+        guard removed > 0 else { return }
+        appendLog("members not heard from for an hour removed: \(removed)")
+        persistKnownFriendsIfChanged()
+        publishFriends()
+    }
+
+    private func persistKnownFriendsIfChanged() {
+        let known = friendTable.knownFriends
+        guard known != persisted.knownFriends else { return }
+        persisted.knownFriends = known
+        save()
     }
 
     // MARK: - Receiving (queue)
@@ -478,8 +615,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         ingest(received.frame, source: .bluetooth, at: received.receivedAt)
     }
 
-    /// Every incoming group frame goes through here, whatever carried it. Applies the
-    /// group-level acceptance rules (WIRE_FORMAT §6 rules 5 and 6). Call on the engine queue.
+    /// Every incoming group frame goes through here, whatever carried it: the internet
+    /// transport plugs in here for incoming frames. Applies the group-level acceptance rules
+    /// (WIRE_FORMAT §6 rules 5 and 6); an accepted frame may also trigger a due position
+    /// send. Call on the engine queue.
     func ingest(_ frame: MeshFrame, source: Source, at now: Date) {
         dispatchPrecondition(condition: .onQueue(queue))
         guard let group else {
@@ -515,11 +654,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 if accepted.isFirstFromMember {
                     appendLog("first packet from a group member")
                 }
-                if accepted.nameChanged {
-                    persisted.knownFriends = friendTable.knownFriends
-                    save()
-                }
+                // A new name, or a member evicted by the size cap.
+                persistKnownFriendsIfChanged()
                 publishFriends()
+                sendPositionIfDue(.groupFrame)
             }
         }
     }
@@ -573,6 +711,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             }
             selfState = Self.selfState(fix: fix, heading: selfState.headingDegrees)
             meOut.update(selfState)
+            sendPositionIfDue(.locationFix)
         case .heading(let heading):
             selfState = SelfState(
                 coordinate: selfState.coordinate,
@@ -583,14 +722,59 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             meOut.update(selfState)
         case .authorization(let authorization):
             updateLocationPermission(Self.permission(authorization))
+            if authorization == .denied || authorization == .restricted, selfState.coordinate != nil {
+                // Positions stop carrying the old fix (`usableFix`); the own view drops it too.
+                selfState = SelfState(headingDegrees: selfState.headingDegrees)
+                meOut.update(selfState)
+            }
             publishStatus()
         }
     }
 
     private func handleLifecycle(_ event: AppLifecycleEvent) {
         switch event {
-        case .didBecomeActive: appendLog("app became active")
-        case .didEnterBackground: appendLog("app entered background")
+        case .didBecomeActive:
+            appendLog("app became active")
+            reloadStoreIfUnavailable(trigger: "app became active")
+        case .didEnterBackground:
+            appendLog("app entered background")
+        }
+    }
+
+    /// Loads the store again after a load reported it unavailable. When the state is
+    /// found, it replaces whatever is in memory and the engine resumes as `init` would
+    /// have: it restarts when the state says it was running in a group. `trigger` is fixed
+    /// English wording for the log.
+    private func reloadStoreIfUnavailable(trigger: String) {
+        guard !storeReadable else { return }
+        switch store.load() {
+        case .unavailable:
+            appendLog("stored state still unavailable (\(trigger))")
+        case .empty:
+            storeReadable = true
+            appendLog("stored state readable, nothing stored (\(trigger))")
+            save()
+        case .found(let stored):
+            storeReadable = true
+            let restored = Self.restore(stored, nowMillis: Self.millis(clock.now()))
+            persisted = restored.state
+            group = restored.group
+            friendTable = restored.table
+            appendLog("stored state loaded (\(trigger))")
+            if isRunning {
+                if !persisted.wasRunning {
+                    persisted.wasRunning = true
+                    save()
+                }
+                if group != nil {
+                    sendPosition(trigger: nil, withProfile: true)
+                }
+            } else if persisted.wasRunning, group != nil {
+                startTransports(logText: "restarted after the stored state became readable")
+            }
+            publishFriends()
+            publishStatus()
+            refreshDiagnostics()
         }
     }
 
@@ -616,7 +800,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             internetReachable: false,
             nearbyLinkCount: readyLinks.count,
             isSharing: persisted.isSharing,
-            sharingResumesAt: persisted.isSharing ? nil : persisted.sharingResumesAt,
+            sharingResumesAt: persisted.sharingFlipsAt,
             displayName: persisted.displayName,
             group: group.map { GroupSummary(tag: $0.cipher.tag, myID: $0.memberID) }
         )
@@ -667,7 +851,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         Log.engine.info("\(text, privacy: .public)")
     }
 
+    /// Does nothing while the store is unavailable, so a state built without the stored
+    /// one can never overwrite it.
     private func save() {
+        guard storeReadable else { return }
         store.save(persisted)
     }
 
@@ -679,6 +866,43 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     }
 
     // MARK: - Mapping
+
+    /// The configuration with its intervals clamped: Bluetooth sends at least 0.5 s apart,
+    /// internet sends and fetches at least 1 s apart, a profile at least with every position.
+    /// A value that is not finite takes the default.
+    static func effectiveConfiguration(_ requested: FriendFinderConfiguration) -> FriendFinderConfiguration {
+        let defaults = FriendFinderConfiguration()
+        var effective = requested
+        effective.bluetoothSendInterval = clampedInterval(
+            requested.bluetoothSendInterval, minimum: minimumBluetoothSendInterval, fallback: defaults.bluetoothSendInterval)
+        effective.internetSendInterval = clampedInterval(
+            requested.internetSendInterval, minimum: minimumInternetInterval, fallback: defaults.internetSendInterval)
+        effective.internetFetchInterval = clampedInterval(
+            requested.internetFetchInterval, minimum: minimumInternetInterval, fallback: defaults.internetFetchInterval)
+        effective.profileEveryNthPosition = max(1, requested.profileEveryNthPosition)
+        return effective
+    }
+
+    private static func clampedInterval(_ value: TimeInterval, minimum: TimeInterval, fallback: TimeInterval) -> TimeInterval {
+        guard value.isFinite else { return fallback }
+        return max(minimum, value)
+    }
+
+    /// The in-memory state for a stored one. A stored key of the wrong size is forgotten
+    /// rather than run with; restored friends count as heard at `nowMillis`.
+    private static func restore(
+        _ stored: PersistedState,
+        nowMillis: UInt64
+    ) -> (state: PersistedState, group: GroupContext?, table: FriendTable) {
+        var state = stored
+        let group = stored.group.flatMap(makeGroupContext)
+        if stored.group != nil, group == nil {
+            state.group = nil
+            state.knownFriends = []
+        }
+        let table = group == nil ? FriendTable() : FriendTable(restoring: state.knownFriends, nowMillis: nowMillis)
+        return (state, group, table)
+    }
 
     private static func makeGroupContext(_ stored: PersistedState.Group) -> GroupContext? {
         guard let key = GroupKey(rawValue: stored.key) else { return nil }

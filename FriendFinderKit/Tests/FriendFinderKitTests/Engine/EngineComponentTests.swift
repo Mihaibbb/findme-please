@@ -70,7 +70,7 @@ import Testing
         var table = FriendTable(restoring: [
             PersistedState.KnownFriend(memberID: 3, name: "zoe"),
             PersistedState.KnownFriend(memberID: 2, name: "Bogdan"),
-        ])
+        ], nowMillis: now)
         _ = table.accept(.profile(ProfilePacket(memberID: ana, name: "ana")), sentAtMillis: now, source: .bluetooth, myID: me, nowMillis: now)
         #expect(table.states.map(\.name) == ["ana", "Bogdan", "zoe"])
         #expect(table.states.allSatisfy { $0.coordinate == nil })
@@ -78,6 +78,57 @@ import Testing
         // A restored member's first packet counts as the first one heard since launch.
         let result = table.accept(position(FriendID(rawValue: 2)), sentAtMillis: now, source: .bluetooth, myID: me, nowMillis: now)
         #expect(result == .success(.init(isFirstFromMember: true, nameChanged: false)))
+    }
+
+    @Test func noFixKeepsTheLastCoordinateAndPausedClearsIt() {
+        var table = FriendTable()
+        _ = table.accept(position(ana), sentAtMillis: now, source: .bluetooth, myID: me, nowMillis: now)
+        _ = table.accept(position(ana, state: .noFix), sentAtMillis: now + 1, source: .bluetooth, myID: me, nowMillis: now)
+        var state = table.states[0]
+        #expect(state.coordinate == Coordinate(latitude: 44.5, longitude: 26))
+        #expect(state.updatedAt == Date(timeIntervalSince1970: 1_797_076_790))
+        #expect(state.isPaused == false)
+
+        _ = table.accept(position(ana, state: .paused), sentAtMillis: now + 2, source: .bluetooth, myID: me, nowMillis: now)
+        state = table.states[0]
+        #expect(state.isPaused)
+        #expect(state.coordinate == nil)
+
+        _ = table.accept(position(ana, latitude: 45), sentAtMillis: now + 3, source: .bluetooth, myID: me, nowMillis: now)
+        #expect(table.states[0].coordinate?.latitude == 45)
+    }
+
+    @Test func silentMembersAgeOut() {
+        let hour = FriendTable.silenceLimitMillis
+        var table = FriendTable(restoring: [PersistedState.KnownFriend(memberID: 3, name: "zoe")], nowMillis: now)
+        _ = table.accept(position(ana), sentAtMillis: now + 1000, source: .bluetooth, myID: me, nowMillis: now + 1000)
+        #expect(table.removeSilentMembers(nowMillis: now + hour) == 0)
+        #expect(table.removeSilentMembers(nowMillis: now + hour + 1) == 1)
+        #expect(table.states.map(\.id) == [ana])
+        #expect(table.removeSilentMembers(nowMillis: now + 1000 + hour + 1) == 1)
+        #expect(table.states.isEmpty)
+        // A clock that stepped back removes nobody.
+        _ = table.accept(position(ana), sentAtMillis: now + 5000, source: .bluetooth, myID: me, nowMillis: now + 5000)
+        #expect(table.removeSilentMembers(nowMillis: now) == 0)
+    }
+
+    @Test func tableIsCappedEvictingTheLeastRecentlyHeard() {
+        var table = FriendTable()
+        for index in 0..<FriendTable.capacity {
+            let id = FriendID(rawValue: UInt64(100 + index))
+            _ = table.accept(position(id), sentAtMillis: now + UInt64(index), source: .bluetooth, myID: me, nowMillis: now + UInt64(index))
+        }
+        // The first member is heard again, so the second is now the least recently heard.
+        _ = table.accept(position(FriendID(rawValue: 100)), sentAtMillis: now + 1000, source: .bluetooth, myID: me, nowMillis: now + 1000)
+        _ = table.accept(position(ana), sentAtMillis: now + 1001, source: .bluetooth, myID: me, nowMillis: now + 1001)
+        let ids = Set(table.states.map(\.id))
+        #expect(ids.count == FriendTable.capacity)
+        #expect(ids.contains(ana))
+        #expect(ids.contains(FriendID(rawValue: 100)))
+        #expect(!ids.contains(FriendID(rawValue: 101)))
+
+        let many = (0..<100).map { PersistedState.KnownFriend(memberID: UInt64($0), name: "m\($0)") }
+        #expect(FriendTable(restoring: many, nowMillis: now).states.count == FriendTable.capacity)
     }
 }
 

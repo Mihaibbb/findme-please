@@ -186,6 +186,9 @@ import Testing
         let (a, b) = try await h.makeGroupPair()
         h.ticks(1)
         a.engine.setDisplayName("Ana Maria")
+        h.settle()
+        // Before any tick: only the immediate profile can carry it.
+        #expect(b.friend(a.memberID)?.name == "Ana Maria")
         h.ticks(20)
         #expect(b.friend(a.memberID)?.name == "Ana Maria")
         #expect(a.store.stored?.displayName == "Ana Maria")
@@ -237,10 +240,13 @@ import Testing
         try a.engine.join(invite)
         #expect(a.engine.currentFriends().isEmpty)
         #expect(a.store.stored?.group?.inviterName == "Bogdan")
+        h.settle()
+        // Already linked: a announced itself on joining, so b knows its name before any tick.
+        #expect(b.friend(a.memberID)?.name == "Ana")
         h.ticks(1)
         #expect(a.friend(b.memberID)?.isPaused == false)
         #expect(b.friend(a.memberID) != nil)
-        // Already linked, so the names travel with the regular profile cadence.
+        // b announced before a joined: its name reaches a with the regular profile cadence.
         h.ticks(20)
         #expect(a.friend(b.memberID)?.name == "Bogdan")
         #expect(b.friend(a.memberID)?.name == "Ana")
@@ -473,7 +479,8 @@ import Testing
         }
     }
 
-    @Test func startRefusesUnauthorizedBluetooth() async throws {
+    /// Only when the refusal is already known; see `bluetoothRefusalLearnedAfterStartShowsInStatus`.
+    @Test func startRefusesBluetoothAlreadyKnownUnauthorized() async throws {
         let h = EngineHarness()
         let node = h.makeNode("n")
         node.link.setAvailability(.unauthorized)
@@ -593,7 +600,7 @@ import Testing
             group: PersistedState.Group(key: Data(0..<32), memberID: 0x0102_0304_0506_0708, inviterName: "Ana"),
             knownFriends: [PersistedState.KnownFriend(memberID: 42, name: "Bogdan"), PersistedState.KnownFriend(memberID: .max, name: "Ă")],
             isSharing: false,
-            sharingResumesAt: Date(timeIntervalSince1970: 1_797_076_800.5),
+            sharingFlipsAt: Date(timeIntervalSince1970: 1_797_076_800.5),
             wasRunning: true
         )
         let data = try JSONEncoder().encode(state)

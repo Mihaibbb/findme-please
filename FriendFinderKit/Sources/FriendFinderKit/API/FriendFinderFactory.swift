@@ -33,7 +33,7 @@ public enum FriendFinderFactory {
             dependencies: FriendFinderEngine.Dependencies(
                 link: link,
                 location: CoreLocationSource(),
-                store: KeychainGroupStore(service: configuration.keychainService),
+                store: KeychainGroupStore(service: configuration.keychainService, environment: environment),
                 environment: environment,
                 clock: SystemWallClock(),
                 scheduler: DispatchMeshScheduler(queue: timerQueue),

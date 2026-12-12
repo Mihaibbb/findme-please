@@ -5,20 +5,30 @@ import UIKit
 
 /// The host process as the system reports it.
 ///
-/// On iOS: battery level from `UIDevice` and foreground state from the
-/// `UIApplication` did-become-active / did-enter-background notifications. UIKit is
-/// touched only on the main thread; every reader gets a lock-protected cache.
-/// Elsewhere (macOS tests): no battery, always active.
+/// On iOS: battery level from `UIDevice`, foreground state from the `UIApplication`
+/// did-become-active / did-enter-background notifications, and protected-data
+/// availability from `UIApplication.isProtectedDataAvailable` and the protected-data
+/// notifications. UIKit is touched only on the main thread; every reader gets a
+/// lock-protected cache. Elsewhere (macOS tests): no battery, always active, protected
+/// data always available and the protected-data observers never called.
 ///
 /// Safe to create from any thread. Created on the main thread (the normal case, at
 /// launch), the initial state is read before `init` returns; created elsewhere, it is
-/// read on the next main-queue turn and the defaults (no battery, active) apply until then.
+/// read on the next main-queue turn and the defaults (no battery, active, protected data
+/// NOT available on iOS) apply until then. Inside an app extension, protected data is
+/// reported unavailable, so nothing that depends on it runs there.
 final class SystemAppEnvironment: AppEnvironment, @unchecked Sendable {
     // @unchecked: every mutable property is touched only under `lock`.
     private let lock = NSLock()
     private var battery: UInt8?
     private var active = true
+    #if canImport(UIKit) && !os(watchOS)
+    private var protectedDataAvailable = false
+    #else
+    private var protectedDataAvailable = true
+    #endif
     private var observers: [@Sendable (AppLifecycleEvent) -> Void] = []
+    private var protectedDataObservers: [@Sendable () -> Void] = []
     private var notificationTokens: [NSObjectProtocol] = []
 
     init() {
@@ -58,6 +68,18 @@ final class SystemAppEnvironment: AppEnvironment, @unchecked Sendable {
         lock.unlock()
     }
 
+    var isProtectedDataAvailable: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return protectedDataAvailable
+    }
+
+    func addProtectedDataObserver(_ observer: @escaping @Sendable () -> Void) {
+        lock.lock()
+        protectedDataObservers.append(observer)
+        lock.unlock()
+    }
+
     #if canImport(UIKit) && !os(watchOS)
     @MainActor
     private func setUpOnMain() {
@@ -72,6 +94,7 @@ final class SystemAppEnvironment: AppEnvironment, @unchecked Sendable {
         if !Bundle.main.bundlePath.hasSuffix(".appex"),
            let application = UIApplication.value(forKey: "sharedApplication") as? UIApplication {
             setActive(application.applicationState != .background)
+            setProtectedDataAvailable(application.isProtectedDataAvailable)
         }
 
         let center = NotificationCenter.default
@@ -81,6 +104,12 @@ final class SystemAppEnvironment: AppEnvironment, @unchecked Sendable {
             },
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.lifecycleChanged(.didEnterBackground)
+            },
+            center.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.protectedDataBecameAvailable()
+            },
+            center.addObserver(forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.setProtectedDataAvailable(false)
             },
             center.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -106,6 +135,21 @@ final class SystemAppEnvironment: AppEnvironment, @unchecked Sendable {
         lock.lock()
         active = value
         lock.unlock()
+    }
+
+    private func setProtectedDataAvailable(_ value: Bool) {
+        lock.lock()
+        protectedDataAvailable = value
+        lock.unlock()
+    }
+
+    /// Called on the main queue, so observers are called one at a time.
+    private func protectedDataBecameAvailable() {
+        lock.lock()
+        protectedDataAvailable = true
+        let current = protectedDataObservers
+        lock.unlock()
+        current.forEach { $0() }
     }
 
     /// Called on the main queue, so observers see one event at a time.

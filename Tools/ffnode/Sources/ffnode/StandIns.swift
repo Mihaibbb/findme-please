@@ -68,10 +68,10 @@ final class MemoryGroupStore: GroupStore, @unchecked Sendable {
     private let lock = NSLock()
     private var state: PersistedState?
 
-    func load() -> PersistedState? {
+    func load() -> GroupStoreLoad {
         lock.lock()
         defer { lock.unlock() }
-        return state
+        return state.map(GroupStoreLoad.found) ?? .empty
     }
 
     func save(_ state: PersistedState) {
@@ -91,15 +91,19 @@ final class JSONFileGroupStore: GroupStore, @unchecked Sendable {
         self.url = url
     }
 
-    func load() -> PersistedState? {
+    func load() -> GroupStoreLoad {
         lock.lock()
         defer { lock.unlock() }
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else { return .empty }
+        guard let data = try? Data(contentsOf: url) else {
+            Diagnostic.print("state file could not be read; not saving to it")
+            return .unavailable
+        }
         do {
-            return try JSONDecoder().decode(PersistedState.self, from: data)
+            return .found(try JSONDecoder().decode(PersistedState.self, from: data))
         } catch {
             Diagnostic.print("state file could not be decoded; starting with no stored state")
-            return nil
+            return .empty
         }
     }
 
@@ -120,10 +124,12 @@ final class JSONFileGroupStore: GroupStore, @unchecked Sendable {
     }
 }
 
-/// A host that is always in front, on full battery.
+/// A host that is always in front, on full battery, with protected data always available.
 final class StaticAppEnvironment: AppEnvironment, @unchecked Sendable {
     // Immutable; observers are never called, so none are kept.
     func batteryPercent() -> UInt8? { 100 }
     var isAppActive: Bool { true }
     func addLifecycleObserver(_ observer: @escaping @Sendable (AppLifecycleEvent) -> Void) {}
+    var isProtectedDataAvailable: Bool { true }
+    func addProtectedDataObserver(_ observer: @escaping @Sendable () -> Void) {}
 }

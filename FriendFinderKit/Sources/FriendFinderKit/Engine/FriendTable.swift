@@ -15,6 +15,10 @@ struct FriendTable: Equatable, Sendable {
 
     /// WIRE_FORMAT §6 rule 5.
     static let maxFutureSkewMillis: UInt64 = 120_000
+    /// A member not heard from for this long is removed (`removeSilentMembers`).
+    static let silenceLimitMillis: UInt64 = 60 * 60 * 1000
+    /// At most this many members are kept; a new one evicts the least recently heard.
+    static let capacity = 64
 
     struct Entry: Equatable, Sendable {
         var name: String = ""
@@ -25,16 +29,20 @@ struct FriendTable: Equatable, Sendable {
         var lastSentAtMillis: [MeshFrameType: UInt64] = [:]
         /// Whether any packet was accepted from this member since launch.
         var heardFrom = false
+        /// When a packet from this member was last accepted (this phone's clock), or when
+        /// the entry was restored at launch. In memory only.
+        var lastHeardMillis: UInt64 = 0
     }
 
     private(set) var entries: [FriendID: Entry] = [:]
 
     init() {}
 
-    /// Members whose names survived a relaunch. They appear without a position.
-    init(restoring known: [PersistedState.KnownFriend]) {
-        for friend in known {
-            entries[FriendID(rawValue: friend.memberID)] = Entry(name: friend.name)
+    /// Members whose names survived a relaunch. They appear without a position and count
+    /// as heard at `nowMillis` (launch time); at most `capacity` are kept, lowest IDs first.
+    init(restoring known: [PersistedState.KnownFriend], nowMillis: UInt64) {
+        for friend in known.sorted(by: { $0.memberID < $1.memberID }).prefix(Self.capacity) {
+            entries[FriendID(rawValue: friend.memberID)] = Entry(name: friend.name, lastHeardMillis: nowMillis)
         }
     }
 
@@ -70,11 +78,19 @@ struct FriendTable: Equatable, Sendable {
         let isFirst = !entry.heardFrom
         entry.heardFrom = true
         entry.source = source
+        entry.lastHeardMillis = nowMillis
         var nameChanged = false
 
         switch packet {
         case .position(let position):
-            entry.position = position.state
+            // "No fix" keeps the last coordinate with its own fix time, so it ages into
+            // recent and old by itself; "paused" hides it.
+            switch (position.state, entry.position) {
+            case (.noFix, .fix?):
+                break
+            default:
+                entry.position = position.state
+            }
             entry.battery = position.battery
         case .profile(let profile):
             nameChanged = entry.name != profile.name
@@ -84,7 +100,34 @@ struct FriendTable: Equatable, Sendable {
             break
         }
         entries[memberID] = entry
+        evictBeyondCapacity(keeping: memberID)
         return .success(Accepted(isFirstFromMember: isFirst, nameChanged: nameChanged))
+    }
+
+    /// Removes the members not heard from for more than `silenceLimitMillis` before
+    /// `nowMillis`. Returns how many were removed.
+    @discardableResult
+    mutating func removeSilentMembers(nowMillis: UInt64) -> Int {
+        let silent = entries.filter { _, entry in
+            nowMillis > entry.lastHeardMillis && nowMillis - entry.lastHeardMillis > Self.silenceLimitMillis
+        }
+        for id in silent.keys {
+            entries.removeValue(forKey: id)
+        }
+        return silent.count
+    }
+
+    /// Keeps at most `capacity` entries, evicting the least recently heard (lowest ID on a tie).
+    private mutating func evictBeyondCapacity(keeping kept: FriendID) {
+        while entries.count > Self.capacity {
+            let oldest = entries
+                .filter { $0.key != kept }
+                .min { lhs, rhs in
+                    (lhs.value.lastHeardMillis, lhs.key.rawValue) < (rhs.value.lastHeardMillis, rhs.key.rawValue)
+                }
+            guard let oldest else { return }
+            entries.removeValue(forKey: oldest.key)
+        }
     }
 
     /// Names worth keeping across launches.
