@@ -102,8 +102,9 @@ enum MapFraming {
 /// directions read the same in both.
 ///
 /// Layers, bottom to top: crowd cells, the line, friends' discs and place pins (MapKit
-/// annotations), my dot, then every name label. The labels are drawn over the map, not as
-/// annotations, so no disc and not my dot can ever cover a name.
+/// annotations), every name label, then my dot and "Tu". The labels are drawn over the map, not as
+/// annotations, so no disc can cover a name; they are laid out around my dot (`NameLabelLayout`),
+/// and my marker is drawn last, so I can always find myself.
 ///
 /// Privacy: the map only draws. It never asks MapKit for directions, addresses, search or
 /// Look Around, and never shows MapKit's own location dot, because each of those sends a position
@@ -135,14 +136,18 @@ struct FriendMapView: View {
         MapReader { proxy in
             map
                 .overlay {
+                    LabelOverlay(
+                        proxy: proxy, camera: liveCamera, labels: labels,
+                        me: me.coordinate.map(Self.location), markers: markers
+                    )
+                }
+                .overlay {
                     // Me is drawn over the map rather than as an annotation: MapKit stacks
                     // annotations by latitude, and a friend just south of me would hide my dot.
+                    // Last of all, so no name label covers me either.
                     if let mine = me.coordinate {
                         MeOverlay(proxy: proxy, camera: liveCamera, coordinate: Self.location(mine), heading: heading)
                     }
-                }
-                .overlay {
-                    LabelOverlay(proxy: proxy, camera: liveCamera, labels: labels)
                 }
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
@@ -209,17 +214,26 @@ struct FriendMapView: View {
             guard let coordinate = place.mapCoordinate else { return nil }
             return MapLabel(
                 id: .friend(place.id), coordinate: Self.location(coordinate), offset: FriendMarker.labelOffset,
+                isSelected: selection == .friend(place.id),
                 content: AnyView(FriendNameLabel(place: place, isSelected: selection == .friend(place.id)))
             )
         }
         if case let .place(id) = selection, let spot = spots.first(where: { $0.id == id }) {
             result.append(MapLabel(
-                id: .place(id), coordinate: Self.location(spot.place.coordinate), offset: PlacePin.size * 0.6 + 4,
+                id: .place(id), coordinate: Self.location(spot.place.coordinate), offset: PlacePin.labelOffset,
+                isSelected: true,
                 content: AnyView(PlaceNameLabel(spot: spot))
             ))
         }
         // The selected one last, so its name is on top of the others.
-        return result.sorted { ($0.id == selection ? 1 : 0) < ($1.id == selection ? 1 : 0) }
+        return result.sorted { ($0.isSelected ? 1 : 0) < ($1.isSelected ? 1 : 0) }
+    }
+
+    /// Every disc and pin, which the labels keep off when they can.
+    private var markers: [LabelMarker] {
+        places.compactMap { place in
+            place.mapCoordinate.map { LabelMarker(coordinate: Self.location($0), size: FriendMarker.footprint) }
+        } + spots.map { LabelMarker(coordinate: Self.location($0.place.coordinate), size: PlacePin.footprint) }
     }
 
     private var selectedLine: (coordinates: [CLLocationCoordinate2D], color: Color)? {
@@ -265,30 +279,48 @@ private struct MeOverlay: View {
     }
 }
 
-/// A name drawn under a marker, in the label layer.
+/// A name drawn by its marker, in the label layer.
 private struct MapLabel: Identifiable {
     let id: MapSelection
     let coordinate: CLLocationCoordinate2D
-    /// From the marker's centre to the top of the label, in points.
+    /// From the marker's centre to the nearest edge of the label, in points.
     let offset: CGFloat
+    /// The selected friend's or place's name: placed first and drawn last.
+    let isSelected: Bool
     let content: AnyView
 }
 
-/// The names, over the map and over my dot, each under its marker.
+/// A disc or a pin, as an obstacle for the labels.
+private struct LabelMarker {
+    let coordinate: CLLocationCoordinate2D
+    let size: CGFloat
+}
+
+/// The names, over the map, each by its marker and never on my dot or "Tu".
 private struct LabelOverlay: View {
     let proxy: MapProxy
     let camera: LiveCamera
     let labels: [MapLabel]
+    let me: CLLocationCoordinate2D?
+    let markers: [LabelMarker]
 
     var body: some View {
+        // Reading the camera makes this view follow every move of the map.
         _ = camera.camera
+        // The proxy converts reliably only once the map has its geometry, so inside the reader.
         return GeometryReader { _ in
-            ForEach(labels) { label in
-                if let point = proxy.convert(label.coordinate, to: .local) {
-                    label.content
-                        // The label's top edge sits `offset` below the marker's centre.
-                        .frame(width: 260, height: 80, alignment: .top)
-                        .position(x: point.x, y: point.y + label.offset + 40)
+            let mePoint = me.flatMap { proxy.convert($0, to: .local) }
+            let markerRects = markers.compactMap { marker in
+                proxy.convert(marker.coordinate, to: .local).map {
+                    CGRect(x: $0.x - marker.size / 2, y: $0.y - marker.size / 2, width: marker.size, height: marker.size)
+                }
+            }
+            NameLabelLayout(me: mePoint, markers: markerRects) {
+                ForEach(labels) { label in
+                    if let point = proxy.convert(label.coordinate, to: .local) {
+                        label.content
+                            .labelAnchor(point, gap: label.offset, isPriority: label.isSelected)
+                    }
                 }
             }
         }

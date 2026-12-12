@@ -1,52 +1,72 @@
+import FriendFinderKit
 import SwiftUI
 
-/// A large arrow rotated by `angleDegrees` (clockwise, 0 = up). With `showsNorthMarker`, a small
-/// "N" sits at the top of the dial, because the arrow is then relative to north.
+/// A large arrow toward a target, over a compass rose.
 ///
-/// `angleDegrees` may wrap (for example -180..<180). The view keeps its own continuous angle and
-/// moves it by the shortest way, so crossing the wrap point never spins the arrow round.
+/// - `bearing`: degrees clockwise from north, from me to the target.
+/// - `heading`: where the top of the phone points, degrees clockwise from north; `nil` when the
+///   phone gives none.
+///
+/// With a heading, the arrow turns by bearing minus heading and the rose by minus heading, on
+/// every new heading value, so the person sees the screen react the moment they turn, even when
+/// the target is far and the arrow hardly moves. Without one, the rose stands still with "N" at the
+/// top and the arrow shows the bearing, relative to north; the caller says so in words.
+///
+/// Both angles are kept continuous and moved the shortest way, so crossing north never spins
+/// anything round.
 struct CompassArrow: View {
-    let angleDegrees: Double
-    var showsNorthMarker = false
-    /// 1 for a fresh position, lower for a stale one.
+    let bearing: Double
+    let heading: Double?
+    /// 1 for a fresh position, lower for a stale one. Dims the arrow, not the rose.
     var opacity = 1.0
 
-    @State private var unwrappedAngle: Double
+    @State private var arrowAngle: Double
+    @State private var roseAngle: Double
 
-    init(angleDegrees: Double, showsNorthMarker: Bool = false, opacity: Double = 1) {
-        self.angleDegrees = angleDegrees
-        self.showsNorthMarker = showsNorthMarker
+    init(bearing: Double, heading: Double?, opacity: Double = 1) {
+        self.bearing = bearing
+        self.heading = heading
         self.opacity = opacity
-        _unwrappedAngle = State(initialValue: angleDegrees)
+        _arrowAngle = State(initialValue: Self.arrowTarget(bearing: bearing, heading: heading))
+        _roseAngle = State(initialValue: Self.roseTarget(heading: heading))
+    }
+
+    /// The arrow's angle on screen, clockwise from straight up, in -180..<180.
+    static func arrowTarget(bearing: Double, heading: Double?) -> Double {
+        Geo.relativeAngle(bearing: bearing, heading: heading ?? 0)
+    }
+
+    /// The rose's angle on screen: north is where the phone's top is not pointing.
+    static func roseTarget(heading: Double?) -> Double {
+        -(heading ?? 0)
     }
 
     var body: some View {
-        // Proportions of the 240 pt compass, so the same arrow also works small, on the map's card.
+        // Proportions of the 240 pt compass, so the same view also works small, on the cards.
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
             ZStack {
-                Circle().stroke(.quaternary, lineWidth: max(2, side / 60))
-                if showsNorthMarker {
-                    Text(Strings.northMarker)
-                        .font(.system(size: max(9, side * 0.07), weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .padding(.top, side / 30)
-                }
+                CompassRose(side: side, angle: roseAngle)
                 Image(systemName: "location.north.fill")
                     .resizable()
                     .scaledToFit()
-                    .padding(side / 4)
+                    .padding(side * 0.27)
                     .foregroundStyle(.tint)
                     .opacity(opacity)
-                    .rotationEffect(.degrees(unwrappedAngle))
-                    .animation(.easeOut(duration: 0.3), value: unwrappedAngle)
+                    .shadow(color: .black.opacity(0.15), radius: side / 80, y: 1)
+                    .rotationEffect(.degrees(arrowAngle))
             }
             .frame(width: side, height: side)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onChange(of: angleDegrees) { _, new in
-            unwrappedAngle = Self.unwrapped(previous: unwrappedAngle, next: new)
+        // Short, so a stream of heading values reads as a smooth turn and never lags behind it.
+        .animation(.easeOut(duration: 0.2), value: arrowAngle)
+        .animation(.easeOut(duration: 0.2), value: roseAngle)
+        .onChange(of: Self.arrowTarget(bearing: bearing, heading: heading)) { _, new in
+            arrowAngle = Self.unwrapped(previous: arrowAngle, next: new)
+        }
+        .onChange(of: Self.roseTarget(heading: heading)) { _, new in
+            roseAngle = Self.unwrapped(previous: roseAngle, next: new)
         }
     }
 
@@ -59,14 +79,65 @@ struct CompassArrow: View {
     }
 }
 
+/// The dial: a ring with a tick every 30 degrees, longer at the four cardinal points, and the
+/// letters N, E, S, V, which stay upright while the dial turns. "N" is red, as on a real compass.
+/// Below 120 pt only the ticks and "N" are drawn.
+private struct CompassRose: View {
+    let side: CGFloat
+    /// Degrees clockwise.
+    let angle: Double
+
+    private var showsAllLetters: Bool { side >= 120 }
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(.secondary.opacity(0.45), lineWidth: max(1.5, side / 80))
+            ForEach(0..<12, id: \.self) { index in
+                let cardinal = index % 3 == 0
+                Capsule()
+                    .fill(index == 0 ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .frame(width: max(1.5, side / (cardinal ? 80 : 140)), height: side * (cardinal ? 0.07 : 0.04))
+                    .offset(y: -side / 2 + side * (cardinal ? 0.035 : 0.02) + max(1.5, side / 80))
+                    .rotationEffect(.degrees(Double(index) * 30))
+            }
+            letter(Strings.northMarker, at: 0, color: .red)
+            if showsAllLetters {
+                letter(Strings.eastMarker, at: 90, color: .secondary)
+                letter(Strings.southMarker, at: 180, color: .secondary)
+                letter(Strings.westMarker, at: 270, color: .secondary)
+            }
+        }
+        .frame(width: side, height: side)
+        .rotationEffect(.degrees(angle))
+        .accessibilityHidden(true)
+    }
+
+    private func letter(_ text: String, at degrees: Double, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: max(8, side * 0.075), weight: .bold, design: .rounded))
+            .foregroundStyle(color)
+            // Upright on screen whatever the dial's angle.
+            .rotationEffect(.degrees(-angle - degrees))
+            .offset(y: -side / 2 + side * (showsAllLetters ? 0.15 : 0.2))
+            .rotationEffect(.degrees(degrees))
+    }
+}
+
 #Preview {
-    CompassArrow(angleDegrees: 40, showsNorthMarker: true).frame(width: 240, height: 240)
+    CompassArrow(bearing: 70, heading: 30).frame(width: 240, height: 240).padding()
+}
+
+#Preview("Fără busolă") {
+    CompassArrow(bearing: 120, heading: nil).frame(width: 240, height: 240).padding()
 }
 
 #Preview("Mică") {
-    CompassArrow(angleDegrees: 120, showsNorthMarker: true).frame(width: 56, height: 56)
+    HStack(spacing: 20) {
+        CompassArrow(bearing: 120, heading: 200).frame(width: 56, height: 56)
+        CompassArrow(bearing: 120, heading: nil).frame(width: 44, height: 44)
+    }
 }
 
 #Preview("Poziție veche") {
-    CompassArrow(angleDegrees: -150, opacity: 0.35).frame(width: 240, height: 240)
+    CompassArrow(bearing: 210, heading: 0, opacity: 0.35).frame(width: 240, height: 240)
 }

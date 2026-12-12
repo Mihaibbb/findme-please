@@ -30,7 +30,7 @@ struct AvatarDisc: View {
 }
 
 /// A friend on the map or the radar: the avatar disc alone. The name goes in a separate layer
-/// above every disc and above my dot (`FriendNameLabel`), so no disc ever hides a name. The
+/// above every disc (`FriendNameLabel`), so no disc ever hides a name, and kept off my dot. The
 /// disc's centre is the view's centre.
 struct FriendMarker: View {
     let place: FriendPlace
@@ -39,7 +39,9 @@ struct FriendMarker: View {
     let heading: HeadingState
 
     static let discSize: CGFloat = 38
-    /// From the disc's centre to the top of its name label, selected disc included.
+    /// What the disc covers on screen, selected ring included, for the label layout.
+    static let footprint: CGFloat = 44
+    /// From the disc's centre to the nearest edge of its name label, selected disc included.
     static let labelOffset: CGFloat = 25
 
     var body: some View {
@@ -79,8 +81,8 @@ struct FriendAccessibility: ViewModifier {
     }
 }
 
-/// A friend's name and distance in a capsule, drawn under the friend's disc but in the layer
-/// above all discs. Old or missing positions get a dashed outline, like the disc.
+/// A friend's name and distance in a capsule, drawn by its disc in the layer above all discs, and
+/// below my marker. Old or missing positions get a dashed outline, like the disc.
 struct FriendNameLabel: View {
     let place: FriendPlace
     let isSelected: Bool
@@ -119,6 +121,12 @@ struct FriendNameLabel: View {
 /// and "Tu" under it. The dot's centre is the view's centre. North is up.
 struct MeMarker: View {
     let heading: HeadingState
+
+    /// What the dot and "Tu" cover around the dot's centre, at the largest text size the label
+    /// allows. Name labels are kept out of it (`LabelPlacement`).
+    nonisolated static func occupiedRect(center: CGPoint) -> CGRect {
+        CGRect(x: center.x - 22, y: center.y - 13, width: 44, height: 50)
+    }
 
     var body: some View {
         ZStack {

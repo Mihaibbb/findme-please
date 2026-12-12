@@ -65,6 +65,10 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
 
     private let hasFriends: Bool
     private let scene: Scene
+    /// False plays a phone whose compass gives no heading.
+    private let hasHeading: Bool
+    /// Ana stands 6 m away instead of 40 m, inside the GPS limit (downtown scene).
+    private let friendIsNear: Bool
     private let lock = NSLock()
     private var state: State
 
@@ -73,6 +77,8 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     ///   - inGroup: Start already inside a group, running with every permission granted.
     ///   - hasFriends: Whether the canned friends are listed.
     ///   - scene: Which canned friends, and where I am.
+    ///   - hasHeading: False plays a phone whose compass gives no heading.
+    ///   - friendIsNear: In the downtown scene, Ana stands 6 m away instead of 40 m.
     ///   - announcesAfter: When "the organizer" sends the third announcement; `nil` never.
     ///   - preset: Adjusts the initial status last, for example to preview a banner state.
     init(
@@ -80,6 +86,8 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         inGroup: Bool = false,
         hasFriends: Bool = true,
         scene: Scene = .classic,
+        hasHeading: Bool = true,
+        friendIsNear: Bool = false,
         announcesAfter: Duration? = DemoFriendFinder.announcementArrivalDelay,
         preset: (inout FriendFinderStatus) -> Void = { _ in }
     ) {
@@ -98,6 +106,8 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         preset(&status)
         self.hasFriends = hasFriends
         self.scene = scene
+        self.hasHeading = hasHeading
+        self.friendIsNear = friendIsNear
         let now = Date()
         state = State(
             status: status,
@@ -162,8 +172,10 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         Self.ticking { [self] now in hasFriends ? friendStates(at: now) : [] }
     }
 
+    /// Ten values a second, as a real compass gives while the phone turns, so the arrow and the
+    /// rose turn smoothly.
     var me: AsyncStream<SelfState> {
-        Self.ticking { [self] now in selfState(at: now) }
+        Self.ticking(every: .milliseconds(100)) { [self] now in selfState(at: now) }
     }
 
     var events: AsyncStream<FriendFinderEvent> {
@@ -505,10 +517,10 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     private func selfState(at now: Date) -> SelfState {
         if scene == .downtown {
             // A slow turn, one lap every two minutes.
-            let heading = (now.timeIntervalSinceReferenceDate * 3).truncatingRemainder(dividingBy: 360)
+            let heading = hasHeading ? (now.timeIntervalSinceReferenceDate * 3).truncatingRemainder(dividingBy: 360) : nil
             return SelfState(coordinate: Self.downtownMe, accuracyMeters: 5, headingDegrees: heading, updatedAt: now)
         }
-        let heading = (now.timeIntervalSinceReferenceDate * 8).truncatingRemainder(dividingBy: 360)
+        let heading = hasHeading ? (now.timeIntervalSinceReferenceDate * 8).truncatingRemainder(dividingBy: 360) : nil
         return SelfState(
             coordinate: Coordinate(latitude: Self.center.latitude + 0.0006, longitude: Self.center.longitude - 0.0004),
             accuracyMeters: 5,
@@ -560,7 +572,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         let walkBearing = (now.timeIntervalSinceReferenceDate / 900 * 360).truncatingRemainder(dividingBy: 360)
         return [
             FriendState(
-                id: walkerID, name: "Ana", coordinate: Self.offset(me, meters: 40, bearing: walkBearing),
+                id: walkerID, name: "Ana", coordinate: Self.offset(me, meters: friendIsNear ? 6 : 40, bearing: walkBearing),
                 updatedAt: now.addingTimeInterval(-4), source: .bluetooth,
                 battery: 80, accuracyMeters: 6, isPaused: false
             ),
@@ -631,15 +643,16 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
 
     // MARK: Helpers
 
-    /// A new stream per access: yields the current value now, then once a second.
+    /// A new stream per access: yields the current value now, then every `interval`.
     private static func ticking<Value: Sendable>(
+        every interval: Duration = .seconds(1),
         _ make: @escaping @Sendable (Date) -> Value
     ) -> AsyncStream<Value> {
         AsyncStream { continuation in
             let task = Task {
                 while !Task.isCancelled {
                     continuation.yield(make(Date()))
-                    try? await Task.sleep(for: .seconds(1))
+                    try? await Task.sleep(for: interval)
                 }
             }
             continuation.onTermination = { _ in task.cancel() }

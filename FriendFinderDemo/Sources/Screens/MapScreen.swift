@@ -66,6 +66,10 @@ struct MapScreen: View {
                 }
                 .crowdConsentSheet(model)
                 .task { await model.requestNotificationsIfNeeded() }
+                .onChange(of: model.isAnnouncementBannerInFront, initial: true) { _, inFront in
+                    model.pings.setAnnouncementBannerInFront(inFront)
+                }
+                .onDisappear { model.pings.setAnnouncementBannerInFront(false) }
         }
     }
 
@@ -201,6 +205,7 @@ struct MapScreen: View {
                     spot: spot,
                     total: model.venue.total,
                     heading: model.heading,
+                    myAccuracy: model.me.accuracyMeters,
                     onOpenCompass: { model.openPlaceCompass(spot.id) },
                     onClose: { model.select(nil) }
                 )
@@ -311,7 +316,7 @@ struct MapScreen: View {
                     Toggle(isOn: $model.showsCrowdLayer) {
                         Label(Strings.crowdLayerToggle, systemImage: "square.grid.3x3.fill")
                     }
-                    Button { model.showsCrowdConsent = true } label: {
+                    Button { model.openCrowdConsent() } label: {
                         Label(
                             model.status.isCrowdSharing ? Strings.crowdSharingMenuOn : Strings.crowdSharingMenuOff,
                             systemImage: "person.3.sequence"

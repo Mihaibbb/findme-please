@@ -5,8 +5,9 @@ import SwiftUI
 /// the organizer's places and each friend placed by distance and bearing. Pinch to change the
 /// distance of the outer ring.
 ///
-/// Layers, bottom to top: dial, crowd cells, the line, place pins, friends' discs, my dot, then
-/// every name label, so no disc and not my dot can cover a name.
+/// Layers, bottom to top: dial, crowd cells, the line, place pins, friends' discs, every name
+/// label, then my dot and "Tu". No disc covers a name, and the names are laid out around my dot
+/// (`NameLabelLayout`), so I can always find myself.
 struct RadarView: View {
     let me: SelfState
     let heading: HeadingState
@@ -21,6 +22,9 @@ struct RadarView: View {
 
     /// The index the current pinch started from.
     @State private var pinchStart: Int?
+    /// The scale was pinned only to show what is selected, not by a pinch: clearing the
+    /// selection gives the scale back to the friends.
+    @State private var pinnedForSelection = false
 
     /// Room outside the outer ring for its label, the "N" and the markers drawn on it.
     private static let margin: CGFloat = 44
@@ -62,11 +66,11 @@ struct RadarView: View {
                     ForEach(plotted) { place in
                         friend(place, radius: radius, center: center)
                     }
-                    // After the discs, so a friend standing next to me never hides where I am.
+                    labels(radius: radius, center: center)
+                    // After the discs and the names, so nothing ever hides where I am.
                     MeMarker(heading: heading)
                         .position(center)
                         .allowsHitTesting(false)
-                    labels(radius: radius, center: center)
                 } else {
                     Text(Strings.radarNoMyPosition)
                         .font(.callout)
@@ -174,25 +178,33 @@ struct RadarView: View {
         .position(spot.point)
     }
 
-    /// Every friend's name, and the selected place's, above all markers. The selected one last.
+    /// Every friend's name, and the selected place's, above all markers and off my dot. The
+    /// selected one last, so it is on top of the others.
     private func labels(radius: CGFloat, center: CGPoint) -> some View {
         let ordered = plotted.sorted { (selection == .friend($0.id) ? 1 : 0) < (selection == .friend($1.id) ? 1 : 0) }
-        return ZStack {
+        let markers = plotted.map { place in
+            square(spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point, FriendMarker.footprint)
+        } + visibleSpots.map { placeSpot in
+            square(spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point, PlacePin.footprint)
+        }
+        return NameLabelLayout(me: center, markers: markers) {
             ForEach(ordered) { place in
                 let point = spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point
                 FriendNameLabel(place: place, isSelected: selection == .friend(place.id))
-                    .frame(width: 260, height: 80, alignment: .top)
-                    .position(x: point.x, y: point.y + FriendMarker.labelOffset + 40)
+                    .labelAnchor(point, gap: FriendMarker.labelOffset, isPriority: selection == .friend(place.id))
             }
             if case let .place(id) = selection, let placeSpot = visibleSpots.first(where: { $0.id == id }) {
                 let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point
                 PlaceNameLabel(spot: placeSpot)
-                    .frame(width: 260, height: 80, alignment: .top)
-                    .position(x: point.x, y: point.y + PlacePin.size * 0.6 + 4 + 40)
+                    .labelAnchor(point, gap: PlacePin.labelOffset, isPriority: true)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func square(_ center: CGPoint, _ side: CGFloat) -> CGRect {
+        CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
     }
 
     @ViewBuilder
@@ -233,12 +245,16 @@ struct RadarView: View {
                 let start = pinchStart ?? scaleIndex
                 pinchStart = start
                 let next = RadarGeometry.scaleIndex(afterPinch: value.magnification, from: start)
-                if next != scaleIndex { pinnedScaleIndex = next }
+                if next != scaleIndex {
+                    pinnedScaleIndex = next
+                    pinnedForSelection = false
+                }
             }
             .onEnded { _ in pinchStart = nil }
     }
 
-    /// Something selected beyond the outer ring: zoom out just enough to show it.
+    /// Something selected beyond the outer ring: zoom out just enough to show it. A scale pinned
+    /// only for that goes back to following the friends when the selection no longer needs it.
     private func keepInView(_ selected: MapSelection?) {
         let distance: Double?
         switch selected {
@@ -246,9 +262,16 @@ struct RadarView: View {
         case let .place(id): distance = spots.first { $0.id == id }?.distance
         case nil: distance = nil
         }
+        if pinnedForSelection {
+            // Start again from the friends' own scale.
+            pinnedScaleIndex = nil
+            pinnedForSelection = false
+        }
         guard let distance else { return }
         let needed = RadarGeometry.scaleIndex(fitting: distance)
-        if needed > scaleIndex { pinnedScaleIndex = needed }
+        guard needed > scaleIndex else { return }
+        if pinnedScaleIndex == nil { pinnedForSelection = true }
+        pinnedScaleIndex = needed
     }
 }
 

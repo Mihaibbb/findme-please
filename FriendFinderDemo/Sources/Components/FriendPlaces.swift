@@ -44,11 +44,7 @@ struct FriendPlace: Identifiable, Equatable {
     /// Where the friend is, in words: relative to the way the phone points when it gives a heading,
     /// otherwise relative to north.
     func directionText(heading: Double?) -> String? {
-        guard let bearing else { return nil }
-        if let heading {
-            return Strings.direction(relativeAngle: Geo.relativeAngle(bearing: bearing, heading: heading))
-        }
-        return Strings.direction(bearing: bearing)
+        bearing.map { Strings.direction(bearing: $0, heading: heading) }
     }
 
     /// The VoiceOver label of a marker or a chip.

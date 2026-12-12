@@ -47,6 +47,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// - `-FFDemoBanner urgent|info`: an announcement of that kind arrives 2 s after launch.
 /// - `-FFDemoAnnouncements YES`: opens the announcements list.
 /// - `-FFDemoNoVenue YES`: no backend: no crowd layer, places or announcements.
+/// - `-FFDemoHeading none`: the phone gives no heading, as with an uncalibrated compass.
+/// - `-FFDemoNear YES`: Ana stands 6 m away, inside the GPS limit.
+/// - `-FFDemoCompass <n>`: opens the compass toward the n-th friend of the panel.
+/// - `-FFDemoCompassPlace <n>`: opens the compass toward the n-th place.
+/// - `-FFDemoGroupCode YES`: shows the group code at launch, as right after creating a group, and
+///   closes it 5 s later, as the person would; the consent card must wait for it.
 struct DemoLaunch {
     var view: MapViewKind?
     var selectIndex: Int?
@@ -58,6 +64,11 @@ struct DemoLaunch {
     var banner: AnnouncementKind?
     var announcements = false
     var noVenue = false
+    var hasHeading = true
+    var friendIsNear = false
+    var compassIndex: Int?
+    var compassPlaceIndex: Int?
+    var showsGroupCode = false
 
     static func fromArguments(_ defaults: UserDefaults = .standard) -> DemoLaunch? {
         guard defaults.bool(forKey: "FFDemoData") else { return nil }
@@ -84,6 +95,15 @@ struct DemoLaunch {
         }
         launch.announcements = defaults.bool(forKey: "FFDemoAnnouncements")
         launch.noVenue = defaults.bool(forKey: "FFDemoNoVenue")
+        launch.hasHeading = defaults.string(forKey: "FFDemoHeading") != "none"
+        launch.friendIsNear = defaults.bool(forKey: "FFDemoNear")
+        if defaults.object(forKey: "FFDemoCompass") != nil {
+            launch.compassIndex = defaults.integer(forKey: "FFDemoCompass")
+        }
+        if defaults.object(forKey: "FFDemoCompassPlace") != nil {
+            launch.compassPlaceIndex = defaults.integer(forKey: "FFDemoCompassPlace")
+        }
+        launch.showsGroupCode = defaults.bool(forKey: "FFDemoGroupCode")
         return launch
     }
 
@@ -96,7 +116,10 @@ struct DemoLaunch {
         defaults.set(!consent, forKey: "ff.crowdConsentAsked")
         let noVenue = noVenue
         // The third canned announcement would put a banner on every screenshot after 20 s.
-        let finder = DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown, announcesAfter: nil) {
+        let finder = DemoFriendFinder(
+            name: "Mihai", inGroup: true, scene: .downtown,
+            hasHeading: hasHeading, friendIsNear: friendIsNear, announcesAfter: nil
+        ) {
             $0.internetReachable = true
             $0.location = .always
             $0.nearbyPhoneCount = 14
@@ -133,6 +156,33 @@ struct DemoLaunch {
             Task { @MainActor [weak model] in
                 try? await Task.sleep(for: .seconds(1))
                 model?.showsAnnouncements = true
+            }
+        }
+        if showsGroupCode {
+            // Set before the first status arrives, as `createGroup()` does.
+            model.showGroupCode()
+            Task { @MainActor [weak model] in
+                try? await Task.sleep(for: .seconds(5))
+                model?.shownInvitePayload = nil
+            }
+        }
+        if compassIndex != nil || compassPlaceIndex != nil {
+            let compassIndex = compassIndex, compassPlaceIndex = compassPlaceIndex
+            Task { @MainActor [weak model] in
+                for _ in 0..<50 {
+                    guard let model else { return }
+                    if !model.friends.isEmpty, model.me.coordinate != nil, model.status.group != nil,
+                       compassPlaceIndex == nil || !model.venue.places.isEmpty {
+                        if let compassIndex {
+                            let places = FriendPlaces.make(friends: model.friends, me: model.me)
+                            if places.indices.contains(compassIndex) { model.openCompass(places[compassIndex].id) }
+                        } else if let compassPlaceIndex, model.venue.places.indices.contains(compassPlaceIndex) {
+                            model.openPlaceCompass(model.venue.places[compassPlaceIndex].id)
+                        }
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
             }
         }
         guard selectIndex != nil || selectPlaceIndex != nil else { return }

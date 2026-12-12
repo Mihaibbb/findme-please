@@ -27,6 +27,8 @@ final class AutomationHooks {
     private var friends: [FriendState] = []
     private var me = SelfState()
     private var crowd = CrowdSnapshot.empty
+    /// When the me stream brought a new heading value, for the last second or so.
+    private var headingTimes: [Date] = []
 
     private static var hooks: AutomationHooks?
 
@@ -151,7 +153,7 @@ final class AutomationHooks {
             for await value in finder.friends { self?.friends = value }
         })
         tasks.append(Task { [weak self] in
-            for await value in finder.me { self?.me = value }
+            for await value in finder.me { self?.receive(me: value) }
         })
         tasks.append(Task { [weak self] in
             for await value in finder.crowd { self?.crowd = value }
@@ -189,6 +191,17 @@ final class AutomationHooks {
                 }
             }
         })
+    }
+
+    /// Counts every value whose heading differs from the one before, including a heading that
+    /// appears or goes away.
+    private func receive(me value: SelfState) {
+        if value.headingDegrees != me.headingDegrees {
+            let now = Date()
+            headingTimes.append(now)
+            headingTimes.removeAll { now.timeIntervalSince($0) > 1 }
+        }
+        me = value
     }
 
     // MARK: - Actions
@@ -283,6 +296,7 @@ final class AutomationHooks {
 
     private func tickObject() -> [String: Any] {
         let now = Date()
+        headingTimes.removeAll { now.timeIntervalSince($0) > 1 }
         let s = status
         let d = diagnostics
         let myCoordinate = me.coordinate
@@ -316,6 +330,9 @@ final class AutomationHooks {
             "t": now.timeIntervalSince(launchedAt),
             "appState": Self.appState(),
             "mainLagMs": monitor.currentLagMs() ?? NSNull(),
+            // Whole degrees, or null without a heading: no position can be worked out from it.
+            "heading": me.headingDegrees.map { Int($0.rounded()) % 360 } ?? NSNull(),
+            "headingUpdatesPerSecond": headingTimes.count,
             "status": [
                 "isRunning": s.isRunning,
                 "bluetooth": "\(s.bluetooth)",

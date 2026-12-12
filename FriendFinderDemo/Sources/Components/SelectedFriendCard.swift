@@ -131,6 +131,9 @@ struct SelectedFriendCard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if model.me.coordinate != nil, !isClose {
+                NoHeadingNote(heading: model.heading)
+            }
         }
     }
 
@@ -224,8 +227,8 @@ struct SelectedFriendCard: View {
     }
 }
 
-/// The small arrow of the card, or the close-by words. The only part of the card that redraws
-/// when the phone turns.
+/// The small arrow of the card, or, under the GPS limit, the distance alone, because an arrow
+/// there would be noise. The arrow is `SmallDirectionArrow`, which redraws on every heading value.
 private struct FriendPointer: View {
     let place: FriendPlace
     let distance: Double
@@ -237,41 +240,28 @@ private struct FriendPointer: View {
 
     var body: some View {
         if isClose {
+            let text = CloseBy.distanceText(meters: distance)
             VStack(spacing: 2) {
-                Image(systemName: "person.2.wave.2.fill")
+                Image(systemName: "dot.radiowaves.left.and.right")
                     .font(compact ? .title3 : .title2)
                     .foregroundStyle(.tint)
                 if !compact {
-                    Text(CloseBy.distanceText(meters: distance))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: compact ? 44 : 84)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Strings.closeByTitle(name: place.name)) \(CloseBy.distanceText(meters: distance))")
-        } else {
-            let degrees = heading.degrees
-            let angle = Geo.relativeAngle(bearing: bearing, heading: degrees ?? 0)
-            VStack(spacing: 2) {
-                CompassArrow(angleDegrees: angle, showsNorthMarker: degrees == nil, opacity: opacity)
-                    .frame(width: compact ? 44 : 56, height: compact ? 44 : 56)
-                if !compact {
-                    Text(place.directionText(heading: degrees) ?? "")
+                    Text(text)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(width: compact ? 44 : 84)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Strings.compassArrowLabel(
-                direction: place.directionText(heading: degrees) ?? "",
-                distance: place.distanceText ?? "",
-                freshness: place.friend.freshness(at: Date()).map(Strings.freshnessValue)
-            ))
+            .accessibilityLabel("\(Strings.closeByTitle(name: place.name)) \(text)")
+        } else if compact {
+            // No room for words beside the arrow on the compact card; VoiceOver still reads them.
+            SmallDirectionArrow(
+                heading: heading, bearing: bearing, targetName: place.name, opacity: opacity, compact: true, showsWords: false
+            )
+        } else {
+            SmallDirectionArrow(heading: heading, bearing: bearing, targetName: place.name, opacity: opacity)
         }
     }
 }
@@ -280,8 +270,8 @@ private struct CardPreview: View {
     @State private var model: AppModel
     let index: Int
 
-    init(scene: DemoFriendFinder.Scene = .downtown, index: Int) {
-        _model = State(initialValue: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, scene: scene)))
+    init(scene: DemoFriendFinder.Scene = .downtown, hasHeading: Bool = true, index: Int) {
+        _model = State(initialValue: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, scene: scene, hasHeading: hasHeading)))
         self.index = index
     }
 
@@ -300,6 +290,10 @@ private struct CardPreview: View {
 
 #Preview("Prieten în direct") {
     CardPreview(index: 1)
+}
+
+#Preview("Fără busolă") {
+    CardPreview(hasHeading: false, index: 1)
 }
 
 #Preview("Prieten aproape") {

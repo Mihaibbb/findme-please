@@ -74,6 +74,13 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private var eventsTask: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
     @ObservationIgnored private var cooldownTask: Task<Void, Never>?
+    /// The main screen's announcement banner is in view; read by `willPresent` off the main actor.
+    @ObservationIgnored private let announcementBannerInFront = LockedFlag()
+
+    /// Kept up to date by the main screen.
+    func setAnnouncementBannerInFront(_ value: Bool) {
+        announcementBannerInFront.set(value)
+    }
 
     init(finder: any FriendFinder, defaults: UserDefaults) {
         self.finder = finder
@@ -247,13 +254,21 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: UNUserNotificationCenterDelegate
 
-    /// A ping must never be silent, also while the app is in front on another screen.
+    /// A ping must never be silent, also while the app is in front on another screen. An
+    /// announcement whose in-app banner is in view goes only to Notification Center, with the
+    /// sound for an urgent one; behind a sheet or the compass it shows the system banner too.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        completionHandler([.banner, .sound])
+        let info = notification.request.content.userInfo
+        guard info[AnnouncementCenter.announcementIDKey] != nil, announcementBannerInFront.isSet else {
+            completionHandler([.banner, .sound])
+            return
+        }
+        let urgent = info[AnnouncementCenter.announcementUrgentKey] as? Bool ?? false
+        completionHandler(urgent ? [.list, .sound] : [.list])
     }
 
     /// A tap on a ping notification opens that friend's compass; on an announcement, the list.
@@ -272,4 +287,13 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         }
         completionHandler()
     }
+}
+
+/// A flag written on the main actor and read from any thread.
+final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isSet: Bool { lock.withLock { value } }
+    func set(_ new: Bool) { lock.withLock { value = new } }
 }
