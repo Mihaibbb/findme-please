@@ -13,7 +13,7 @@ final class AppModel {
     /// QR text of the invite being shown, if any.
     var shownInvitePayload: String?
 
-    @ObservationIgnored private let finder: any FriendFinder
+    @ObservationIgnored let finder: any FriendFinder
     @ObservationIgnored private var streamTasks: [Task<Void, Never>] = []
 
     init(finder: any FriendFinder) {

@@ -12,6 +12,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        #if DEBUG
+        AutomationHooks.install(finder: model.finder)
+        #endif
         model.resumeIfInGroup()
         return true
     }
