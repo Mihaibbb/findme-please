@@ -278,9 +278,12 @@ struct MapScreen: View {
                 model.showGroupCode()
             } label: {
                 Image(systemName: "qrcode")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Color.accentColor, in: Circle())
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.circle)
+            .buttonStyle(.plain)
             .accessibilityLabel(Strings.qrButtonLabel)
         }
     }

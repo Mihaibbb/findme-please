@@ -1,8 +1,7 @@
 import SwiftUI
 
 // The one place where the app's Liquid Glass look is decided. The deployment target is iOS 17;
-// from iOS 26 the system's glass is used (`glassEffect`, `GlassEffectContainer`,
-// `glassEffectID`), before that a thin material with a hairline edge. With "Reduce Transparency"
+// from iOS 26 the system's glass is used (`glassEffect`, `GlassEffectContainer`), before that a thin material with a hairline edge. With "Reduce Transparency"
 // on, every surface is opaque. Nothing outside this file asks `#available(iOS 26, *)` for looks.
 
 // MARK: - Surfaces
@@ -19,14 +18,23 @@ private struct GlassSurface<S: Shape>: ViewModifier {
                 .background(tint ?? Color(.secondarySystemBackground), in: shape)
                 .overlay { shape.stroke(Color.primary.opacity(tint == nil ? 0.3 : 0), lineWidth: 1) }
         } else if #available(iOS 26, *) {
-            content.glassEffect(Self.glass(tint: tint, interactive: interactive), in: shape)
+            if let tint {
+                // Tinted glass takes on what is behind it: over a bright map a blue button came
+                // out pale and its white label was lost. The colour is laid solid under the label
+                // and the glass only gives the edge and the touch highlight.
+                content
+                    .background(tint, in: shape)
+                    .glassEffect(Self.glass(tint: tint, interactive: interactive), in: shape)
+            } else {
+                content.glassEffect(Self.glass(tint: nil, interactive: interactive), in: shape)
+            }
         } else {
             // The tint goes on top of the material: behind it, the material would wash it out.
             content
                 .background {
                     ZStack {
                         shape.fill(.thinMaterial)
-                        if let tint { shape.fill(tint.opacity(0.85)) }
+                        if let tint { shape.fill(tint) }
                     }
                 }
                 .overlay { shape.stroke(Color.primary.opacity(0.14), lineWidth: 0.5) }
@@ -75,44 +83,6 @@ struct GlassContainer<Content: View>: View {
     }
 }
 
-// MARK: - Morphing thumb
-
-extension View {
-    /// The thumb of a pill switch: a tinted glass capsule that, from iOS 26, slides and morphs
-    /// from the pill it left to the pill it arrives at (all pills under one `GlassContainer`,
-    /// the same `namespace`, and the selection changed inside `withAnimation`). Before iOS 26,
-    /// and with Reduce Transparency, it is an opaque capsule that slides by matched geometry.
-    func glassThumb(_ isSelected: Bool, tint: Color, in namespace: Namespace.ID) -> some View {
-        modifier(GlassThumb(isSelected: isSelected, tint: tint, namespace: namespace))
-    }
-}
-
-private struct GlassThumb: ViewModifier {
-    let isSelected: Bool
-    let tint: Color
-    let namespace: Namespace.ID
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *), !reduceTransparency {
-            content.background {
-                if isSelected {
-                    Capsule()
-                        .fill(.clear)
-                        .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
-                        .glassEffectID("thumb", in: namespace)
-                }
-            }
-        } else {
-            content.background {
-                if isSelected {
-                    Capsule().fill(tint).matchedGeometryEffect(id: "thumb", in: namespace)
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Buttons
 
 /// The app's two button looks, so no screen styles a button by hand: `.ffProminent` for the one
@@ -130,11 +100,11 @@ struct FFButtonStyle: ButtonStyle {
         let prominent = kind == .prominent
         let tint: Color? = prominent ? (destructive ? .red : .accentColor) : nil
         configuration.label
-            .font(.headline)
+            .font(.headline.weight(.bold))
             .foregroundStyle(prominent ? Color.white : (destructive ? Color.red : Color.accentColor))
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
-            .frame(minHeight: controlSize == .large ? 52 : 44)
+            .padding(.horizontal, 22)
+            .frame(minHeight: controlSize == .large ? 56 : 50)
             .glassCapsule(tint: tint, interactive: true)
             .contentShape(Capsule())
             .opacity(isEnabled ? 1 : 0.45)
@@ -161,9 +131,9 @@ struct FFFloatingButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let label = configuration.label
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, isCircle ? 0 : 14)
-            .frame(minWidth: 44, minHeight: 44)
+            .font(.subheadline.weight(.bold))
+            .padding(.horizontal, isCircle ? 0 : 16)
+            .frame(minWidth: 46, minHeight: 46)
         Group {
             if isCircle {
                 label.glassCircle(tint: tint, interactive: true)

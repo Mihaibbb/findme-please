@@ -46,25 +46,21 @@ struct QRScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            header
             pane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    QRPillSwitch(selection: $mode)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 12)
-                        .padding(.bottom, 8)
-                        .background(.bar)
-                }
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(Strings.done) { model.shownQR = nil }
-                    }
-                }
+        }
+        .background(Color(.systemGroupedBackground))
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            QRPillSwitch(selection: $mode)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
         }
         .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(32)
         .keepsScreenAwakeAndBright(bright: mode == .myCode && model.status.group != nil)
         .onChange(of: model.shownQR) { _, requested in
             if let requested { mode = requested }
@@ -87,8 +83,34 @@ struct QRScreen: View {
     }
 
     private var title: String {
+        // With no group there is no code yet: the title must not promise one.
         if mode == .scan { return Strings.scanTitle }
         return model.status.group == nil ? Strings.qrNoGroupNavTitle : Strings.groupCodeTitle
+    }
+
+    /// The title of the half on screen and a round close button, in place of a navigation bar.
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(title)
+                .font(.title2.bold())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            Button { model.shownQR = nil } label: {
+                Image(systemName: "xmark")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 36, height: 36)
+                    .glassCircle(interactive: true)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Strings.done)
+        }
+        .padding(.leading, 24)
+        .padding(.trailing, 14)
+        .padding(.top, 22)
+        .padding(.bottom, 6)
     }
 
     @ViewBuilder
@@ -185,10 +207,15 @@ private struct QRCodePane: View {
             VStack(spacing: 20) {
                 if let payload {
                     QRCodeView(text: payload)
-                        .frame(maxWidth: 320)
+                        .frame(maxWidth: 280)
+                        .padding(14)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .shadow(color: .black.opacity(0.10), radius: 18, y: 8)
+                        .padding(.top, 8)
                     Text(Strings.qrMyCodeHint)
-                        .font(.title3)
+                        .font(.body)
                         .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
                 } else {
                     Image(systemName: "person.3")
                         .font(.system(size: 48))
@@ -240,13 +267,29 @@ private struct QRScanPane: View {
                     onUnavailable: { camera = .unavailable },
                     rearmToken: rearmToken
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .overlay {
+                    // Where to hold the code: a light frame in the middle of the picture.
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(.white.opacity(0.9), lineWidth: 3)
+                        .frame(width: 220, height: 220)
+                        .shadow(color: .black.opacity(0.35), radius: 6)
+                        .accessibilityHidden(true)
+                }
                 .accessibilityLabel(Strings.scanTitle)
-                Text(message ?? Strings.scanHint)
-                    .font(.callout)
-                    .foregroundStyle(message == nil ? Color.secondary : Color.red)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(message == nil ? [] : .updatesFrequently)
+                // A problem is marked by the sign, not by red letters: red text on this
+                // background is under 4.5:1.
+                Label {
+                    Text(message ?? Strings.scanHint)
+                } icon: {
+                    if message != nil {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    }
+                }
+                .font(message == nil ? .callout : .callout.weight(.semibold))
+                .foregroundStyle(Color.primary)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(message == nil ? [] : .updatesFrequently)
             case .denied:
                 notice(Strings.cameraDeniedTitle, detail: Strings.cameraDeniedMessage, symbol: "camera.fill") {
                     Button { SystemSettings.open() } label: {
