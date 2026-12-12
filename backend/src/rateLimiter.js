@@ -33,7 +33,7 @@ export function rateKey(address) {
 }
 
 export class RateLimiter {
-  constructor({ now, ratePerSec = 20, burst = 60, maxClients = 100_000 } = {}) {
+  constructor({ now, ratePerSec = 130, burst = 400, maxClients = 100_000 } = {}) {
     this.now = now ?? Date.now;
     this.rate = ratePerSec;
     this.burst = burst;

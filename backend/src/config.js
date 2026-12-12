@@ -27,8 +27,17 @@ export const DEFAULTS = Object.freeze({
   apiKey: '',
   minCount: 3,
   trustProxy: false,
-  ratePerSec: 20,
-  rateBurst: 60,
+  // Per client address. Sized for a shared address (venue Wi-Fi, carrier
+  // NAT): one phone makes about 0.43 requests per second (docs/DECISIONS.md
+  // 54), so 130 per second serves about 300 phones behind one address, and a
+  // burst of 400 (about 3 seconds) lets all of them fetch at once when the
+  // network comes back. See README, "Rate limiting".
+  ratePerSec: 130,
+  rateBurst: 400,
+  // Per client address and group tag, for POST of a packet that is new to the
+  // group. See README, "Rate limiting", row "tag flush".
+  tagRatePerSec: 10,
+  tagRateBurst: 40,
   headersTimeoutMs: 10_000,
   bodyTimeoutMs: 10_000,
   organizerPubkey: '',
@@ -45,6 +54,8 @@ export function loadConfig(env = process.env) {
     trustProxy: env.FF_TRUST_PROXY === '1' || env.FF_TRUST_PROXY === 'true',
     ratePerSec: numberFrom(env.FF_RATE_PER_SEC, DEFAULTS.ratePerSec, 0, 1_000_000),
     rateBurst: numberFrom(env.FF_RATE_BURST, DEFAULTS.rateBurst, 1, 1_000_000),
+    tagRatePerSec: numberFrom(env.FF_TAG_RATE_PER_SEC, DEFAULTS.tagRatePerSec, 0, 1_000_000),
+    tagRateBurst: numberFrom(env.FF_TAG_RATE_BURST, DEFAULTS.tagRateBurst, 1, 1_000_000),
     headersTimeoutMs: DEFAULTS.headersTimeoutMs,
     bodyTimeoutMs: DEFAULTS.bodyTimeoutMs,
     organizerPubkey: hex64From(env.FF_ORGANIZER_PUBKEY),

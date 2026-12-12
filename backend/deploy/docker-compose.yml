@@ -13,11 +13,15 @@ services:
       # Every request comes through Caddy: the port below is not published on the host.
       FF_TRUST_PROXY: "1"
       FF_DATA_FILE: /data/venue.json
+      # Node sizes its heap limit from the container's memory (a quarter: about 0.8 GB
+      # under mem_limit 3g). With every packet cap full the heap needs up to 1 GB
+      # (README, "What it stores"), so the limit is set by hand.
+      NODE_OPTIONS: --max-old-space-size=1536
     expose:
       - "8787"
     volumes:
       - backend-data:/data
-    # Worst-case memory with every cap full is about 2.5 GB (see README, "What it stores").
+    # Worst-case process memory with every cap full is about 2.1 GB (see README, "What it stores").
     mem_limit: 3g
 
   caddy:

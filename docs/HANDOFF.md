@@ -638,7 +638,7 @@ public protocol InternetTransport: Sendable {
 | Ce întoarce | Pachetele aceluiași `GroupTag` primite la sau după `since`, cele mai vechi primele. Un server poate scădea o marjă (de exemplu 30 s) din `since` înainte de comparație, pentru diferența dintre ceasul telefonului și al serverului; duplicatele rezultate nu strică. Backend-ul din `backend/` nu scade nimic și întoarce cel mult 500 de pachete, cele mai recente; `HTTPInternetTransport` trimite `since` neschimbat |
 | Mărime | 76–103 octeți per pachet. Respingeți ce trece de 256 de octeți |
 | Răspuns | Modulul se uită la cel mult 1.000 de pachete dintr-un răspuns și aruncă pachetele mai vechi de 10 minute |
-| Duplicate | Același pachet poate veni de mai multe ori, de la telefoane diferite. Serverul le poate păstra pe toate sau le poate elimina după octeți identici |
+| Duplicate | Același pachet poate veni de mai multe ori, de la telefoane diferite. Serverul le poate păstra pe toate sau le poate elimina. Backend-ul din `backend/` le elimină: două pachete sunt la fel când octeții lor diferă cel mult în bitul 0 al primului octet, iar copia cu bitul șters (urcată de expeditor) o înlocuiește pe cea cu bitul pus (urcată de o punte), nu invers (DECISIONS 73; `backend/README.md`, „Packets are stored once”) |
 
 Serverul **nu are voie**:
 

@@ -13,7 +13,7 @@ Node 20 or later, plain JavaScript, no npm dependencies, no database.
 
 Packets, crowd reports and the stats history are kept in memory only, and a restart loses at most ten minutes of them. Places and unexpired announcements are in memory too, and are also written to `FF_DATA_FILE` when that is set.
 
-- Packets: the bytes, the group tag and the server's receive time. Each packet is deleted after 600 s. At most 500 packets per tag (the oldest go first; 500 is also the most one response returns) and 5000 tags (the tag that has gone longest without a post goes first).
+- Packets: the bytes, the group tag and the server's receive time. Each packet is deleted after 600 s. At most 500 packets per tag (the oldest go first; 500 is also the most one response returns) and 5000 tags (the tag that has gone longest without a post goes first). Each packet is stored once per tag: see "Packets are stored once" below.
 - Crowd: for each token, only its latest cell and the time of that report, deleted after 180 s. At most 200000 tokens (the oldest go first).
 - Announcements: the signed parts exactly as posted, deleted when they expire. At most 50 (when full, the one issued longest ago goes first).
 - Places: at most 200, as the organizer defined them.
@@ -24,7 +24,26 @@ With `FF_DATA_FILE`, every change to places or announcements rewrites that file:
 
 There is no access log. Request lines, tags, cells, tokens, addresses and announcement text are never logged. Startup prints one line (port, whether a key is set, the proxy setting, whether organizer routes and the data file are on). Errors print only the error class.
 
-Worst-case memory is bounded by the caps above. The packet caps give 5000 tags × 500 packets = 2,500,000 packets. Each is stored in its own exactly-sized buffer, which costs its bytes plus about 270 bytes of Node object overhead (measured with Node 25: heap about 266 bytes per packet). With every cap full of 256-byte packets that is 2,500,000 × 256 B = 640 MB of packet bytes plus 2,500,000 × about 270 B = about 675 MB of overhead, about 1.3 GB in all (process memory can be somewhat higher), so rate limits and an API key matter on a public host.
+Worst-case memory is bounded by the caps above. The packet caps give 5000 tags × 500 packets = 2,500,000 packets. Each is stored in its own exactly-sized buffer, and has a 16-byte lookup key (see below). Measured with Node 20.13 on arm64, with a script that fills the store to the caps (5000 tags × 500 packets) and counts after a full garbage collection, `heapUsed` for the V8 heap and `arrayBuffers` for packet bytes over 64 (packets of up to 64 bytes live in the heap):
+
+| Packets | Heap per packet, before | Heap per packet, now | At the caps, now |
+|---|---|---|---|
+| 64 bytes (the dearest in heap) | 329 B | 398 B | heap 995 MB |
+| 256 bytes | 249 B | 319 B (350 B when every packet first arrived bridged) | heap 875 MB (measured with every packet bridged first) + 640 MB of packet bytes outside the heap = 1.5 GB; process memory grew by 1.94 GB |
+
+The container (`deploy/docker-compose.yml`) has `mem_limit: 3g`, and Node's heap limit is a quarter of the memory it is given (on a 16 GB machine `heap_size_limit` is 4144 MB), so the default under that limit is about 0.8 GB (computed from that rule; Docker was not available here to read it from a container): 2.5M small packets at 398 B do not fit (a run with `--max-old-space-size=816` dies with "JavaScript heap out of memory"; the store before the change needed 823 MB there and just fit). So the compose file sets `NODE_OPTIONS=--max-old-space-size=1536`: the worst case of 995 MB of heap is 65 % of that, the crowd table (200,000 tokens, 62 MB of heap, measured) adds to it, and the whole process stays near 2.1 GB (1.94 GB for packets, measured on macOS, plus the crowd table and Node itself), 70 % of the 3 GB limit. These are Node's own counts and the macOS process size; Alpine's allocator costs somewhat more or less per buffer, so check `docker stats` on the host after an update. Anyone who runs the image with less memory has to lower the caps or the limit themselves. Rate limits and an API key matter on a public host.
+
+The key is what makes the store safe against a packet flood. A key as long as the packet (as in the first version of PR #12) costs 16 to 272 bytes of heap per packet: with the caps full the heap alone is then 1.3 to 1.5 GB, and anyone who fills the caps kills the server with its own heap limit. A hash costs 32 bytes whatever the packet length. `test/packet-memory.test.js` fails if a packet costs more than 515 bytes of heap (80 % of the heap limit divided by the 2,500,000 packets), or if a 256-byte packet costs much more than a 65-byte one.
+
+### Packets are stored once
+
+When several friends with signal stand together, each phone also uploads the positions it hears over Bluetooth from the others (the "bridge", bit 0 of the flags byte in `docs/WIRE_FORMAT.md` section 7), so the same packet arrives several times. The store keeps one copy per tag (docs/DECISIONS.md 73; phones do not change):
+
+- Two packets are the same when their bytes differ at most in bit 0 of the first byte. The key of a packet is the first 16 bytes of the SHA-256 of its bytes with that bit cleared (`node:crypto`, kept as a 16-character string).
+- A copy that arrives after a stored one is dropped, unless it is the sender's own copy (bit 0 clear) and the stored one is bridged: then the own copy replaces it, at the end of the list with its own receive time, so phones that already fetched the bridged copy get it once more and drop it by message ID. Every copy still gets 204.
+- Only packets that have not expired count as stored: a packet whose stored copy is older than 600 s is stored again.
+- If two different packets ever had the same key (a chance of 2^-128 per pair; nobody can build one on purpose with SHA-256), the later one would be dropped as if it were a copy. The bytes are compared before anything is merged or replaced, so no packet is ever replaced by a different one. For the phones that is one lost position, replaced by the next one (7 s later); the tests do this with a store whose hash is constant (`test/packet-memory.test.js`).
+- A server that keeps every copy would still be correct, and a client must not rely on one copy being kept: it only stores and sends more.
 
 ## Running it
 
@@ -57,13 +76,52 @@ Behind a reverse proxy or a tunnel (nginx, Caddy, Cloudflare Tunnel and so on), 
 | `FF_API_KEY` | unset | If set, every request except `/healthz` must send it in the `X-FF-Key` header. |
 | `FF_MIN_COUNT` | `3` | Cells with fewer phones are left out of `/v1/crowd/cells`. A demo with three phones sets `1`. |
 | `FF_TRUST_PROXY` | `0` | `1`: take the client address from `CF-Connecting-IP`, else the first `X-Forwarded-For` entry. |
-| `FF_RATE_PER_SEC` | `20` | Requests per second per client address (refill rate). `0` turns limiting off. |
-| `FF_RATE_BURST` | `60` | Requests a client can make in a burst. |
+| `FF_RATE_PER_SEC` | `130` | Requests per second per client address (refill rate). `0` turns limiting off. See "Rate limiting". |
+| `FF_RATE_BURST` | `400` | Requests a client can make in a burst. |
+| `FF_TAG_RATE_PER_SEC` | `10` | New packets per second one client address may add to one group tag (refill rate). `0` turns it off. See "Rate limiting". |
+| `FF_TAG_RATE_BURST` | `40` | New packets one client address can add to one tag in a burst. |
 | `FF_ORGANIZER_PUBKEY` | unset | The organizer's Ed25519 public key, 64 hex characters. Without it (or if it is not a valid key) the announcement and organizer routes answer 503 `{"error":"disabled"}`. |
 | `FF_ORGANIZER_TOKEN` | unset | The organizer's backend token, 64 hex characters: the expected `X-FF-Organizer` header. Without it the organizer-only routes answer 503; announcements still work. |
 | `FF_DATA_FILE` | unset | Path of a JSON file where places and unexpired announcements are kept across restarts. Unset: memory only. |
 
 Invalid values fall back to the defaults.
+
+## Rate limiting
+
+Every route except `/healthz` takes one token from a bucket per client address (an IPv6 client counts as its /64 prefix). The bucket refills at `FF_RATE_PER_SEC` tokens per second (default 130) up to `FF_RATE_BURST` (default 400); an empty bucket gives 429 with `Retry-After`.
+
+Why these numbers. At a venue, hundreds of phones come out of the Wi-Fi or a carrier's NAT through one address. One phone makes about 0.43 requests per second (docs/DECISIONS.md 54: about 26 per minute, counting fetches every 5 s, publishes every 9 s, crowd cells, crowd report, places and announcements). So 300 phones make 300 × 0.43 = 130 requests per second. The burst of 400 is 3 seconds of that: it holds all 300 phones fetching at the same instant when the network comes back, plus the rest of their first minute. The old limit (20 per second, burst 60) let about 46 phones through. A bridging phone sends more than 0.43 per second while it hears many friends; the number is an estimate, and `FF_RATE_PER_SEC` is the knob when a venue turns out different (set it in `deploy/.env`).
+
+What one address can do now, at the limit (130 per second, burst 400), against 20 per second before. This is the price of the higher limit; the figures are measured or computed here, and an attacker needs the API key (which is in every app build):
+
+| Budget | Before (20/s) | Now (130/s) | Arithmetic |
+|---|---|---|---|
+| Stored packets (memory) | 12,000 | 78,000 (plus the 400 of the burst) | one 256-byte packet per `POST`, kept 600 s: 130 × 600. That is 3.1 % of the 2,500,000 packet cap (0.5 % before), so it takes 32 addresses to fill the cap (209 before), each using at least 157 tags (the cap per tag is 500). Memory per packet is in "What it stores": 78,000 packets of 256 bytes are about 45 MB counted by Node (319 bytes of heap and 256 of bytes each) and about 60 MB of process memory. |
+| Crowd reports | 1,000 tokens/s, so 180,000 live (the 180 s lifetime) | 6,500 tokens/s: the 200,000 token cap is full after 31 s, then every token is replaced every 31 s | 50 reports per request. Memory does not grow with the rate (the cap bounds it: about 62 MB of heap, measured 308 bytes per token), but one address can now evict every honest token, so counts at the venue read low or are replaced by invented ones. `FF_MIN_COUNT` hides small counts from honest queries, not from an attacker (see below). |
+| Egress | 3.5 MB/s (28 Mbit/s) | 22.6 MB/s (180 Mbit/s) | a `GET` on a tag with 500 packets of 256 bytes is 173.5 kB (measured); 130 × 173.5 kB. The attacker has to fill one tag first, which costs 500 `POST`s. |
+| CPU | about 1 to 2 % of a core | about 8 to 10 % of a core | measured with the limit off, 16 keep-alive connections, one Mac core shared with other work: a full tag `GET` 1,790 requests per second, a crowd report of 50 cells 1,630, a cells query of radius 40 1,350. 130 / 1,350 = 9.6 %. A smaller host core can be 2 to 3 times slower. |
+| Tag flush | 20 packets/s into one tag: a real packet survives 500 / 20 = 25 s; it took about 6 addresses to get it under 5 s | 130 packets/s into one tag: survival 500 / 130 = 3.85 s, shorter than the 5 s fetch interval, so a targeted group loses about 20 % of its internet positions and the longest gap grows to 15 to 17.5 s (decision 54 wants 15 s). One address was enough | the store keeps 500 packets per tag and drops the oldest, and `POST` needs only the API key and the tag. Fixed by the per-(address, tag) bucket below: 10/s, so 500 / 10 = 50 s survival from one address. |
+
+Not changed: every other cap (packets, tags, tokens, places, announcements), the body limits and the 600 s and 180 s lifetimes. There is no bucket per group tag alone: it would refuse a group's own fetches and publishes in a dense crowd (phones publish every 7 s, decision 54) and would let one address keep a group off the relay. The bucket below is per address and tag, so it does neither.
+
+### Tag flush: the bucket per (client address, tag)
+
+`POST /v1/groups/{tag}/packets` also takes a token from a bucket per (client address, tag), after the per-address bucket, the API key and the tag format checks. `GET` and every other route do not use it. It refills at `FF_TAG_RATE_PER_SEC` (default 10) up to `FF_TAG_RATE_BURST` (default 40); an empty bucket gives 429 with `Retry-After`. It is spent only by a packet that adds an entry to the group. A copy of a stored packet (same bytes, bridged or not) and the sender's own copy replacing a bridged one (decision 73) cost nothing, because they do not push any other packet out of the 500.
+
+Sizing, from the app constants (`FriendFinderConfiguration.internetSendInterval` = 7 s, `InternetCourierConfig.bridgePositionMinInterval` = 10 s per sender, `bridgeRatePerGroupPerSecond` = 2):
+
+- A group of 20 phones behind one address, all with internet and all hearing each other. Each phone publishes its own position every 7 s: 1/7 = 0.14 posts/s. Each phone also bridges each of the 19 others at most once per 10 s: 1.9 posts/s, under the 2/s group cap of the bridge. Posts per second reaching the server: 20 × (0.14 + 1.9) = 41. That is what the per-address bucket (130/s) must carry, and does.
+- What the new bucket counts is smaller: each position is new to the group once, however many phones post a copy of it. 20 phones / 7 s = 2.86 new packets per second.
+- The default has 3 times that and more: 3 × 2.86 = 8.6, so 10 per second (3.5 times). The burst of 40 is 20 phones posting at the same instant plus as many again, 4 s of the rate.
+- Charging every post instead would need 3 × 41 = 123 per second, and then a flood would survive only 500 / 123 = 4.1 s, no better than the 3.85 s above. Not charging copies is what makes a limit of 10 possible.
+
+What one address can do now: at most 10 new packets per second into one tag (40 at the start), so a real packet survives 500 / 10 = 50 s, ten times the 5 s fetch interval and more than three times the 15 s of decision 54. It takes 11 addresses to bring the survival under 5 s (500 / (11 × 10) = 4.5 s), against 1 address at 130/s and about 6 at the old 20/s. The cost of a flood across tags is unchanged: 130 per second per address, so 13 tags at 10/s each.
+
+Memory: the buckets are a second `RateLimiter` (the class of the per-address buckets), keyed `<address or IPv6 /64>|<tag>`. Like the per-address map it holds at most 100,000 entries (the least recently used goes first, which can only give someone a full bucket) and `sweep()` forgets buckets that have refilled. At about 200 bytes an entry that is at most 20 MB.
+
+Not covered: an attacker behind the SAME address as the group (same Wi-Fi, same NAT) shares the group's bucket there and can use up its 10 per second, so that group's own new packets from that address are refused (they still reach friends over Bluetooth; other addresses and the stored packets are not affected). The `FF_RATE_*` and `FF_TAG_RATE_*` limits are per address, so a flood from many addresses is not stopped by either; the 500 packets per tag remains the cap. A venue where more than 20 phones of one group share an address and all hear each other still needs 3 new packets per second per 20 phones; scale `FF_TAG_RATE_PER_SEC` with the group size (3 × size / 7).
+
+If a venue has no shared address worth serving, lower `FF_RATE_PER_SEC` (for example back to 20): the table above scales linearly.
 
 ## API, version 1
 
@@ -79,7 +137,7 @@ All paths are under a base URL. JSON is UTF-8. No cookies, no accounts.
 
 Details this server settles where the text above leaves room:
 
-- A tag holds at most 500 packets and a response returns at most 500, oldest first.
+- A tag holds at most 500 packets and a response returns at most 500, oldest first. A packet that was stored before in the last 600 s under the same tag (ignoring the bridged flag) is not stored again.
 - A packet received in the same millisecond as `now` can come back again when the next request uses `since=now`; clients should drop duplicates.
 - Cells are returned in canonical form (`"-0:007"` is stored and returned as `"0:7"`). Equal counts are ordered by row, then column.
 - A wrong method on a known path gives 405 `{"error":"method"}` with an `Allow` header. A body that is not complete within 10 s gives 408 `{"error":"timeout"}` and the connection is closed. An unexpected server fault gives 500 `{"error":"internal"}`. A change to places or announcements that cannot be written to `FF_DATA_FILE` gives 500 `{"error":"storage"}` and is not applied (`PUT`/`DELETE /v1/places/{id}`, `POST /v1/announcements`).

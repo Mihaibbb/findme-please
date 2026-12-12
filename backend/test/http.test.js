@@ -182,8 +182,8 @@ test('configuration from the environment', () => {
   assert.equal(d.apiKey, '');
   assert.equal(d.minCount, 3);
   assert.equal(d.trustProxy, false);
-  assert.equal(d.ratePerSec, 20);
-  assert.equal(d.rateBurst, 60);
+  assert.equal(d.ratePerSec, 130);
+  assert.equal(d.rateBurst, 400);
   const c = loadConfig({
     PORT: '9000', HOST: '127.0.0.1', FF_API_KEY: 'k', FF_MIN_COUNT: '1', FF_TRUST_PROXY: '1',
     FF_RATE_PER_SEC: '5', FF_RATE_BURST: '10',
