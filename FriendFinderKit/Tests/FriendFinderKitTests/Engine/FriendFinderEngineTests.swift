@@ -424,7 +424,8 @@ import Testing
         let memberID = b.memberID
         #expect(b.store.stored?.wasRunning == true)
 
-        weak var first: FriendFinderEngine? = b.engine
+        weak var first: FriendFinderEngine?
+        first = b.engine
         b.engine = nil
         #expect(first == nil)
         let startsBefore = b.location.startCount

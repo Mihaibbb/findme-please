@@ -165,4 +165,31 @@ import Testing
         h.fence()
         #expect(node.location.headingActiveHistory == [true, false, true, false, false])
     }
+
+    @Test func aReadingInFlightAtStopBringsNoStaleHeadingBack() async throws {
+        let h = EngineHarness()
+        let node = try await started(h)
+        node.location.emit(reading(200))
+        h.advance(1)
+        #expect(node.engine.currentSelf().headingDegrees == 200)
+
+        node.engine.stop()
+        h.fence()
+        #expect(node.engine.currentSelf().headingDegrees == nil)
+
+        // Delivered after the stop: a usable reading, an unusable one, and "no compass".
+        node.location.emit(reading(210))
+        node.location.emit(.heading(nil))
+        node.location.emit(.headingUnavailable)
+        h.advance(10)
+        #expect(node.engine.currentSelf().headingDegrees == nil)
+        #expect(node.engine.currentSelf().headingAccuracyDegrees == nil)
+
+        // The next run starts clean and takes readings again.
+        try await node.engine.start()
+        h.settle()
+        node.location.emit(reading(40))
+        h.advance(1)
+        #expect(node.engine.currentSelf().headingDegrees == 40)
+    }
 }

@@ -322,6 +322,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// Organizer mode was unlocked or locked while the store could not be read: that choice
     /// wins over the stored code once it is read.
     private var organizerChangedWhileUnreadable = false
+    /// While a batch of announcements is taken in: `noteCompleted` leaves the save to the end
+    /// of the batch and sets `notifiedUnsaved` instead.
+    private var savingNotifiedLater = false
+    private var notifiedUnsaved = false
     /// The job that removes the next announcement from `announcements` at its expiry.
     private var announcementExpiryWork: MeshScheduledWork?
     private var announcementExpiryGeneration: UInt64 = 0
@@ -1385,6 +1389,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         case .heading(let reading):
             noteHeading(reading)
         case .headingUnavailable:
+            // A reading in flight at `stop()` must not bring a stale heading back.
+            guard isRunning else { return }
             forgetHeading()
             publishHeadingWhenAllowed()
         case .authorization(let authorization):
@@ -1406,9 +1412,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     /// A compass reading. A usable one becomes the heading to show (published when allowed);
     /// an unusable one starts the `headingUnusableGrace` wait, unless one is running or there
-    /// is no heading to lose. Ignored while location is refused.
+    /// is no heading to lose. Ignored while location is refused and while stopped (a reading
+    /// still in flight at `stop()` must not bring a stale heading back).
     private func noteHeading(_ reading: HeadingReading?) {
-        guard locationPermission != .denied else { return }
+        guard isRunning, locationPermission != .denied else { return }
         if let reading {
             cancelHeadingUnusableWait()
             headingTarget = reading
@@ -1767,8 +1774,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     }
 
     /// Emits `announcementReceived` unless the announcement is in the notified list (reported
-    /// before, or sent by this phone), and adds it there, saving once per new ID. While the
-    /// store cannot be read the stored list is unknown: the event waits
+    /// before, or sent by this phone), and adds it there, saving once per new ID (once per
+    /// batch while `savingNotifiedLater`). While the store cannot be read the stored list is unknown: the event waits
     /// (`releaseHeldAnnouncementEvents`).
     private func noteCompleted(_ announcement: Announcement) {
         guard !persisted.notifiedAnnouncements.contains(where: { $0.id == announcement.id }) else { return }
@@ -1782,7 +1789,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             return
         }
         if rememberNotified(id: announcement.id, expiresAt: announcement.expiresAt, now: clock.now()) {
-            save()
+            if savingNotifiedLater {
+                notifiedUnsaved = true
+            } else {
+                save()
+            }
         }
         emitAnnouncementEvent(announcement)
     }
@@ -1862,6 +1873,15 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private func handleVenueAnnouncements(_ announcements: [[Data]]) {
         let now = clock.now()
         var fresh: [AnnouncementPart] = []
+        // One fetch can complete many announcements: the notified list is saved once, after them.
+        savingNotifiedLater = true
+        defer {
+            savingNotifiedLater = false
+            if notifiedUnsaved {
+                notifiedUnsaved = false
+                save()
+            }
+        }
         for (index, parts) in announcements.enumerated() {
             for bytes in parts {
                 if let part = acceptAnnouncementPart(bytes, now: now), index < Self.announcementResendLimit {

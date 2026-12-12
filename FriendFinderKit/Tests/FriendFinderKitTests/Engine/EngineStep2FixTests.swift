@@ -323,6 +323,26 @@ import Testing
         #expect(store.stored?.organizerCode == nil)
     }
 
+    // MARK: 5b. One fetch, one write
+
+    @Test func aFetchThatCompletesSeveralAnnouncementsWritesTheStoreOnce() async throws {
+        let h = EngineHarness(configuration: Support.configuration)
+        let start = h.clock.now()
+        let fetched = try (0..<5).map { index in
+            try Support.parts(id: UInt64(0x700 + index), text: "Anunț \(index)", issuedAt: start.addingTimeInterval(Double(index)))
+        }
+        h.advance(5)
+        let store = InMemoryGroupStore()
+        let node = try venuePhone(h, store: store, announcements: fetched.reversed())
+        try await node.engine.start()
+        let savesBeforeFetch = store.saveCount
+        await h.settleAsync()
+        #expect(node.engine.currentAnnouncementCounters().events == fetched.count)
+        #expect(Set(try #require(store.stored).notifiedAnnouncements.map(\.id)) == Set((0..<5).map { UInt64(0x700 + $0) }))
+        // Five new IDs, one write.
+        #expect(store.saveCount == savesBeforeFetch + 1)
+    }
+
     // MARK: 6. A burst of announcement events is not dropped
 
     @Test func aFullStoreOfAnnouncementsInOneFetchReachesASlowReader() async throws {
