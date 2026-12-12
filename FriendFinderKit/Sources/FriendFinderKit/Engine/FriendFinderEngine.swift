@@ -40,8 +40,13 @@ import Foundation
 /// Announcements (WIRE_FORMAT §2 and §11): with an organizer public key in the configuration,
 /// every announcement part that arrives (a mesh frame of type `announcement`, or a part the
 /// `VenueSync` fetched) is verified with that key and kept in an `AnnouncementStore`; a part
-/// that completes an announcement emits `announcementReceived` (never for one this phone
-/// sent) and updates `announcements`. Without a key every part is ignored, and the mesh still
+/// that completes an announcement emits `announcementReceived` and updates `announcements`.
+/// The event comes once per announcement per install: the IDs already reported, and those this
+/// phone sent, are kept in the stored state (`PersistedState.notifiedAnnouncements`, at most
+/// `maxNotifiedAnnouncements`, each until its announcement expires). While the store cannot be
+/// read the events wait; once it is read, only the announcements not in the stored list are
+/// reported. An announcement leaves `announcements` at its expiry, running or stopped: one
+/// scheduler job is armed for the next expiry. Without a key every part is ignored, and the mesh still
 /// relays the frames. Parts spread without signal: every valid announcement goes to each new
 /// neighbour on its link, and every `announcementResendInterval` (plus up to
 /// `announcementResendJitter`) to all links; only the newest `announcementResendLimit` are
@@ -53,7 +58,9 @@ import Foundation
 ///
 /// Organizer mode: `unlockOrganizer(code:)` derives `OrganizerCredentials` and compares their
 /// public key with the configured one; the code is then kept in the stored state until
-/// `lockOrganizer()`. `sendAnnouncement` signs, stores and sends at once and again after 2 s
+/// `lockOrganizer()`, even when a later build has no key or another one (organizer mode is then
+/// off, the code kept). An unlock or lock made while the store cannot be read wins over the
+/// stored code once it is read. `sendAnnouncement` signs, stores and sends at once and again after 2 s
 /// and 6 s, and hands the parts to `VenueSync` for upload. Place edits and statistics go
 /// through `VenueSync` with the credentials' backend token: the code itself never leaves
 /// the engine, and is never logged.
@@ -62,7 +69,8 @@ import Foundation
 /// the first unlock after a boot) the engine comes up with no group and saves nothing,
 /// so it cannot overwrite the real state. It loads again on `start()`, on every tick while
 /// running, when protected data becomes available and when the app becomes active; once a
-/// load succeeds it resumes as `init` would have.
+/// load succeeds it resumes as `init` would have, keeping what must not be lost: an organizer
+/// unlock or lock made in the meantime, and the announcements notified or sent in the meantime.
 final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // @unchecked: mutable state is confined to `queue`; the rest is immutable or thread-safe.
 
@@ -184,8 +192,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     static let announcementResendLimit = 8
     /// An announcement this phone sends goes out at once and again after these delays.
     static let announcementCopyDelays: [TimeInterval] = [2, 6]
-    /// Own announcement IDs remembered (so no event is emitted for them).
-    private static let ownAnnouncementsTracked = 64
+    /// Announcements remembered as reported or sent (`PersistedState.notifiedAnnouncements`).
+    static let maxNotifiedAnnouncements = 128
+    /// Events each `events` reader keeps while it is busy, newest kept. One block on the queue
+    /// completes at most `AnnouncementStore.defaultCapacity` announcements (one fetch filling
+    /// the store); this holds two such bursts plus a ping from every sender tracked.
+    static let eventsBufferSize = 2 * AnnouncementStore.defaultCapacity + pingSendersTracked
     /// The timer may send this fraction of an interval early: it runs on the uptime clock
     /// while sends are timed on the wall clock, and the two drift apart slightly.
     private static let timerSlackFraction = 0.1
@@ -286,8 +298,15 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var announcementStore = AnnouncementStore()
     /// The list last given to `announcementsOut`.
     private var publishedAnnouncements: [Announcement] = []
-    /// IDs of announcements this phone signed: no `announcementReceived` for them.
-    private var ownAnnouncementIDs: [UInt64] = []
+    /// Announcements completed while the store could not be read: their events wait until it
+    /// can, to be checked against the stored list. At most `maxNotifiedAnnouncements`.
+    private var heldAnnouncementEvents: [Announcement] = []
+    /// Organizer mode was unlocked or locked while the store could not be read: that choice
+    /// wins over the stored code once it is read.
+    private var organizerChangedWhileUnreadable = false
+    /// The job that removes the next announcement from `announcements` at its expiry.
+    private var announcementExpiryWork: MeshScheduledWork?
+    private var announcementExpiryGeneration: UInt64 = 0
     private var announcementCounters = AnnouncementCounters()
     /// When the last re-send round to all links went out (wall clock).
     private var lastAnnouncementRoundAt: Date?
@@ -366,7 +385,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
         self.friendsOut = Broadcaster(initial: table.states, replaysLatest: true, bufferSize: 1)
         self.meOut = Broadcaster(initial: initialSelf, replaysLatest: true, bufferSize: 1)
-        self.eventsOut = Broadcaster(initial: nil, replaysLatest: false, bufferSize: 16)
+        self.eventsOut = Broadcaster(initial: nil, replaysLatest: false, bufferSize: Self.eventsBufferSize)
         self.statusOut = Broadcaster(initial: FriendFinderStatus(), replaysLatest: true, bufferSize: 1)
         self.diagnosticsOut = Broadcaster(initial: Diagnostics(), replaysLatest: true, bufferSize: 1)
         self.crowdOut = Broadcaster(initial: CrowdSnapshot.empty, replaysLatest: true, bufferSize: 1)
@@ -435,6 +454,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         tickTimer.cancel()
         sharingFlipWork?.cancel()
         announcementRoundWork?.cancel()
+        announcementExpiryWork?.cancel()
         for work in pendingPingCopies.values { work.cancel() }
         for work in pendingAnnouncementCopies.values { work.cancel() }
         if isRunning {
@@ -601,7 +621,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     var places: AsyncStream<PlacesSnapshot> { placesOut.stream() }
 
     /// True when the public key derived from `code` is the configured organizer key: the code
-    /// is then stored until `lockOrganizer()`. Never logs the code.
+    /// is then stored until `lockOrganizer()` (when the store cannot be read now, once it can,
+    /// over whatever it holds). Never logs the code.
     func unlockOrganizer(code: String) -> Bool {
         queue.sync {
             guard let credentials = Self.organizerCredentials(code: code, matching: organizerKey) else {
@@ -610,6 +631,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             }
             organizer = credentials
             persisted.organizerCode = code
+            noteOrganizerChoice()
             save()
             appendLog("organizer mode unlocked")
             publishStatus()
@@ -617,11 +639,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
     }
 
+    /// Turns organizer mode off and erases the stored code: the only call that erases it. While
+    /// the store cannot be read, the code stored there is erased once it can.
     func lockOrganizer() {
         queue.sync {
-            guard organizer != nil || persisted.organizerCode != nil else { return }
+            guard organizer != nil || persisted.organizerCode != nil || !storeReadable else { return }
             organizer = nil
             persisted.organizerCode = nil
+            noteOrganizerChoice()
             save()
             appendLog("organizer mode locked")
             publishStatus()
@@ -1336,14 +1361,19 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 publishStatus()
             }
             pruneAnnouncements()
+            // The expiry job runs on the uptime clock too: time it again by the wall clock.
+            armAnnouncementExpiry()
         case .didEnterBackground:
             appendLog("app entered background")
         }
     }
 
     /// Loads the store again after a load reported it unavailable. When the state is
-    /// found, it replaces whatever is in memory and the engine resumes as `init` would
-    /// have: it restarts as `shouldResumeAfterRelaunch` says. `trigger` is fixed
+    /// found, it replaces whatever is in memory, except an organizer unlock or lock made in
+    /// the meantime and the announcements notified or sent in the meantime, which are merged
+    /// in and saved; the engine resumes as `init` would have: it restarts as
+    /// `shouldResumeAfterRelaunch` says. Either way, the held announcement events then go out
+    /// for the announcements not in the stored list. `trigger` is fixed
     /// English wording for the log. The tick retries quietly (`logsWhenStillUnavailable`
     /// false) so a long wait does not fill the log.
     private func reloadStoreIfUnavailable(trigger: String, logsWhenStillUnavailable: Bool = true) {
@@ -1355,14 +1385,36 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             }
         case .empty:
             storeReadable = true
+            organizerChangedWhileUnreadable = false
             appendLog("stored state readable, nothing stored (\(trigger))")
+            releaseHeldAnnouncementEvents()
             save()
         case .found(let stored):
             storeReadable = true
+            let codeInMemory = persisted.organizerCode
+            let notifiedInMemory = persisted.notifiedAnnouncements
             let restored = Self.restore(stored, nowMillis: Self.millis(clock.now()))
             persisted = restored.state
             group = restored.group
             friendTable = restored.table
+            // The loaded state wins, except for what was decided while it could not be read.
+            var changed = false
+            if organizerChangedWhileUnreadable, persisted.organizerCode != codeInMemory {
+                persisted.organizerCode = codeInMemory
+                changed = true
+            }
+            organizerChangedWhileUnreadable = false
+            let merged = Self.addingNotified(notifiedInMemory, to: persisted.notifiedAnnouncements, now: clock.now())
+            if merged != persisted.notifiedAnnouncements {
+                persisted.notifiedAnnouncements = merged
+                changed = true
+            }
+            if releaseHeldAnnouncementEvents() {
+                changed = true
+            }
+            if changed {
+                save()
+            }
             groupDidChange()
             restoreOrganizer()
             applyCrowdSharing()
@@ -1449,8 +1501,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         return credentials.publicKey == key.rawValue ? credentials : nil
     }
 
-    /// Unlocks organizer mode from the stored code. A stored code that no longer matches the
-    /// configured key (the app was built with a new key) is forgotten.
+    /// Unlocks organizer mode from the stored code. A stored code that does not match the
+    /// configured key (none, or another one) leaves organizer mode off but is kept: one launch
+    /// of a build without the key must not erase it. Only `lockOrganizer()` erases it.
     private func restoreOrganizer() {
         guard let code = persisted.organizerCode else {
             organizer = nil
@@ -1458,9 +1511,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         organizer = Self.organizerCredentials(code: code, matching: organizerKey)
         if organizer == nil {
-            persisted.organizerCode = nil
-            save()
-            appendLog("stored organizer code does not match the configured key: locked")
+            appendLog("stored organizer code does not match the configured key: organizer mode off")
+        }
+    }
+
+    /// An unlock or lock while the store cannot be read: remembered so it wins at the load.
+    private func noteOrganizerChoice() {
+        if !storeReadable {
+            organizerChangedWhileUnreadable = true
         }
     }
 
@@ -1484,9 +1542,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             validMinutes: validMinutes,
             credentials: organizer
         )
-        ownAnnouncementIDs.append(id)
-        if ownAnnouncementIDs.count > Self.ownAnnouncementsTracked {
-            ownAnnouncementIDs.removeFirst(ownAnnouncementIDs.count - Self.ownAnnouncementsTracked)
+        let seconds = now.timeIntervalSince1970.rounded(.down)
+        let issuedAt = Date(timeIntervalSince1970: seconds)
+        let expiresAt = issuedAt.addingTimeInterval(TimeInterval(validMinutes) * 60)
+        // Remembered as notified, so no event comes for it, after a relaunch either.
+        if rememberNotified(id: id, expiresAt: expiresAt, now: now) {
+            save()
         }
         var sent: Announcement?
         let key = organizer.verifyingKey
@@ -1508,14 +1569,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             }
         }
         venueSync?.uploadAnnouncement(parts: parts)
-        let seconds = now.timeIntervalSince1970.rounded(.down)
-        let issuedAt = Date(timeIntervalSince1970: seconds)
         return sent ?? Announcement(
             id: id,
             kind: kind,
             text: text.trimmingCharacters(in: .whitespacesAndNewlines),
             issuedAt: issuedAt,
-            expiresAt: issuedAt.addingTimeInterval(TimeInterval(validMinutes) * 60)
+            expiresAt: expiresAt
         )
     }
 
@@ -1528,8 +1587,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     // MARK: - Announcements (queue)
 
-    /// Verifies one part with the configured key and offers it to the store. Emits
-    /// `announcementReceived` when it completes an announcement this phone did not send.
+    /// Verifies one part with the configured key and offers it to the store. A part that
+    /// completes an announcement goes to `noteCompleted` (the event, at most once per install).
     /// Returns whether the part was new (kept, or completing).
     @discardableResult
     private func acceptAnnouncementPart(_ bytes: Data, now: Date) -> Bool {
@@ -1553,14 +1612,100 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             return true
         case .completed(let announcement):
             announcementCounters.completed += 1
-            if !ownAnnouncementIDs.contains(announcement.id) {
-                announcementCounters.events += 1
-                eventsOut.send(.announcementReceived(announcement))
-                appendLog("announcement received")
-            }
+            noteCompleted(announcement)
             publishAnnouncements()
             return true
         }
+    }
+
+    /// Emits `announcementReceived` unless the announcement is in the notified list (reported
+    /// before, or sent by this phone), and adds it there, saving once per new ID. While the
+    /// store cannot be read the stored list is unknown: the event waits
+    /// (`releaseHeldAnnouncementEvents`).
+    private func noteCompleted(_ announcement: Announcement) {
+        guard !persisted.notifiedAnnouncements.contains(where: { $0.id == announcement.id }) else { return }
+        guard storeReadable else {
+            if !heldAnnouncementEvents.contains(where: { $0.id == announcement.id }) {
+                heldAnnouncementEvents.append(announcement)
+                if heldAnnouncementEvents.count > Self.maxNotifiedAnnouncements {
+                    heldAnnouncementEvents.removeFirst(heldAnnouncementEvents.count - Self.maxNotifiedAnnouncements)
+                }
+            }
+            return
+        }
+        if rememberNotified(id: announcement.id, expiresAt: announcement.expiresAt, now: clock.now()) {
+            save()
+        }
+        emitAnnouncementEvent(announcement)
+    }
+
+    private func emitAnnouncementEvent(_ announcement: Announcement) {
+        announcementCounters.events += 1
+        eventsOut.send(.announcementReceived(announcement))
+        appendLog("announcement received")
+    }
+
+    /// The store became readable and `persisted` holds the stored list: emits the held events
+    /// of the announcements still valid and not in that list, and adds them to it. Does not
+    /// save. Returns whether the list changed.
+    @discardableResult
+    private func releaseHeldAnnouncementEvents() -> Bool {
+        let held = heldAnnouncementEvents
+        heldAnnouncementEvents.removeAll()
+        let now = clock.now()
+        var changed = false
+        for announcement in held where announcement.isValid(at: now) {
+            guard !persisted.notifiedAnnouncements.contains(where: { $0.id == announcement.id }) else { continue }
+            if rememberNotified(id: announcement.id, expiresAt: announcement.expiresAt, now: now) {
+                changed = true
+            }
+            emitAnnouncementEvent(announcement)
+        }
+        return changed
+    }
+
+    /// Adds one entry to the notified list (see `addingNotified`). Returns whether the list
+    /// changed; the caller saves.
+    private func rememberNotified(id: UInt64, expiresAt: Date, now: Date) -> Bool {
+        let entry = PersistedState.NotifiedAnnouncement(id: id, expiresAt: expiresAt)
+        let updated = Self.addingNotified([entry], to: persisted.notifiedAnnouncements, now: now)
+        guard updated != persisted.notifiedAnnouncements else { return false }
+        persisted.notifiedAnnouncements = updated
+        return true
+    }
+
+    /// `base` plus the entries of `extra` whose ID it lacks; `base` itself when there are none.
+    /// When something is added, the entries expired at `now` are dropped and, above
+    /// `maxNotifiedAnnouncements`, those of `base` that expire first: never one just added.
+    static func addingNotified(
+        _ extra: [PersistedState.NotifiedAnnouncement],
+        to base: [PersistedState.NotifiedAnnouncement],
+        now: Date
+    ) -> [PersistedState.NotifiedAnnouncement] {
+        var known = Set(base.map(\.id))
+        var added = Set<UInt64>()
+        var list = base
+        for entry in extra where known.insert(entry.id).inserted {
+            list.append(entry)
+            added.insert(entry.id)
+        }
+        guard !added.isEmpty else { return base }
+        list.removeAll { now >= $0.expiresAt }
+        let excess = list.count - maxNotifiedAnnouncements
+        guard excess > 0 else { return list }
+        let evicted = Set(
+            list.filter { !added.contains($0.id) }
+                .sorted { $0.expiresAt < $1.expiresAt }
+                .prefix(excess)
+                .map(\.id)
+        )
+        list.removeAll { evicted.contains($0.id) }
+        if list.count > maxNotifiedAnnouncements {
+            // More added at once than the bound holds: keep those that expire last.
+            let kept = Set(list.sorted { $0.expiresAt > $1.expiresAt }.prefix(maxNotifiedAnnouncements).map(\.id))
+            list.removeAll { !kept.contains($0.id) }
+        }
+        return list
     }
 
     /// Announcements the venue service fetched, newest first: verified and stored like
@@ -1654,11 +1799,35 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         publishAnnouncements()
     }
 
+    /// Publishes the valid announcements when they changed, and then re-arms the expiry job.
     private func publishAnnouncements() {
         let current = announcementStore.active(at: clock.now())
         guard current != publishedAnnouncements else { return }
         publishedAnnouncements = current
         announcementsOut.update(current)
+        armAnnouncementExpiry()
+    }
+
+    /// One job at the next expiry of a published announcement, running or stopped (no tick
+    /// runs while stopped). Cancels any earlier job.
+    private func armAnnouncementExpiry() {
+        announcementExpiryWork?.cancel()
+        announcementExpiryWork = nil
+        announcementExpiryGeneration &+= 1
+        guard let next = publishedAnnouncements.map(\.expiresAt).min() else { return }
+        let generation = announcementExpiryGeneration
+        let delay = max(0, next.timeIntervalSince(clock.now()))
+        announcementExpiryWork = scheduler.schedule(after: delay) { [weak self] in
+            self?.hop { $0.announcementExpiryFired(generation: generation) }
+        }
+    }
+
+    private func announcementExpiryFired(generation: UInt64) {
+        guard generation == announcementExpiryGeneration else { return }
+        announcementExpiryWork = nil
+        pruneAnnouncements()
+        // When the scheduler ran ahead of the wall clock nothing expired yet: wait for the rest.
+        armAnnouncementExpiry()
     }
 
     // MARK: - Timed sharing while stopped (queue)

@@ -10,7 +10,7 @@ public struct FriendFinderConfiguration: Sendable, Equatable {
     /// with the default 3 s Bluetooth interval publishes are 9 s apart and never 10 s or more.
     /// With fetches every 5 s, a friend on the internet sees the position refreshed at least
     /// every 10 s, moving or not, which leaves about 5 s of the required 15 s for the network
-    /// (docs/DECISIONS.md 53).
+    /// (docs/DECISIONS.md 54).
     public var internetSendInterval: TimeInterval
     /// Movement in meters that triggers an early internet publish. Default 20.
     public var internetMoveThresholdMeters: Double

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import FriendFinderKit
 
-/// The owner's requirement (docs/DECISIONS.md 53): while a friend shares and is reachable
+/// The owner's requirement (docs/DECISIONS.md 54): while a friend shares and is reachable
 /// by any path, the position this phone shows for that friend is refreshed at least once
 /// every 15 s, whether the friend moves or stands still. Each test runs one path for
 /// several simulated minutes on the manual clock and scheduler, with one friend standing
