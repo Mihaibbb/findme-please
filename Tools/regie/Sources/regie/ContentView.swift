@@ -115,7 +115,7 @@ private struct RunningView: View {
                 ProgrammeSection(session: session)
                     .frame(width: 600)
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .background(GlassBackground(cornerRadius: 28))
+                    .liquidGlass(cornerRadius: 28)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         PresetsSection(session: session)
@@ -164,7 +164,7 @@ private struct StatusStrip: View {
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 14)
-        .background(GlassBackground(cornerRadius: 28))
+        .liquidGlass(cornerRadius: 28)
     }
 
     private var bluetoothText: String {

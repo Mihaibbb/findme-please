@@ -168,13 +168,58 @@ private enum MeshPainter {
 
 // MARK: - Glass
 
-/// Clear tinted glass: no blur, so the moving dots stay visible through every card.
-/// `GlassStyle.tint` is how dark the glass is (0 = clear, 1 = solid); raise it if the text is
-/// hard to read on the projector.
+/// How the cards look.
+///
+/// On macOS 26 and later the cards are Apple's Liquid Glass (`glassEffect`): they bend and
+/// light the moving dots behind them. On older macOS they fall back to `GlassBackground`, a
+/// tinted clear glass drawn by hand.
 enum GlassStyle {
+    /// Liquid Glass variant: `true` = the clear variant (the dots show through the most),
+    /// `false` = the regular variant (more frosted, text reads more easily on a projector).
+    static let liquidIsClear = true
+    /// How dark the glass is tinted, 0 = not at all, 1 = solid. Raise it if text is hard to read.
     static let tint: Double = 0.42
 }
 
+/// A card's glass: Liquid Glass on macOS 26 and later, `GlassBackground` before.
+struct LiquidGlass: ViewModifier {
+    var cornerRadius: CGFloat
+    var isHighlighted: Bool
+
+    #if compiler(>=6.2)
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            content
+                .glassEffect(glass, in: shape)
+                .overlay {
+                    if isHighlighted {
+                        shape.strokeBorder(Brand.accentSoft.opacity(0.85), lineWidth: 1.5)
+                    }
+                }
+                .shadow(color: Brand.accent.opacity(isHighlighted ? 0.4 : 0), radius: 18)
+        } else {
+            content.background(GlassBackground(cornerRadius: cornerRadius, isHighlighted: isHighlighted))
+        }
+    }
+
+    @available(macOS 26.0, *)
+    private var glass: Glass {
+        let base: Glass = GlassStyle.liquidIsClear ? .clear : .regular
+        let tint = isHighlighted ? Brand.accent.opacity(0.22) : Brand.navy.opacity(GlassStyle.tint * 0.6)
+        return base.tint(tint)
+    }
+    #else
+    // Built with an SDK older than macOS 26 (Xcode before 26): no Liquid Glass to call.
+    func body(content: Content) -> some View {
+        content.background(GlassBackground(cornerRadius: cornerRadius, isHighlighted: isHighlighted))
+    }
+    #endif
+}
+
+/// The hand-drawn glass for macOS before 26: a clear tint with no blur, so the moving dots stay
+/// visible through every card.
 struct GlassBackground: View {
     var cornerRadius: CGFloat = 24
     var isHighlighted = false
@@ -204,11 +249,16 @@ struct GlassBackground: View {
 }
 
 extension View {
-    /// A frosted glass card with padding.
+    /// A glass card with padding.
     func glassCard(padding: CGFloat = 24, cornerRadius: CGFloat = 24, highlighted: Bool = false) -> some View {
         self
             .padding(padding)
-            .background(GlassBackground(cornerRadius: cornerRadius, isHighlighted: highlighted))
+            .liquidGlass(cornerRadius: cornerRadius, highlighted: highlighted)
+    }
+
+    /// Glass behind this view, in a rounded rectangle (no padding added).
+    func liquidGlass(cornerRadius: CGFloat = 24, highlighted: Bool = false) -> some View {
+        modifier(LiquidGlass(cornerRadius: cornerRadius, isHighlighted: highlighted))
     }
 
     /// A text field or editor on a dark well inside a card.
