@@ -29,6 +29,14 @@ import Foundation
 /// process the timer runs late, and those wakes still drive a send. They never make
 /// positions go out more often than the interval.
 ///
+/// Crowd density: with a `CrowdService` the engine owns
+/// a `CrowdReporter`, started and stopped with the engine and fed every location fix (nil when
+/// location is denied or restricted or the fix is older than `maxFixAge`). It reports only
+/// while the user's crowd consent is on and location is permitted; it fetches counts either
+/// way, and its snapshots go to `crowd`. Crowd reporting needs no group and is independent of
+/// `setSharing`. Separately, `MeshRelay` counts the distinct sender sessions heard in the last
+/// 60 s; the engine copies that count into `status.nearbyPhoneCount` on each tick.
+///
 /// Storage: when the store cannot be read (`GroupStoreLoad.unavailable`, for example before
 /// the first unlock after a boot) the engine comes up with no group and saves nothing,
 /// so it cannot overwrite the real state. It loads again on `start()`, on every tick while
@@ -47,6 +55,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var scheduler: MeshScheduler
         /// Where packets travel when there is signal; nil means Bluetooth only.
         var internet: (any InternetTransport)?
+        /// Where crowd reports go and counts come from; nil means no crowd counts.
+        var crowd: (any CrowdService)? = nil
+        var crowdConfig: CrowdConfig = .standard
     }
 
     /// Group-level fate of the frames handed to `ingest`. For tests and diagnostics.
@@ -99,6 +110,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     static let pingEventInterval: TimeInterval = 10
     /// Senders remembered for `pingEventInterval`; beyond this, the oldest are forgotten.
     private static let pingSendersTracked = 64
+    /// A repeated crowd failure line is logged at most this often.
+    private static let crowdFailureLogInterval: TimeInterval = 300
     /// The timer may send this fraction of an interval early: it runs on the uptime clock
     /// while sends are timed on the wall clock, and the two drift apart slightly.
     private static let timerSlackFraction = 0.1
@@ -125,6 +138,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let scheduler: MeshScheduler
     /// Present when the dependencies carry an `InternetTransport`.
     private let courier: InternetCourier?
+    /// Present when the dependencies carry a `CrowdService`.
+    private let crowdReporter: CrowdReporter?
     private let mesh: MeshRelay
     private let tickTimer: RepeatingTick
     private let queue = DispatchQueue(label: "app.findme.FriendFinderKit.engine")
@@ -134,6 +149,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let eventsOut: Broadcaster<FriendFinderEvent>
     private let statusOut: Broadcaster<FriendFinderStatus>
     private let diagnosticsOut: Broadcaster<Diagnostics>
+    private let crowdOut: Broadcaster<CrowdSnapshot>
 
     // MARK: Queue-confined state
 
@@ -168,6 +184,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var nextPingCopyID: UInt64 = 0
     /// When the last `pingReceived` event was emitted, per sender (this phone's clock).
     private var lastPingEventAt: [FriendID: Date] = [:]
+    /// `MeshRelay.recentSenderCount()` as of the last tick.
+    private var nearbyPhoneCount = 0
+    /// Whether the crowd reporter was last given a fix (rather than nil).
+    private var crowdHasFix = false
+    /// When each crowd failure line was last logged. The lines come from a small fixed set
+    /// (kind and error type); the table is cleared if it ever grows past a few entries.
+    private var crowdFailureLoggedAt: [String: Date] = [:]
+    /// While stopped with a timed share or pause: the job that flips it on time.
+    private var sharingFlipWork: MeshScheduledWork?
+    private var sharingFlipGeneration: UInt64 = 0
 
     // MARK: - Init
 
@@ -192,6 +218,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 clock: dependencies.clock,
                 scheduler: dependencies.scheduler,
                 config: InternetCourierConfig(effective)
+            )
+        }
+        self.crowdReporter = dependencies.crowd.map { service in
+            CrowdReporter(
+                service: service,
+                clock: dependencies.clock,
+                scheduler: dependencies.scheduler,
+                config: dependencies.crowdConfig
             )
         }
         self.internetCadence = InternetPositionCadence(
@@ -224,6 +258,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         self.eventsOut = Broadcaster(initial: nil, replaysLatest: false, bufferSize: 16)
         self.statusOut = Broadcaster(initial: FriendFinderStatus(), replaysLatest: true, bufferSize: 1)
         self.diagnosticsOut = Broadcaster(initial: Diagnostics(), replaysLatest: true, bufferSize: 1)
+        self.crowdOut = Broadcaster(initial: CrowdSnapshot.empty, replaysLatest: true, bufferSize: 1)
 
         mesh.setFrameHandler { [weak self] received in
             self?.hop { $0.handleMeshFrame(received) }
@@ -249,14 +284,23 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         courier?.setStatusHandler { [weak self] _ in
             self?.hop { $0.handleInternetStatusChange() }
         }
+        crowdReporter?.setSnapshotHandler { [weak self] snapshot in
+            self?.hop { $0.crowdOut.update(snapshot) }
+        }
+        crowdReporter?.setFailureHandler { [weak self] line in
+            self?.hop { $0.noteCrowdFailure(line) }
+        }
 
         queue.sync {
             if !storeReadable {
                 appendLog("stored state unavailable: no group and no saving until it can be read")
             }
             courier?.setGroup(group?.cipher.tag)
+            applyCrowdSharing()
             if persisted.wasRunning, group != nil {
                 startTransports(logText: "restarted after relaunch")
+            } else {
+                armSharingFlipJob()
             }
             publishStatus()
             refreshDiagnostics()
@@ -266,17 +310,20 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     deinit {
         // No other reference exists, so the confined state is safe to read here.
         tickTimer.cancel()
+        sharingFlipWork?.cancel()
         for work in pendingPingCopies.values { work.cancel() }
         if isRunning {
             mesh.stop()
             location.stop()
             courier?.stop()
+            crowdReporter?.stop()
         }
         friendsOut.finish()
         meOut.finish()
         eventsOut.finish()
         statusOut.finish()
         diagnosticsOut.finish()
+        crowdOut.finish()
     }
 
     // MARK: - FriendFinder
@@ -367,6 +414,22 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     var diagnostics: AsyncStream<Diagnostics> { diagnosticsOut.stream() }
 
+    /// `CrowdSnapshot.empty` until the reporter's first fetch, and again after `stop()`.
+    var crowd: AsyncStream<CrowdSnapshot> { crowdOut.stream() }
+
+    /// Stores the consent and applies it to the reporter (see the type's documentation).
+    func setCrowdSharing(_ on: Bool) {
+        queue.sync {
+            guard persisted.crowdSharing != on else { return }
+            persisted.crowdSharing = on
+            save()
+            appendLog(on ? "crowd sharing on" : "crowd sharing off")
+            applyCrowdSharing()
+            publishStatus()
+            refreshDiagnostics()
+        }
+    }
+
     /// Sends a ping to `friend`: three copies 1.5 s apart, each a fresh frame, over
     /// Bluetooth and, with a courier, the internet. Returns once the first copy is handed
     /// over. Does nothing when not running, in no group, or for this phone's own ID. The
@@ -384,6 +447,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         queue.sync {
             persisted.isSharing = on
             persisted.sharingFlipsAt = until
+            armSharingFlipJob()
             switch (on, until) {
             case (true, nil): appendLog("sharing resumed")
             case (true, _): appendLog("sharing resumed with an end time")
@@ -451,6 +515,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         await courier?.waitUntilIdle()
     }
 
+    /// Returns once the crowd reporter has no service call running. Tests only.
+    func waitUntilCrowdIdle() async {
+        await crowdReporter?.waitUntilIdle()
+    }
+
+    /// The crowd reporter's counters; nil without a crowd service. Tests only.
+    func currentCrowdCounters() -> CrowdReporterCounters? {
+        crowdReporter?.counters()
+    }
+
     // MARK: - Start and stop (queue)
 
     private func startOnQueue() throws {
@@ -497,9 +571,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         // `.ready` catch-up covers new neighbours before that).
         lastPositionSendAt = clock.now()
         internetCadence.reset()
+        sharingFlipWork?.cancel()
+        sharingFlipWork = nil
         location.start()
         mesh.start()
         courier?.start()
+        applyCrowdSharing()
+        feedCrowdFix()
+        crowdReporter?.start()
         updateBluetooth(Self.bluetoothStatus(link.availability))
         restartTimer()
         appendLog(logText)
@@ -532,7 +611,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         mesh.stop()
         location.stop()
         courier?.stop()
+        crowdReporter?.stop()
         readyLinks.removeAll()
+        nearbyPhoneCount = 0
+        armSharingFlipJob()
         appendLog("stopped")
         publishStatus()
         refreshDiagnostics()
@@ -628,6 +710,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         reloadStoreIfUnavailable(trigger: "tick", logsWhenStillUnavailable: false)
         applySharingFlipIfDue()
         sendPositionIfDue(.timer)
+        nearbyPhoneCount = mesh.recentSenderCount()
+        if crowdHasFix, usableFix() == nil {
+            // The fix went stale (or location was refused without an event): stop reporting it.
+            feedCrowdFix()
+        }
         removeSilentFriends()
         reportDecryptFailuresIfDue(now: clock.now(), force: false)
         publishStatus()
@@ -637,15 +724,31 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// The one place that decides whether a position is due: running in a group, and the
     /// last position went out at least one interval ago (the timer gets a little slack, see
     /// `timerSlackFraction`). A wall clock that stepped back makes a send due.
-    private func sendPositionIfDue(_ trigger: SendTrigger) {
-        guard isRunning, group != nil else { return }
+    /// Returns whether a position was sent.
+    @discardableResult
+    private func sendPositionIfDue(_ trigger: SendTrigger) -> Bool {
+        guard isRunning, group != nil else { return false }
         if let last = lastPositionSendAt {
             let elapsed = clock.now().timeIntervalSince(last)
             let interval = configuration.bluetoothSendInterval
             let slack = trigger == .timer ? interval * Self.timerSlackFraction : 0
-            if elapsed >= 0, elapsed < interval - slack { return }
+            if elapsed >= 0, elapsed < interval - slack { return false }
         }
         sendPosition(trigger: trigger, withProfile: false)
+        return true
+    }
+
+    /// A fix arrived between Bluetooth sends: when it moved at least the threshold from the
+    /// last published fix (`InternetPositionCadence.isMove`), it goes to the internet now,
+    /// alone; Bluetooth gets it at its own next send. Anything else waits for that send.
+    private func publishMoveToInternetIfDue() {
+        guard isRunning, group != nil, let courier, let position = positionPacket() else { return }
+        let now = clock.now()
+        guard internetCadence.isMove(position.state),
+              let frame = seal(.position(position)) else { return }
+        if courier.publishOwn(frame) {
+            internetCadence.recordPublished(position.state, at: now)
+        }
     }
 
     /// Broadcasts a position now and records the send. Every Nth position also carries a
@@ -654,13 +757,13 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// comes one full interval later.
     ///
     /// The position also goes to the internet when `internetCadence` says so; a profile
-    /// always does.
+    /// always does. The cadence counts a position as published only when the courier took
+    /// it, so a refused one (unreachable, too many in flight) is offered again next time.
     private func sendPosition(trigger: SendTrigger?, withProfile: Bool) {
         guard let position = positionPacket(), let frame = seal(.position(position)) else { return }
         let now = clock.now()
         let toInternet = courier != nil && internetCadence.shouldPublish(position.state, now: now)
-        broadcast(frame, toInternet: toInternet)
-        if toInternet {
+        if broadcast(frame, toInternet: toInternet) {
             internetCadence.recordPublished(position.state, at: now)
         }
         lastPositionSendAt = now
@@ -676,11 +779,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     /// Every outgoing group frame for all neighbours goes through here: always over
     /// Bluetooth, and to the internet too when `toInternet` is set and there is a courier.
-    private func broadcast(_ frame: MeshFrame, toInternet: Bool) {
+    /// Returns whether the courier took the frame.
+    @discardableResult
+    private func broadcast(_ frame: MeshFrame, toInternet: Bool) -> Bool {
         mesh.send(frame, to: .all)
-        if toInternet {
-            courier?.publishOwn(frame)
-        }
+        guard toInternet, let courier else { return false }
+        return courier.publishOwn(frame)
     }
 
     /// A frame for one direct neighbour only (the catch-up after `hello`).
@@ -909,7 +1013,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             }
             selfState = Self.selfState(fix: fix, heading: selfState.headingDegrees)
             meOut.update(selfState)
-            sendPositionIfDue(.locationFix)
+            if !sendPositionIfDue(.locationFix) {
+                publishMoveToInternetIfDue()
+            }
+            feedCrowdFix()
         case .heading(let heading):
             selfState = SelfState(
                 coordinate: selfState.coordinate,
@@ -962,6 +1069,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             group = restored.group
             friendTable = restored.table
             groupDidChange()
+            applyCrowdSharing()
             appendLog("stored state loaded (\(trigger))")
             if isRunning {
                 if !persisted.wasRunning {
@@ -973,6 +1081,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 }
             } else if persisted.wasRunning, group != nil {
                 startTransports(logText: "restarted after the stored state became readable")
+            } else {
+                armSharingFlipJob()
             }
             publishFriends()
             publishStatus()
@@ -990,6 +1100,65 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         guard permission != locationPermission else { return }
         locationPermission = permission
         appendLog("location authorization: \(permission)")
+        applyCrowdSharing()
+        feedCrowdFix()
+    }
+
+    // MARK: - Crowd (queue)
+
+    /// The reporter shares while the user's consent is on and location is not refused.
+    private func applyCrowdSharing() {
+        crowdReporter?.setSharing(persisted.crowdSharing && locationPermission != .denied)
+    }
+
+    /// Gives the reporter the fix positions may carry (`usableFix`), or nil.
+    private func feedCrowdFix() {
+        guard let crowdReporter else { return }
+        let fix = usableFix()
+        crowdHasFix = fix != nil
+        crowdReporter.update(fix: fix.map { (coordinate: $0.coordinate, accuracyMeters: $0.accuracyMeters, time: $0.timestamp) })
+    }
+
+    /// A failed crowd report or fetch. `line` is fixed wording and an error type name; the
+    /// same line is logged at most once per `crowdFailureLogInterval`.
+    private func noteCrowdFailure(_ line: String) {
+        let now = clock.now()
+        if let last = crowdFailureLoggedAt[line] {
+            let elapsed = now.timeIntervalSince(last)
+            if elapsed >= 0, elapsed < Self.crowdFailureLogInterval { return }
+        }
+        if crowdFailureLoggedAt.count >= 16 {
+            crowdFailureLoggedAt.removeAll()
+        }
+        crowdFailureLoggedAt[line] = now
+        appendLog(line)
+    }
+
+    // MARK: - Timed sharing while stopped (queue)
+
+    /// While stopped, no tick runs: a timed share or pause gets one job at its flip time,
+    /// so the `status` stream shows the flip on time. Cancels any earlier job.
+    private func armSharingFlipJob() {
+        sharingFlipWork?.cancel()
+        sharingFlipWork = nil
+        sharingFlipGeneration &+= 1
+        guard !isRunning, let flipsAt = persisted.sharingFlipsAt else { return }
+        let generation = sharingFlipGeneration
+        let delay = max(0, flipsAt.timeIntervalSince(clock.now()))
+        sharingFlipWork = scheduler.schedule(after: delay) { [weak self] in
+            self?.hop { $0.sharingFlipJobFired(generation: generation) }
+        }
+    }
+
+    private func sharingFlipJobFired(generation: UInt64) {
+        guard generation == sharingFlipGeneration, !isRunning else { return }
+        sharingFlipWork = nil
+        applySharingFlipIfDue()
+        publishStatus()
+        if persisted.sharingFlipsAt != nil {
+            // The scheduler ran ahead of the wall clock: wait for the rest.
+            armSharingFlipJob()
+        }
     }
 
     // MARK: - Output (queue)
@@ -1003,12 +1172,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             isRunning: isRunning,
             bluetooth: bluetooth,
             location: locationPermission,
-            internetReachable: courier?.status().reachable ?? false,
+            // The courier keeps its last reachability after stop(): a stopped finder reads false.
+            internetReachable: isRunning && (courier?.status().reachable ?? false),
             nearbyLinkCount: readyLinks.count,
             isSharing: sharing.isSharing,
             sharingResumesAt: sharing.flipsAt,
             displayName: persisted.displayName,
-            group: group.map { GroupSummary(tag: $0.cipher.tag, myID: $0.memberID) }
+            group: group.map { GroupSummary(tag: $0.cipher.tag, myID: $0.memberID) },
+            isCrowdSharing: persisted.crowdSharing,
+            crowdAvailable: crowdReporter != nil,
+            nearbyPhoneCount: isRunning ? nearbyPhoneCount : 0
         )
     }
 

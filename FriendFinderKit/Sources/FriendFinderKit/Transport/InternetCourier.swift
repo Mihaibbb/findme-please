@@ -17,9 +17,9 @@ import Foundation
 /// cannot stop the courier for good.
 ///
 /// Concurrency: one private serial queue owns every mutable property. `start`, `stop`,
-/// `setGroup`, the handler setters and `status` enter it synchronously (inline when already
-/// on it, so a handler may call them); `publishOwn` and `offerForBridge` enter it with
-/// `async` and never wait. Transport calls run in `Task`s that hop back onto the queue with
+/// `setGroup`, `publishOwn`, the handler setters and `status` enter it synchronously (inline
+/// when already on it, so a handler may call them); `offerForBridge` enters it with `async`
+/// and never waits. Transport calls run in `Task`s that hop back onto the queue with
 /// their result. Both handlers are invoked on the queue; they should only hop elsewhere.
 final class InternetCourier: @unchecked Sendable {
     // @unchecked: mutable state is confined to `queue`; the rest is immutable or thread-safe.
@@ -157,8 +157,13 @@ final class InternetCourier: @unchecked Sendable {
         }
     }
 
-    func publishOwn(_ frame: MeshFrame) {
-        queue.async { [self] in handlePublishOwn(frame) }
+    /// Uploads one of this phone's frames. Returns whether the courier took it: `false` when
+    /// stopped, for a frame with no group tag, with too many own uploads in flight, or when
+    /// the one attempt allowed per `unreachableRetryInterval` while unreachable is used up.
+    /// A frame taken can still fail in the transport; that shows in the status.
+    @discardableResult
+    func publishOwn(_ frame: MeshFrame) -> Bool {
+        sync { handlePublishOwn(frame) }
     }
 
     func offerForBridge(_ frame: MeshFrame) {
@@ -194,20 +199,21 @@ final class InternetCourier: @unchecked Sendable {
         sync { (requests.count, draining.count) }
     }
 
-    private func handlePublishOwn(_ frame: MeshFrame) {
+    private func handlePublishOwn(_ frame: MeshFrame) -> Bool {
         guard isStarted, frame.header.type != .hello, let tag = frame.groupTag else {
             statusValue.counters.dropped += 1
-            return
+            return false
         }
         let now = clock.now()
         _ = seen.containsOrInsert(IngressLinkRegistry.messageID(for: frame), value: (), nowSeconds: now.timeIntervalSinceReferenceDate)
         guard ownInFlight < config.maxOwnPublishesInFlight, mayAttemptUpload(.ownPublish, now: now) else {
             statusValue.counters.dropped += 1
-            return
+            return false
         }
         noteUploadAttempt(.ownPublish, now: now)
         ownInFlight += 1
         upload(InternetPacket.encode(frame: frame, bridged: false), group: tag, kind: .ownPublish)
+        return true
     }
 
     private func handleBridgeOffer(_ frame: MeshFrame) {

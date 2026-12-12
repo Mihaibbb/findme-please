@@ -6,9 +6,9 @@ import Foundation
 /// A position is published when nothing was published yet (since the last `reset`), when
 /// the last one is at least `interval` old (or the wall clock went back), when the state
 /// changed between fix, no fix and paused, or when the fix moved at least
-/// `moveThresholdMeters` from the last published one. Positions are only built on the
+/// `moveThresholdMeters` from the last published one. Positions are mostly built on the
 /// Bluetooth cadence, so the internet one is "the first Bluetooth send at least `interval`
-/// after the last publish".
+/// after the last publish"; a fix that is a move (`isMove`) is published when it arrives.
 struct InternetPositionCadence: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case fix
@@ -39,6 +39,13 @@ struct InternetPositionCadence: Equatable, Sendable {
             return true
         }
         return false
+    }
+
+    /// Whether `state` is a fix at least `moveThresholdMeters` from the last published fix.
+    /// False when the last publish carried no fix (or there was none).
+    func isMove(_ state: PositionPacket.State) -> Bool {
+        guard case .fix(let fix) = state, lastKind == .fix, let lastCoordinate else { return false }
+        return Geo.distanceMeters(from: lastCoordinate, to: fix.coordinate) >= moveThresholdMeters
     }
 
     mutating func recordPublished(_ state: PositionPacket.State, at now: Date) {

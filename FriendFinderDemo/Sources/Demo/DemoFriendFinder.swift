@@ -165,6 +165,13 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         Self.ticking { now in Self.diagnostics(at: now) }
     }
 
+    /// The demo has no crowd service: one empty snapshot.
+    var crowd: AsyncStream<CrowdSnapshot> {
+        AsyncStream { continuation in
+            continuation.yield(.empty)
+        }
+    }
+
     // MARK: Ping and sharing
 
     /// The demo has no remote phones: a few seconds after a ping, that friend "pings back".
@@ -194,6 +201,11 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
             $0.status.isSharing = on
             $0.status.sharingResumesAt = until
         }
+    }
+
+    /// Only remembered in the status: the demo has no crowd service.
+    func setCrowdSharing(_ on: Bool) {
+        update { $0.status.isCrowdSharing = on }
     }
 
     // MARK: Unused in the demo

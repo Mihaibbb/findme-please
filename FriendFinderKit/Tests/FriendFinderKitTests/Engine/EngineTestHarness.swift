@@ -10,6 +10,8 @@ final class EngineNode {
     let environment: FakeAppEnvironment
     /// This node's handle on the harness's `InMemoryInternet`; nil means Bluetooth only.
     var internet: InMemoryInternet.Client?
+    /// This node's crowd service; nil means no crowd counts.
+    var crowd: InMemoryCrowdService?
     var engine: FriendFinderEngine!
 
     init(link: InMemoryLinkLayer, location: FakeLocationSource, store: InMemoryGroupStore, environment: FakeAppEnvironment) {
@@ -67,7 +69,8 @@ final class EngineHarness {
         authorization: LocationAuthorization = .whenInUse,
         battery: UInt8? = 80,
         store: InMemoryGroupStore = InMemoryGroupStore(),
-        internet hasInternet: Bool = false
+        internet hasInternet: Bool = false,
+        crowd hasCrowd: Bool = false
     ) -> EngineNode {
         let node = EngineNode(
             link: network.makeNode(name: name),
@@ -77,6 +80,9 @@ final class EngineHarness {
         )
         if hasInternet {
             node.internet = internet.client(name)
+        }
+        if hasCrowd {
+            node.crowd = InMemoryCrowdService(clock: clock)
         }
         nodes.append(node)
         rebuildEngine(node)
@@ -97,7 +103,8 @@ final class EngineHarness {
                 environment: node.environment,
                 clock: clock,
                 scheduler: scheduler,
-                internet: node.internet
+                internet: node.internet,
+                crowd: node.crowd
             )
         )
         network.addBarrier { [weak engine] in
@@ -159,7 +166,8 @@ final class EngineHarness {
         }
     }
 
-    /// `settle()`, then waits for every engine's internet courier to finish its calls, and
+    /// `settle()`, then waits for every engine's internet courier and crowd reporter to
+    /// finish their calls, and
     /// again, until the hops that follow (a fetched frame ingested, a send it triggered,
     /// that send's upload) are done. Needed whenever a node has internet.
     func settleAsync() async {
@@ -167,6 +175,7 @@ final class EngineHarness {
             settle()
             for entry in engines {
                 await entry.engine?.waitUntilInternetIdle()
+                await entry.engine?.waitUntilCrowdIdle()
             }
         }
         settle()

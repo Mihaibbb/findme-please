@@ -72,10 +72,33 @@ public protocol FriendFinder: AnyObject, Sendable {
     ///
     /// `setSharing(false, until: t)` pauses and resumes at `t`; `setSharing(true, until: t)`
     /// shares and pauses at `t`. The setting, `until` included, survives a relaunch.
+    /// It does not affect crowd reports, which have their own consent (`setCrowdSharing(_:)`).
     /// - Parameters:
     ///   - on: `false` pauses sharing.
     ///   - until: When sharing flips back to the opposite state; `nil` means until changed.
     func setSharing(_ on: Bool, until: Date?)
+
+    /// Crowd density around this device. A new stream on each access; it yields the current
+    /// snapshot first, then each change. Part of the crowd feature.
+    ///
+    /// Counts come from the `CrowdService` given to `FriendFinderFactory.make(crowd:)`, about
+    /// every 30 seconds while the finder runs and has a location fix, whether or not this
+    /// device contributes (`setCrowdSharing(_:)`). Without a crowd service, or while
+    /// stopped, it yields `CrowdSnapshot.empty`. The rough count of phones running the app
+    /// nearby, which needs no server, is `FriendFinderStatus.nearbyPhoneCount`.
+    var crowd: AsyncStream<CrowdSnapshot> { get }
+
+    /// Turns contributing to crowd density on or off. Part of the crowd feature.
+    ///
+    /// This is a consent of its own, off by default, and remembered across launches. While on
+    /// and running, this device reports its ~50 m grid cell, under a random token that changes
+    /// every 10 minutes, to the crowd service about once a minute; never a name, a group or
+    /// an exact position. No group is needed. Nothing is reported while location permission
+    /// is denied, even when on. It is independent of `setSharing(_:until:)`: pausing position
+    /// sharing with friends does not stop crowd reports, and turning crowd sharing off does
+    /// not pause position sharing. Without a crowd service the choice is still remembered
+    /// (`FriendFinderStatus.isCrowdSharing`) but nothing is sent.
+    func setCrowdSharing(_ on: Bool)
 
     /// Sets a meeting point for the group.
     /// Out of scope for the demo: not implemented, and calling it does nothing.

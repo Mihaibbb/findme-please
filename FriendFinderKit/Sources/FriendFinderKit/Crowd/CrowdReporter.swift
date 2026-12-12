@@ -34,6 +34,8 @@ final class CrowdReporter: @unchecked Sendable {
 
     typealias Fix = (coordinate: Coordinate, accuracyMeters: Double, time: Date)
     typealias SnapshotHandler = @Sendable (CrowdSnapshot) -> Void
+    /// Gets each failure's log line: fixed wording and an error type name, never data.
+    typealias FailureHandler = @Sendable (String) -> Void
 
     private enum Kind {
         case report
@@ -98,6 +100,7 @@ final class CrowdReporter: @unchecked Sendable {
     private var nextRequestID: UInt64 = 0
     private var snapshotValue = CrowdSnapshot.empty
     private var snapshotHandler: SnapshotHandler?
+    private var failureHandler: FailureHandler?
     private var countersValue = CrowdReporterCounters()
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     private var recentLogLines: [String] = []
@@ -187,6 +190,11 @@ final class CrowdReporter: @unchecked Sendable {
 
     func setSnapshotHandler(_ handler: @escaping SnapshotHandler) {
         sync { snapshotHandler = handler }
+    }
+
+    /// Called on the queue for every failed or timed-out report or fetch.
+    func setFailureHandler(_ handler: @escaping FailureHandler) {
+        sync { failureHandler = handler }
     }
 
     func snapshot() -> CrowdSnapshot {
@@ -377,6 +385,7 @@ final class CrowdReporter: @unchecked Sendable {
         case .failed(let description):
             if case .report = kind { countersValue.reportFailures += 1 } else { countersValue.fetchFailures += 1 }
             note(description)
+            failureHandler?(description)
         }
         if case .report = kind { scheduleReport() }
         resumeIdleWaitersIfIdle()

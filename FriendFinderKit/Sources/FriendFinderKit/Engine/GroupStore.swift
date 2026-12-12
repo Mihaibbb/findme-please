@@ -30,6 +30,9 @@ struct PersistedState: Codable, Equatable, Sendable {
     var sharingFlipsAt: Date?
     /// True between `start()` and `stop()`, so a relaunch by iOS restarts the transports.
     var wasRunning: Bool
+    /// The user's crowd density consent (`FriendFinder.setCrowdSharing`). Off when missing,
+    /// so a blob written before the crowd feature decodes with sharing off.
+    var crowdSharing: Bool
 
     init(
         displayName: String = "",
@@ -37,7 +40,8 @@ struct PersistedState: Codable, Equatable, Sendable {
         knownFriends: [KnownFriend] = [],
         isSharing: Bool = true,
         sharingFlipsAt: Date? = nil,
-        wasRunning: Bool = false
+        wasRunning: Bool = false,
+        crowdSharing: Bool = false
     ) {
         self.displayName = displayName
         self.group = group
@@ -45,6 +49,7 @@ struct PersistedState: Codable, Equatable, Sendable {
         self.isSharing = isSharing
         self.sharingFlipsAt = sharingFlipsAt
         self.wasRunning = wasRunning
+        self.crowdSharing = crowdSharing
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -54,6 +59,7 @@ struct PersistedState: Codable, Equatable, Sendable {
         case isSharing
         case sharingFlipsAt = "sharingResumesAt"
         case wasRunning
+        case crowdSharing
     }
 
     init(from decoder: Decoder) throws {
@@ -65,6 +71,7 @@ struct PersistedState: Codable, Equatable, Sendable {
         isSharing = try container.decodeIfPresent(Bool.self, forKey: .isSharing) ?? defaults.isSharing
         sharingFlipsAt = try container.decodeIfPresent(Date.self, forKey: .sharingFlipsAt)
         wasRunning = try container.decodeIfPresent(Bool.self, forKey: .wasRunning) ?? defaults.wasRunning
+        crowdSharing = try container.decodeIfPresent(Bool.self, forKey: .crowdSharing) ?? defaults.crowdSharing
     }
 }
 

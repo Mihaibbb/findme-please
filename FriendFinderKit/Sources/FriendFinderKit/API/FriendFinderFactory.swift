@@ -13,9 +13,13 @@ public enum FriendFinderFactory {
     /// - Parameters:
     ///   - configuration: Send cadence, freshness thresholds and the Keychain service name.
     ///   - internet: Where packets travel when there is signal. `nil` means Bluetooth only.
+    ///   - crowd: Part of the crowd feature: where crowd reports go and counts come from
+    ///     (for example `HTTPCrowdService`). `nil` means no crowd counts:
+    ///     `FriendFinderStatus.crowdAvailable` is false and `crowd` stays empty.
     public static func make(
         configuration: FriendFinderConfiguration = FriendFinderConfiguration(),
-        internet: (any InternetTransport)? = nil
+        internet: (any InternetTransport)? = nil,
+        crowd: (any CrowdService)? = nil
     ) -> any FriendFinder {
         let environment = SystemAppEnvironment()
         let bluetoothQueue = DispatchQueue(label: "app.findme.FriendFinderKit.bluetooth", qos: .userInitiated)
@@ -37,7 +41,8 @@ public enum FriendFinderFactory {
                 environment: environment,
                 clock: SystemWallClock(),
                 scheduler: DispatchMeshScheduler(queue: timerQueue),
-                internet: internet
+                internet: internet,
+                crowd: crowd
             )
         )
     }

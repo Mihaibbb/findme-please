@@ -54,6 +54,50 @@ struct MeshCounters: Sendable, Equatable {
     var dropped = 0
 }
 
+/// The distinct sender sessions heard recently: the local "phones around" estimate.
+/// Bounded and pruned by the clock: a session not heard for `window` seconds is dropped,
+/// and past `capacity` the least recently heard one is evicted. A time in the future by
+/// more than `window` (the wall clock went back) also counts as expired.
+struct RecentSenderRecord: Sendable {
+    static let standardWindow: TimeInterval = 60
+    static let standardCapacity = 2048
+
+    let window: TimeInterval
+    let capacity: Int
+    private var lastHeard: [SessionID: Date] = [:]
+
+    init(window: TimeInterval = Self.standardWindow, capacity: Int = Self.standardCapacity) {
+        self.window = window
+        self.capacity = max(1, capacity)
+    }
+
+    /// Notes that `session` was heard at `now`.
+    mutating func record(_ session: SessionID, now: Date) {
+        if lastHeard[session] == nil, lastHeard.count >= capacity {
+            prune(now: now)
+            if lastHeard.count >= capacity,
+               let oldest = lastHeard.min(by: { $0.value < $1.value })?.key {
+                lastHeard.removeValue(forKey: oldest)
+            }
+        }
+        lastHeard[session] = now
+    }
+
+    /// Distinct sessions heard within the last `window` seconds; prunes the rest.
+    mutating func count(now: Date) -> Int {
+        prune(now: now)
+        return lastHeard.count
+    }
+
+    mutating func removeAll() {
+        lastHeard.removeAll()
+    }
+
+    private mutating func prune(now: Date) {
+        lastHeard = lastHeard.filter { abs(now.timeIntervalSince($0.value)) <= window }
+    }
+}
+
 final class MeshRelay: @unchecked Sendable {
     // @unchecked: every mutable property below is touched only on `queue`.
 
@@ -86,6 +130,8 @@ final class MeshRelay: @unchecked Sendable {
     private var relayBudget: RelayBudget
     private var lastSentAtMillis: [MeshFrameType: UInt64] = [:]
     private var counterValues = MeshCounters()
+    /// Senders of accepted frames (rules 1-4, `hello` included); never this phone's session.
+    private var recentSenders = RecentSenderRecord()
 
     private var frameHandler: (@Sendable (ReceivedFrame) -> Void)?
     private var neighbourHandler: (@Sendable (NeighbourChange) -> Void)?
@@ -166,6 +212,7 @@ final class MeshRelay: @unchecked Sendable {
             rateLimiter.removeAll()
             relayBudget.removeAll()
             ingress.removeAll()
+            recentSenders.removeAll()
             for id in readyLinks {
                 neighbourHandler?(.gone(id))
             }
@@ -215,6 +262,12 @@ final class MeshRelay: @unchecked Sendable {
 
     func neighbours() -> [LinkID: SessionID] {
         perform { openLinks.compactMapValues(\.session) }
+    }
+
+    /// Distinct sender sessions of the frames accepted in the last 60 s (any group; relayed
+    /// frames count their originator; never this phone). Cleared by `stop()`.
+    func recentSenderCount() -> Int {
+        perform { recentSenders.count(now: clock.now()) }
     }
 
     // MARK: - Internal, for tests and diagnostics
@@ -349,6 +402,7 @@ final class MeshRelay: @unchecked Sendable {
         }
 
         counterValues.received += 1
+        recentSenders.record(frame.header.senderID, now: now)
         frameHandler?(ReceivedFrame(frame: frame, link: id, receivedAt: now))
         scheduleRelayIfNeeded(frame, messageID: messageID, ingressLink: id, now: now)
     }
@@ -361,6 +415,7 @@ final class MeshRelay: @unchecked Sendable {
         let session = frame.header.senderID
         guard state.session != session else {
             counterValues.received += 1
+            recentSenders.record(session, now: now)
             return
         }
         if state.session != nil, let changedAt = state.sessionChangedAt {
@@ -372,6 +427,7 @@ final class MeshRelay: @unchecked Sendable {
             }
         }
         counterValues.received += 1
+        recentSenders.record(session, now: now)
         state.session = session
         state.sessionChangedAt = now
         openLinks[id] = state

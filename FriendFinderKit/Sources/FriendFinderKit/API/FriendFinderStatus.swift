@@ -44,8 +44,19 @@ public struct FriendFinderStatus: Sendable, Equatable {
     public var displayName: String
     /// The current group; `nil` when in none.
     public var group: GroupSummary?
+    /// Crowd feature: the user's choice from `setCrowdSharing(_:)`, remembered across launches.
+    /// Reports go out only while it is on, the finder runs with a crowd service, and location
+    /// is permitted.
+    public var isCrowdSharing: Bool
+    /// Crowd feature: whether a `CrowdService` was supplied, so crowd counts can arrive.
+    public var crowdAvailable: Bool
+    /// Crowd feature: roughly how many other phones running the app are around: the distinct
+    /// Bluetooth mesh sessions this device heard a frame from in the last 60 seconds, any
+    /// group or none. A local estimate; nothing leaves the device for it. 0 when not running.
+    public var nearbyPhoneCount: Int
 
-    /// Creates a status; defaults are false, .unknown, .notDetermined, false, 0, true, nil, "", nil.
+    /// Creates a status; defaults are false, .unknown, .notDetermined, false, 0, true, nil, "",
+    /// nil, false, false, 0.
     public init(
         isRunning: Bool = false,
         bluetooth: BluetoothStatus = .unknown,
@@ -55,7 +66,10 @@ public struct FriendFinderStatus: Sendable, Equatable {
         isSharing: Bool = true,
         sharingResumesAt: Date? = nil,
         displayName: String = "",
-        group: GroupSummary? = nil
+        group: GroupSummary? = nil,
+        isCrowdSharing: Bool = false,
+        crowdAvailable: Bool = false,
+        nearbyPhoneCount: Int = 0
     ) {
         self.isRunning = isRunning
         self.bluetooth = bluetooth
@@ -66,5 +80,8 @@ public struct FriendFinderStatus: Sendable, Equatable {
         self.sharingResumesAt = sharingResumesAt
         self.displayName = displayName
         self.group = group
+        self.isCrowdSharing = isCrowdSharing
+        self.crowdAvailable = crowdAvailable
+        self.nearbyPhoneCount = nearbyPhoneCount
     }
 }

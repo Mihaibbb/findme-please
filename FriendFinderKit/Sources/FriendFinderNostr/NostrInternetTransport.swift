@@ -3,7 +3,7 @@ import FriendFinderKit
 
 /// An `InternetTransport` over public Nostr relays, for the demo.
 ///
-/// Each packet becomes one stored event (kind 1401 by default) tagged
+/// Each packet becomes one stored event (kind 4313 by default) tagged
 /// `["x", <group tag hex>]` and `["expiration", <created_at + 600>]`, with the
 /// packet as standard base64 content — Bitchat's "courier drop" pattern. Events are
 /// signed with a throwaway key made when the transport is created, unrelated to

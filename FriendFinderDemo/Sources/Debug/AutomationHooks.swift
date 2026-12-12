@@ -26,11 +26,13 @@ final class AutomationHooks {
     private var diagnostics = Diagnostics()
     private var friends: [FriendState] = []
     private var me = SelfState()
+    private var crowd = CrowdSnapshot.empty
 
     private static var hooks: AutomationHooks?
 
     private static let argumentKeys = [
         "FFAutoName", "FFAutoCreate", "FFAutoJoin", "FFAutoLeave", "FFAutoStart", "FFLogToStdout", "FFAutoPing",
+        "FFAutoCrowd",
     ]
 
     /// Call once, right after the finder exists. Keeps the hooks alive for the process lifetime.
@@ -79,6 +81,7 @@ final class AutomationHooks {
         let start = defaults.bool(forKey: "FFAutoStart")
 
         let ping = defaults.bool(forKey: "FFAutoPing")
+        let crowdSharing = defaults.bool(forKey: "FFAutoCrowd")
 
         monitor.start()
         observeStreams()
@@ -117,6 +120,12 @@ final class AutomationHooks {
                     return "set"
                 }
             }
+            if crowdSharing {
+                self.step("crowd") {
+                    self.finder.setCrowdSharing(true)
+                    return "on"
+                }
+            }
             if create { self.step("create") { self.createIfNeeded() } }
             if let join { self.step("join") { self.joinIfNeeded(join) } }
             if start { await self.startFinder() }
@@ -143,6 +152,9 @@ final class AutomationHooks {
         })
         tasks.append(Task { [weak self] in
             for await value in finder.me { self?.me = value }
+        })
+        tasks.append(Task { [weak self] in
+            for await value in finder.crowd { self?.crowd = value }
         })
     }
 
@@ -309,6 +321,13 @@ final class AutomationHooks {
                 "nearbyLinkCount": s.nearbyLinkCount,
                 "isSharing": s.isSharing,
                 "inGroup": s.group != nil,
+                "isCrowdSharing": s.isCrowdSharing,
+                "nearbyPhoneCount": s.nearbyPhoneCount,
+            ] as [String: Any],
+            // Counts only: never a cell.
+            "crowd": [
+                "total": crowd.total,
+                "cellCount": crowd.cells.count,
             ] as [String: Any],
             "diagnostics": [
                 "framesSent": d.framesSent,
