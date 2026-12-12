@@ -3,6 +3,7 @@ import SwiftUI
 struct PairingScreen: View {
     let model: AppModel
     @State private var isScanning = false
+    @State private var cameraDenied = false
 
     var body: some View {
         NavigationStack {
@@ -30,7 +31,12 @@ struct PairingScreen: View {
             .buttonStyle(.borderedProminent)
             Button(Strings.scanCode) {
                 model.errorMessage = nil
-                isScanning = true
+                Task {
+                    switch await CameraAccess.resolve() {
+                    case .granted: isScanning = true
+                    case .denied: cameraDenied = true
+                    }
+                }
             }
             .buttonStyle(.bordered)
             Spacer()
@@ -39,6 +45,12 @@ struct PairingScreen: View {
         .padding()
         .sheet(isPresented: $isScanning) {
             ScanSheet(model: model, isPresented: $isScanning)
+        }
+        .alert(Strings.cameraDeniedTitle, isPresented: $cameraDenied) {
+            Button(Strings.openSettings) { SystemSettings.open() }
+            Button(Strings.cancel, role: .cancel) {}
+        } message: {
+            Text(Strings.cameraDeniedMessage)
         }
     }
 }

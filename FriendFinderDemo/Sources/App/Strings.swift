@@ -18,15 +18,20 @@ enum Strings {
     static let groupCodeHint = "Arată acest cod prietenilor, ca să îl scaneze din aplicație."
     static let scanTitle = "Scanează codul"
     static let scanHint = "Îndreaptă camera spre codul QR al grupului."
-    static let cameraUnavailable = "Camera nu este disponibilă. Verifică permisiunea în Setări."
+    static let cameraUnavailable = "Camera nu este disponibilă pe acest telefon."
+    static let cameraDeniedTitle = "Aplicația nu are acces la cameră"
+    static let cameraDeniedMessage = "Dă-i permisiunea din Settings, ca să poți scana codul."
     static let invalidInvite = "Codul scanat nu este un cod de grup valid."
     static let joinFailed = "Nu am putut intra în grup."
     static let cancel = "Anulează"
     static let done = "Gata"
+    static let openSettings = "Deschide Settings"
+    static let tryAgain = "Încearcă din nou"
 
     // Friends screen
     static let friendsTitle = "Prieteni"
-    static let friendsEmpty = "Încă nu s-a alăturat nimeni. Arată codul grupului prietenilor tăi."
+    static let friendsEmpty = "Încă nu s-a alăturat nimeni. Arată-le prietenilor codul grupului, ca să îl scaneze."
+    static let friendsEmptyBlocked = "Prietenii apar aici după ce rezolvi problema de mai sus."
     static let showGroupCode = "Arată codul grupului"
     static let leaveGroup = "Părăsește grupul"
     static let leaveGroupConfirmTitle = "Părăsești grupul?"
@@ -36,7 +41,27 @@ enum Strings {
     static let paused = "pauză"
     static func distanceAndAge(distance: String, age: String) -> String { "\(distance) · \(age)" }
 
+    // Connection banner
+    static let bannerBluetoothUnauthorized = "Aplicația nu are acces la Bluetooth. Dă-i permisiunea din Settings."
+    static let bannerBluetoothOff = "Bluetooth-ul e oprit. Pornește-l din Settings sau din Control Center."
+    static let bannerLocationDenied = "Aplicația nu are acces la locație. Dă-i permisiunea din Settings."
+    static let bannerNotRunning = "Căutarea prietenilor nu e pornită. Încearcă din nou."
+
     // Compass screen
+    static let compassFriendGone = "Prietenul nu mai e în grup."
+    static let compassBack = "Înapoi la listă"
+    static let freshnessLabel = "Poziție"
+    static let freshnessLiveValue = "în direct"
+    static let freshnessRecentValue = "de acum câteva minute"
+    static let freshnessOldValue = "veche, prietenul s-ar putea să fi plecat"
+    static let directionAhead = "în fața ta"
+    static let directionRight = "în dreapta ta"
+    static let directionBehind = "în spatele tău"
+    static let directionLeft = "în stânga ta"
+    static let directionNorth = "spre nord"
+    static let directionEast = "spre est"
+    static let directionSouth = "spre sud"
+    static let directionWest = "spre vest"
     static let compassNoFriendPosition = "Încă nu avem poziția acestui prieten."
     static let compassNoMyPosition = "Încă nu îți știm poziția. Verifică permisiunea de locație."
     static let compassNoHeadingHint = "Telefonul nu dă direcția. Săgeata arată față de nord."
@@ -49,7 +74,12 @@ enum Strings {
     static let sourceInternet = "internet"
     static let sourceBridge = "prin alt telefon"
     static func accuracy(_ meters: Double) -> String { "±\(Int(meters.rounded())) m" }
-    static func compassArrowLabel(distance: String) -> String { "Săgeată spre prieten, la \(distance)" }
+    /// "Prietenul e în fața ta, la 120 m, poziție veche".
+    static func compassArrowLabel(direction: String, distance: String, freshness: String?) -> String {
+        let base = "Prietenul e \(direction), la \(distance)"
+        guard let freshness else { return base }
+        return "\(base), poziție \(freshness)"
+    }
 
     // Diagnostics
     static let diagnosticsTitle = "Diagnostic"
@@ -77,7 +107,7 @@ enum Strings {
     static let diagSent = "Trimise"
     static let diagReceived = "Primite"
     static let diagRelayed = "Retransmise"
-    static let diagDropped = "Pierdute"
+    static let diagDropped = "Respinse"
     static let diagLastBluetooth = "Ultimul cadru Bluetooth"
     static let diagLastPacket = "Ultimul pachet internet"
     static let diagLastPublish = "Ultima publicare internet"
@@ -124,6 +154,33 @@ enum Strings {
     static let freshRecent = "poziție de acum câteva minute"
     static let freshOld = "poziție veche"
     static let freshUnknown = "fără poziție"
+
+    static func freshnessValue(_ freshness: Freshness) -> String {
+        switch freshness {
+        case .live: freshnessLiveValue
+        case .recent: freshnessRecentValue
+        case .old: freshnessOldValue
+        }
+    }
+
+    /// Where the friend is relative to the way the phone points. `angle` is -180..<180, 0 = ahead.
+    static func direction(relativeAngle angle: Double) -> String {
+        switch abs(angle) {
+        case ..<45: directionAhead
+        case ..<135: angle > 0 ? directionRight : directionLeft
+        default: directionBehind
+        }
+    }
+
+    /// Where the friend is relative to north, for phones that give no heading. `angle` is the bearing.
+    static func direction(bearing angle: Double) -> String {
+        switch (angle + 45).truncatingRemainder(dividingBy: 360) {
+        case ..<90: directionNorth
+        case ..<180: directionEast
+        case ..<270: directionSouth
+        default: directionWest
+        }
+    }
 
     static func source(_ source: Source) -> String {
         switch source {

@@ -1,6 +1,20 @@
 import FriendFinderKit
 import Observation
 
+/// A failed start, as far as the thrown error tells.
+enum StartFailure: Equatable {
+    /// Bluetooth or location was refused; Settings can fix it.
+    case permission
+    case other
+
+    init(_ error: Error) {
+        switch error as? FriendFinderError {
+        case .bluetoothUnauthorized, .locationUnauthorized: self = .permission
+        default: self = .other
+        }
+    }
+}
+
 /// Mirrors the package's streams for SwiftUI and forwards user intents. No logic of its own.
 @MainActor @Observable
 final class AppModel {
@@ -10,6 +24,10 @@ final class AppModel {
     private(set) var diagnostics = Diagnostics()
     /// Romanian message for the last failed action, if any.
     var errorMessage: String?
+    /// Why the last start the user asked for failed, if it did. Shown once, as an alert.
+    var startFailure: StartFailure?
+    /// True while `start()` runs, including while the system permission prompts are up.
+    private(set) var isStarting = false
     /// QR text of the invite being shown, if any.
     var shownInvitePayload: String?
 
@@ -39,13 +57,26 @@ final class AppModel {
         if finder.currentInvite() != nil { start() }
     }
 
-    func start() {
+    /// Called when the app comes to the foreground: a user who fixed a permission or Bluetooth
+    /// in Settings should not have to restart. Silent on failure, because the banner already
+    /// explains what is wrong.
+    func retryStartIfNeeded() {
+        guard finder.currentInvite() != nil, !status.isRunning else { return }
+        start(reportsFailure: false)
+    }
+
+    /// Starts the engine. Does nothing while an earlier start is still in flight.
+    func start(reportsFailure: Bool = true) {
+        guard !isStarting else { return }
+        isStarting = true
         Task {
             do {
                 try await finder.start()
+                startFailure = nil
             } catch {
-                errorMessage = Strings.startFailed
+                if reportsFailure { startFailure = StartFailure(error) }
             }
+            isStarting = false
         }
     }
 

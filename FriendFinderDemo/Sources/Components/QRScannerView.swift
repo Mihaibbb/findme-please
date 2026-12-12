@@ -39,6 +39,7 @@ final class ScannerViewController: UIViewController, @preconcurrency AVCaptureMe
     private let previewLayer = AVCaptureVideoPreviewLayer()
     private var isConfigured = false
     private var didReport = false
+    private var didRequestAccess = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -46,7 +47,6 @@ final class ScannerViewController: UIViewController, @preconcurrency AVCaptureMe
         previewLayer.videoGravity = .resizeAspectFill
         previewLayer.session = box.session
         view.layer.addSublayer(previewLayer)
-        requestAccess()
     }
 
     override func viewDidLayoutSubviews() {
@@ -57,6 +57,14 @@ final class ScannerViewController: UIViewController, @preconcurrency AVCaptureMe
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if isConfigured { box.start() }
+    }
+
+    /// Starts only once the sheet is fully presented, so a failure can dismiss it reliably.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !didRequestAccess else { return }
+        didRequestAccess = true
+        requestAccess()
     }
 
     override func viewWillDisappear(_ animated: Bool) {

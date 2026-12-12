@@ -9,7 +9,7 @@ struct FriendsScreen: View {
         NavigationStack {
             List {
                 if model.friends.isEmpty {
-                    Text(Strings.friendsEmpty).foregroundStyle(.secondary)
+                    emptyState
                 }
                 ForEach(model.friends) { friend in
                     NavigationLink(value: friend.id) {
@@ -17,6 +17,7 @@ struct FriendsScreen: View {
                     }
                 }
             }
+            .connectionBanner(model)
             .navigationTitle(Strings.friendsTitle)
             .navigationDestination(for: FriendID.self) { id in
                 CompassScreen(model: model, friendID: id)
@@ -42,6 +43,22 @@ struct FriendsScreen: View {
                 Button(Strings.cancel, role: .cancel) {}
             } message: {
                 Text(Strings.leaveGroupConfirmMessage)
+            }
+        }
+    }
+}
+
+extension FriendsScreen {
+    /// An empty list means "nobody joined" only when nothing blocks the search.
+    @ViewBuilder
+    fileprivate var emptyState: some View {
+        if model.blocker != nil {
+            Text(Strings.friendsEmptyBlocked).foregroundStyle(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(Strings.friendsEmpty).foregroundStyle(.secondary)
+                Button(Strings.showGroupCode) { model.showGroupCode() }
+                    .buttonStyle(.borderedProminent)
             }
         }
     }
@@ -106,4 +123,14 @@ struct FreshnessDot: View {
 
 #Preview {
     FriendsScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true)))
+}
+
+#Preview("Listă goală") {
+    FriendsScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, hasFriends: false)))
+}
+
+#Preview("Listă goală, Bluetooth oprit") {
+    FriendsScreen(model: AppModel(
+        finder: DemoFriendFinder(name: "Mihai", inGroup: true, hasFriends: false) { $0.bluetooth = .poweredOff }
+    ))
 }

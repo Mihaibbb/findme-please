@@ -25,19 +25,32 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         return invite
     }()
 
+    private let hasFriends: Bool
     private let lock = NSLock()
     private var state: State
 
     /// - Parameters:
     ///   - name: Initial display name; empty shows the name screen.
-    ///   - inGroup: Start already inside a group.
-    init(name: String = "", inGroup: Bool = false) {
+    ///   - inGroup: Start already inside a group, running with every permission granted.
+    ///   - hasFriends: Whether the canned friends are listed.
+    ///   - preset: Adjusts the initial status last, for example to preview a banner state.
+    init(
+        name: String = "",
+        inGroup: Bool = false,
+        hasFriends: Bool = true,
+        preset: (inout FriendFinderStatus) -> Void = { _ in }
+    ) {
         var status = FriendFinderStatus(displayName: name)
         var invite: GroupInvite?
         if inGroup {
             status.group = GroupSummary(tag: GroupTag(rawValue: 0xF00D), myID: myID)
+            status.isRunning = true
+            status.bluetooth = .ready
+            status.location = .whenInUse
             invite = Self.demoInvite
         }
+        preset(&status)
+        self.hasFriends = hasFriends
         state = State(status: status, invite: invite)
     }
 
@@ -82,7 +95,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     // MARK: Streams
 
     var friends: AsyncStream<[FriendState]> {
-        Self.ticking { [self] now in friendStates(at: now) }
+        Self.ticking { [self] now in hasFriends ? friendStates(at: now) : [] }
     }
 
     var me: AsyncStream<SelfState> {
