@@ -147,14 +147,16 @@ struct FriendMapView: View {
                 .overlay {
                     LabelOverlay(
                         proxy: proxy, camera: liveCamera, labels: labels,
-                        me: me.coordinate.map(Self.location), markers: markers
+                        me: me.coordinate.map(Self.location), friends: nearMeFriends, markers: markers
                     )
                 }
                 .overlay {
-                    // A friend next to me is drawn here, moved clear of my dot and my "Tu".
+                    // A friend next to me is drawn here, moved clear of my dot and my "Tu"; friends
+                    // too close to tell apart are one count bubble.
                     NearMeOverlay(
                         proxy: proxy, camera: liveCamera, me: me.coordinate.map(Self.location),
-                        friends: nearMeFriends, selection: selection, onSelect: onSelect, heading: heading
+                        friends: nearMeFriends, selection: selection, onSelect: onSelect, heading: heading,
+                        onZoomIn: zoomIn
                     )
                 }
                 .overlay {
@@ -218,10 +220,10 @@ struct FriendMapView: View {
                             .stroke(place.color.opacity(0.45), lineWidth: 1)
                     }
                     Annotation(place.name, coordinate: Self.location(coordinate), anchor: .center) {
-                        // Invisible while `NearMeOverlay` draws her disc clear of my dot.
+                        // Invisible while `NearMeOverlay` draws her elsewhere.
                         MapFriendDisc(
                             proxy: proxy, camera: liveCamera, me: me.coordinate.map(Self.location),
-                            coordinate: Self.location(coordinate), place: place,
+                            friends: nearMeFriends, place: place,
                             isSelected: selection == .friend(place.id), heading: heading
                         )
                     }
@@ -255,14 +257,14 @@ struct FriendMapView: View {
             guard let coordinate = place.mapCoordinate else { return nil }
             return MapLabel(
                 id: .friend(place.id), coordinate: Self.location(coordinate), offset: FriendMarker.labelOffset,
-                clearsMe: true, isSelected: selection == .friend(place.id),
+                isSelected: selection == .friend(place.id),
                 content: AnyView(FriendNameLabel(place: place, isSelected: selection == .friend(place.id)))
             )
         }
         if case let .place(id) = selection, let spot = spots.first(where: { $0.id == id }) {
             result.append(MapLabel(
                 id: .place(id), coordinate: Self.location(spot.place.coordinate), offset: PlacePin.labelOffset,
-                clearsMe: false, isSelected: true,
+                isSelected: true,
                 content: AnyView(PlaceNameLabel(spot: spot))
             ))
         }
@@ -270,11 +272,21 @@ struct FriendMapView: View {
         return result.sorted { ($0.isSelected ? 1 : 0) < ($1.isSelected ? 1 : 0) }
     }
 
-    /// Every disc and pin, which the labels keep off when they can.
+    /// Every pin, which the labels keep off when they can (the discs are laid out by `DiscArrangement`).
     private var markers: [LabelMarker] {
-        places.compactMap { place in
-            place.mapCoordinate.map { LabelMarker(coordinate: Self.location($0), size: FriendMarker.footprint, clearsMe: true) }
-        } + spots.map { LabelMarker(coordinate: Self.location($0.place.coordinate), size: PlacePin.footprint, clearsMe: false) }
+        spots.map { LabelMarker(coordinate: Self.location($0.place.coordinate), size: PlacePin.footprint) }
+    }
+
+    /// A tap on a count bubble: the map moves to the friends in it and closes in, so they part.
+    private func zoomIn(on coordinate: CLLocationCoordinate2D) {
+        let current = liveCamera.camera
+        withAnimation(.easeInOut(duration: 0.4)) {
+            position = .camera(MapCamera(
+                centerCoordinate: coordinate, distance: max((current?.distance ?? 600) / 3, 120),
+                heading: current?.heading ?? 0, pitch: 0
+            ))
+        }
+        onUserMovedCamera()
     }
 
     /// The discs and pins the crowd badges keep clear of.
@@ -379,8 +391,6 @@ private struct MapLabel: Identifiable {
     let coordinate: CLLocationCoordinate2D
     /// From the marker's centre to the nearest edge of the label, in points.
     let offset: CGFloat
-    /// True for a friend, whose disc is moved clear of my dot (`NearMeOverlay`): the label follows it.
-    let clearsMe: Bool
     /// The selected friend's or place's name: placed first and drawn last.
     let isSelected: Bool
     let content: AnyView
@@ -390,8 +400,6 @@ private struct MapLabel: Identifiable {
 private struct LabelMarker {
     let coordinate: CLLocationCoordinate2D
     let size: CGFloat
-    /// True for a friend's disc, which may have been moved clear of my dot.
-    let clearsMe: Bool
 }
 
 /// A friend with a position, for the discs drawn clear of my dot.
@@ -401,22 +409,58 @@ private struct NearMeFriend: Identifiable {
     var id: FriendID { place.id }
 }
 
-/// Where a friend's disc is drawn: where she is, or, when that is under my dot or my "Tu", moved
-/// straight away from me until it stands clear (`NearMe`).
-private func clearedSpot(of coordinate: CLLocationCoordinate2D, me: CGPoint?, proxy: MapProxy, radius: CGFloat) -> (point: CGPoint, trueCenter: CGPoint, clearance: NearMe.Clearance?)? {
-    guard let raw = proxy.convert(coordinate, to: .local) else { return nil }
-    guard let me else { return (raw, raw, nil) }
-    let clearance = NearMe.cleared(marker: raw, me: me, radius: radius)
-    return (clearance.point, raw, clearance.isDisplaced ? clearance : nil)
+/// Where each friend is drawn, from where each really is on the screen now (`DiscArrangement`).
+private struct FriendArrangement {
+    let friends: [NearMeFriend]
+    let placed: [DiscArrangement.Placed]
+
+    @MainActor
+    init(_ all: [NearMeFriend], me: CGPoint?, proxy: MapProxy) {
+        var kept: [NearMeFriend] = []
+        var points: [CGPoint] = []
+        for friend in all {
+            if let point = proxy.convert(friend.coordinate, to: .local) {
+                kept.append(friend)
+                points.append(point)
+            }
+        }
+        friends = kept
+        placed = DiscArrangement.arrange(points: points, me: me, discRadius: FriendMarker.footprint / 2)
+    }
+
+    func placement(of id: FriendID) -> DiscArrangement.Placed? {
+        guard let index = friends.firstIndex(where: { $0.id == id }) else { return nil }
+        return placed.first { $0.members.contains(index) }
+    }
+
+    /// True when the map's own disc of this friend is not where she is drawn.
+    func isElsewhere(_ id: FriendID) -> Bool {
+        guard let placement = placement(of: id) else { return false }
+        return placement.isBubble || placement.isDisplaced
+    }
+
+    func friendIDs(in placement: DiscArrangement.Placed) -> [FriendID] {
+        placement.members.map { friends[$0].id }
+    }
+
+    /// The average of the members' coordinates, for the camera to close in on.
+    func coordinate(of placement: DiscArrangement.Placed) -> CLLocationCoordinate2D {
+        let members = placement.members.map { friends[$0].coordinate }
+        let count = Double(members.count)
+        return CLLocationCoordinate2D(
+            latitude: members.reduce(0) { $0 + $1.latitude } / count,
+            longitude: members.reduce(0) { $0 + $1.longitude } / count
+        )
+    }
 }
 
 /// A friend's disc as a map annotation: hidden (but still there for taps and VoiceOver) while
-/// `NearMeOverlay` draws it elsewhere, so she is not shown twice.
+/// `NearMeOverlay` draws her elsewhere, so she is not shown twice.
 private struct MapFriendDisc: View {
     let proxy: MapProxy
     let camera: LiveCamera
     let me: CLLocationCoordinate2D?
-    let coordinate: CLLocationCoordinate2D
+    let friends: [NearMeFriend]
     let place: FriendPlace
     let isSelected: Bool
     let heading: HeadingState
@@ -425,15 +469,16 @@ private struct MapFriendDisc: View {
         // Reading the camera makes this view follow every move of the map.
         _ = camera.camera
         let mePoint = me.flatMap { proxy.convert($0, to: .local) }
-        let isMoved = clearedSpot(of: coordinate, me: mePoint, proxy: proxy, radius: FriendMarker.footprint / 2)?.clearance != nil
+        let isMoved = FriendArrangement(friends, me: mePoint, proxy: proxy).isElsewhere(place.id)
         return FriendMarker(place: place, isSelected: isSelected, heading: heading)
             .opacity(isMoved ? 0 : 1)
     }
 }
 
-/// The discs of the friends that stand within my dot and my "Tu", moved clear of them with a thin
-/// line to where they really are. The map's own disc of such a friend stays under my marker, so a
-/// tap on the moved disc selects her the same way.
+/// The friends that are not drawn at their own place by the map: a disc moved clear of my dot and
+/// my "Tu" with a thin line to where she really is, or one count bubble for friends too close to
+/// tell apart (`DiscArrangement`). The map's own disc of such a friend stays where she is, so a tap
+/// on a moved disc selects her the same way; a tap on a bubble closes the map in on them.
 private struct NearMeOverlay: View {
     let proxy: MapProxy
     let camera: LiveCamera
@@ -442,21 +487,39 @@ private struct NearMeOverlay: View {
     let selection: MapSelection?
     let onSelect: (MapSelection?) -> Void
     let heading: HeadingState
+    let onZoomIn: (CLLocationCoordinate2D) -> Void
 
     var body: some View {
         // Reading the camera makes this view follow every move of the map.
         _ = camera.camera
         return GeometryReader { _ in
             let mePoint = me.flatMap { proxy.convert($0, to: .local) }
-            ForEach(friends) { friend in
-                if let spot = clearedSpot(of: friend.coordinate, me: mePoint, proxy: proxy, radius: FriendMarker.footprint / 2),
-                   let clearance = spot.clearance {
+            let arrangement = FriendArrangement(friends, me: mePoint, proxy: proxy)
+            ForEach(arrangement.placed.filter { $0.isBubble || $0.isDisplaced }, id: \.members) { placement in
+                let clearance = NearMe.Clearance(point: placement.center, isDisplaced: true, direction: placement.direction)
+                if placement.isBubble {
+                    let ids = arrangement.friendIDs(in: placement)
+                    let lone = ids.count == 1 ? arrangement.friends[placement.members[0]].place : nil
                     NearMeLeader(
-                        from: spot.trueCenter, clearance: clearance,
+                        from: placement.trueCenter, clearance: clearance, color: lone?.currentColor(at: Date()) ?? .secondary,
+                        discRadius: DiscArrangement.bubbleSize / 2
+                    )
+                    FriendCountBubble(
+                        text: lone?.initials ?? "\(ids.count)", tint: lone?.color,
+                        isSelected: selection.map { selected in ids.contains { .friend($0) == selected } } ?? false
+                    )
+                        .position(placement.center)
+                        .onTapGesture {
+                            if ids.count == 1 { onSelect(.friend(ids[0])) } else { onZoomIn(arrangement.coordinate(of: placement)) }
+                        }
+                } else {
+                    let friend = arrangement.friends[placement.members[0]]
+                    NearMeLeader(
+                        from: placement.trueCenter, clearance: clearance,
                         color: friend.place.currentColor(at: Date()), discRadius: FriendMarker.discSize / 2
                     )
                     FriendMarker(place: friend.place, isSelected: selection == .friend(friend.id), heading: heading)
-                        .position(spot.point)
+                        .position(placement.center)
                         .onTapGesture { onSelect(.friend(friend.id)) }
                         .accessibilityHidden(true)
                 }
@@ -465,12 +528,14 @@ private struct NearMeOverlay: View {
     }
 }
 
-/// The names, over the map, each by its marker and never on my dot or "Tu".
+/// The names, over the map, each by its marker and never on my dot or "Tu". A friend inside a
+/// count bubble has no name here: the bubble stands for them.
 private struct LabelOverlay: View {
     let proxy: MapProxy
     let camera: LiveCamera
     let labels: [MapLabel]
     let me: CLLocationCoordinate2D?
+    let friends: [NearMeFriend]
     let markers: [LabelMarker]
 
     var body: some View {
@@ -479,14 +544,18 @@ private struct LabelOverlay: View {
         // The proxy converts reliably only once the map has its geometry, so inside the reader.
         return GeometryReader { _ in
             let mePoint = me.flatMap { proxy.convert($0, to: .local) }
+            let arrangement = FriendArrangement(friends, me: mePoint, proxy: proxy)
             let markerRects = markers.compactMap { marker in
-                Self.point(of: marker.coordinate, clearsMe: marker.clearsMe, size: marker.size, me: mePoint, proxy: proxy).map {
+                proxy.convert(marker.coordinate, to: .local).map {
                     CGRect(x: $0.x - marker.size / 2, y: $0.y - marker.size / 2, width: marker.size, height: marker.size)
                 }
+            } + arrangement.placed.map { placement in
+                let size = placement.isBubble ? FriendCountBubble.footprint : FriendMarker.footprint
+                return CGRect(x: placement.center.x - size / 2, y: placement.center.y - size / 2, width: size, height: size)
             }
             NameLabelLayout(me: mePoint, markers: markerRects) {
                 ForEach(labels) { label in
-                    if let point = Self.point(of: label.coordinate, clearsMe: label.clearsMe, size: FriendMarker.footprint, me: mePoint, proxy: proxy) {
+                    if let point = point(of: label, arrangement: arrangement) {
                         label.content
                             .labelAnchor(point, gap: label.offset, isPriority: label.isSelected)
                     }
@@ -497,11 +566,12 @@ private struct LabelOverlay: View {
         .accessibilityHidden(true)
     }
 
-    /// Where a marker's centre is drawn: its own place, or, for a friend under my dot, where
-    /// `NearMeOverlay` puts her disc.
-    private static func point(of coordinate: CLLocationCoordinate2D, clearsMe: Bool, size: CGFloat, me: CGPoint?, proxy: MapProxy) -> CGPoint? {
-        guard clearsMe else { return proxy.convert(coordinate, to: .local) }
-        return clearedSpot(of: coordinate, me: me, proxy: proxy, radius: size / 2)?.point
+    /// Where a label's marker is drawn: a friend's disc where `DiscArrangement` puts it (no label
+    /// at all for a friend inside a bubble), a pin where it is.
+    private func point(of label: MapLabel, arrangement: FriendArrangement) -> CGPoint? {
+        guard case let .friend(id) = label.id else { return proxy.convert(label.coordinate, to: .local) }
+        guard let placement = arrangement.placement(of: id), !placement.isBubble else { return nil }
+        return placement.center
     }
 }
 
