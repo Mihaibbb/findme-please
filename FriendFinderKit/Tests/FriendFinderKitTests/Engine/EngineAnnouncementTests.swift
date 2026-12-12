@@ -389,30 +389,43 @@ enum AnnouncementTestSupport {
         let online = h.makeNode("online", venue: true)
         let offline = h.makeNode("offline")
         let venue = try #require(online.venue)
-        let parts = try Support.parts(id: 0xb4c0, text: AnnouncementFixtures.fourPartText, issuedAt: h.clock.now())
-        venue.announcementsAnswer = [parts]
         let atOnline = AnnouncementEventReader(online.engine)
         let atOffline = AnnouncementEventReader(offline.engine)
         try await offline.engine.start()
         try await online.engine.start()
-        // The fetch may land before or after the link is up: either the fresh parts or the
-        // link-up catch-up carry them, never both.
         h.network.connect(online.link, offline.link)
+        // The first fetch (empty) runs in a task: settled here with the link up, so the
+        // announcement below can only come with a later fetch, over a link already ready.
         await h.settleAsync()
+        #expect(venue.calls(.announcements).count == 1)
+        #expect(Support.announcementFrames(from: online.link, to: offline.link).isEmpty)
 
+        let parts = try Support.parts(id: 0xb4c0, text: AnnouncementFixtures.fourPartText, issuedAt: h.clock.now())
+        venue.announcementsAnswer = [parts]
+        await h.advanceAsync(31) // the next fetch, well before the first re-send round
+        #expect(venue.calls(.announcements).count == 2)
         let shown = try #require(online.engine.currentAnnouncements().first)
         #expect(shown.text == AnnouncementFixtures.fourPartText)
         #expect(await atOnline.read() == [shown])
         #expect(offline.engine.currentAnnouncements() == [shown])
         #expect(await atOffline.read() == [shown])
         #expect(offline.venue == nil)
-        let frames = Support.announcementFrames(from: online.link, to: offline.link)
-        #expect(frames.map(\.payload) == parts)
+        // The fresh parts went out at once, each exactly once, and nothing else.
+        #expect(Support.announcementFrames(from: online.link, to: offline.link).map(\.payload) == parts)
+
+        // A phone without internet that links later gets them from the link-up catch-up.
+        let late = h.makeNode("late")
+        try await late.engine.start()
+        h.network.connect(online.link, late.link)
+        h.settle()
+        #expect(late.engine.currentAnnouncements() == [shown])
+        #expect(Support.announcementFrames(from: online.link, to: late.link).map(\.payload) == parts)
 
         // The next fetch brings the same parts: nothing new goes out.
         await h.advanceAsync(31)
-        #expect(venue.calls(.announcements).count >= 2)
+        #expect(venue.calls(.announcements).count == 3)
         #expect(Support.announcementFrames(from: online.link, to: offline.link).count == parts.count)
+        #expect(Support.announcementFrames(from: online.link, to: late.link).count == parts.count)
         #expect(online.engine.currentAnnouncementCounters().duplicates == parts.count)
         // And nothing the backend sent unsigned or forged is shown.
         venue.announcementsAnswer = [try Support.parts(id: 0xbad, issuedAt: h.clock.now(), code: Support.otherCode)]

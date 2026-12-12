@@ -49,9 +49,11 @@ public protocol FriendFinder: AnyObject, Sendable {
     /// `pingReceived` arrives when a friend pings this device, at most once per friend per
     /// 10 seconds, with the friend's name as known so far (empty when no profile has
     /// arrived yet); a ping sent more than 30 seconds before it arrives is ignored.
-    /// `announcementReceived` arrives once per organizer announcement, when it becomes
-    /// complete and verified on this device (never for one this device sent). Events are not
-    /// replayed to a stream opened later.
+    /// `announcementReceived` arrives once per organizer announcement per install, relaunches
+    /// included, when it becomes complete and verified on this device (never for one this
+    /// device sent); while the stored state cannot be read it waits until it can. Events are
+    /// not replayed to a stream opened later. Each stream keeps up to 128 events its reader
+    /// has not taken yet, enough for a full store of announcements arriving at once.
     var events: AsyncStream<FriendFinderEvent> { get }
 
     /// Permissions, connectivity and group status. A new stream on each access.
@@ -131,11 +133,13 @@ public protocol FriendFinder: AnyObject, Sendable {
     /// Returns true when the public key derived from `code` equals
     /// `FriendFinderConfiguration.organizerPublicKeyHex`; false otherwise, and always false
     /// without a configured key. The unlocked state is remembered across launches until
-    /// `lockOrganizer()`, and shows as `FriendFinderStatus.isOrganizer`. The code is never
-    /// logged or sent anywhere.
+    /// `lockOrganizer()`, and shows as `FriendFinderStatus.isOrganizer`; a launch whose
+    /// configured key does not match leaves organizer mode off but keeps the code. The code is
+    /// never logged or sent anywhere.
     func unlockOrganizer(code: String) -> Bool
 
-    /// Leaves organizer mode and forgets the stored organizer credentials on this phone.
+    /// Leaves organizer mode and forgets the stored organizer credentials on this phone. The
+    /// only call that erases them.
     func lockOrganizer()
 
     /// Signs and sends an organizer announcement to every phone, over Bluetooth and, when there
@@ -154,19 +158,24 @@ public protocol FriendFinder: AnyObject, Sendable {
 
     /// Creates (`id == nil`) or replaces the place `id`. Organizer only; needs the backend.
     /// - Returns: The place id, 16 lowercase hex characters.
-    /// - Throws: `VenueError.notOrganizer` unless organizer mode is unlocked;
-    ///   `.invalidPlace` when `PlaceDraft.validated()` refuses the draft; `.unavailable` with no
-    ///   venue service or when the backend cannot be reached.
+    /// - Throws: checked in this order: `VenueError.notOrganizer` unless organizer mode is
+    ///   unlocked (also with no venue service); then `.invalidPlace` when
+    ///   `PlaceDraft.validated()` refuses the draft; then `.unavailable` with no venue service
+    ///   or when the backend cannot be reached.
     func savePlace(_ draft: PlaceDraft, id: String?) async throws -> String
 
     /// Deletes the place `id`. Organizer only; needs the backend.
-    /// - Throws: `VenueError.notOrganizer`, `.unavailable` as for `savePlace(_:id:)`.
+    /// - Throws: checked in this order: `VenueError.notOrganizer` unless organizer mode is
+    ///   unlocked (also with no venue service); then `.unavailable` with no venue service; then
+    ///   `.invalidPlace` when `id` is not 16 lowercase hex characters; `.unavailable` when the
+    ///   backend cannot be reached.
     func deletePlace(id: String) async throws
 
     /// Anonymous totals for the organizer's dashboard: the organizer sees totals, never people.
     /// Organizer only; needs the backend.
-    /// - Throws: `VenueError.notOrganizer` unless organizer mode is unlocked; `.unavailable`
-    ///   with no venue service or when the backend cannot be reached.
+    /// - Throws: checked in this order: `VenueError.notOrganizer` unless organizer mode is
+    ///   unlocked (also with no venue service); then `.unavailable` with no venue service or
+    ///   when the backend cannot be reached.
     func venueStats() async throws -> VenueStats
 
     /// Sets a meeting point for the group.

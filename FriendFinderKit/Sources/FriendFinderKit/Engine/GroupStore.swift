@@ -22,6 +22,13 @@ struct PersistedState: Codable, Equatable, Sendable {
         var name: String
     }
 
+    /// An announcement this install already reported (`announcementReceived`) or sent itself.
+    struct NotifiedAnnouncement: Codable, Equatable, Sendable {
+        var id: UInt64
+        /// After this the announcement is refused anyway, so the entry may be dropped.
+        var expiresAt: Date
+    }
+
     var displayName: String
     var group: Group?
     var knownFriends: [KnownFriend]
@@ -38,6 +45,10 @@ struct PersistedState: Codable, Equatable, Sendable {
     /// `lockOrganizer()`. Absent (nil) means organizer mode is locked, so a blob written
     /// before organizer mode decodes as locked. A secret: never log it.
     var organizerCode: String?
+    /// Announcements already reported or sent here, so each is reported once per install.
+    /// Bounded (`FriendFinderEngine.maxNotifiedAnnouncements`); empty when missing, so a
+    /// blob written before this field decodes with nothing notified.
+    var notifiedAnnouncements: [NotifiedAnnouncement]
 
     init(
         displayName: String = "",
@@ -47,7 +58,8 @@ struct PersistedState: Codable, Equatable, Sendable {
         sharingFlipsAt: Date? = nil,
         wasRunning: Bool = false,
         crowdSharing: Bool = false,
-        organizerCode: String? = nil
+        organizerCode: String? = nil,
+        notifiedAnnouncements: [NotifiedAnnouncement] = []
     ) {
         self.displayName = displayName
         self.group = group
@@ -57,6 +69,7 @@ struct PersistedState: Codable, Equatable, Sendable {
         self.wasRunning = wasRunning
         self.crowdSharing = crowdSharing
         self.organizerCode = organizerCode
+        self.notifiedAnnouncements = notifiedAnnouncements
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -68,6 +81,7 @@ struct PersistedState: Codable, Equatable, Sendable {
         case wasRunning
         case crowdSharing
         case organizerCode
+        case notifiedAnnouncements
     }
 
     init(from decoder: Decoder) throws {
@@ -81,6 +95,9 @@ struct PersistedState: Codable, Equatable, Sendable {
         wasRunning = try container.decodeIfPresent(Bool.self, forKey: .wasRunning) ?? defaults.wasRunning
         crowdSharing = try container.decodeIfPresent(Bool.self, forKey: .crowdSharing) ?? defaults.crowdSharing
         organizerCode = try container.decodeIfPresent(String.self, forKey: .organizerCode)
+        notifiedAnnouncements = try container.decodeIfPresent(
+            [NotifiedAnnouncement].self, forKey: .notifiedAnnouncements
+        ) ?? defaults.notifiedAnnouncements
     }
 }
 
