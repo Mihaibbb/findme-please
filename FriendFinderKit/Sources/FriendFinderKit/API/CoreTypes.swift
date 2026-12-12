@@ -78,3 +78,29 @@ extension UInt64 {
         return String(repeating: "0", count: 16 - hex.count) + hex
     }
 }
+
+/// What one member shows another, as a QR code, to let them into the group.
+/// The QR text form and its parsing live in `Crypto/GroupInvite+QR.swift`.
+public struct GroupInvite: Sendable, Equatable {
+    /// The 32-byte group key. Never log it and never send it anywhere but the QR code.
+    let groupKey: Data
+
+    /// Name of the member who showed the invite, for "You joined Ana's group".
+    public let inviterName: String
+
+    init(groupKey: Data, inviterName: String) {
+        self.groupKey = groupKey
+        self.inviterName = inviterName
+    }
+}
+
+public enum FriendFinderError: Error, Sendable, Equatable {
+    /// The scanned text is not a valid invite.
+    case invalidInvite
+    /// The operation needs a group, and this phone is in none.
+    case noGroup
+    /// Bluetooth permission was refused.
+    case bluetoothUnauthorized
+    /// Location permission was refused.
+    case locationUnauthorized
+}
