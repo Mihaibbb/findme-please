@@ -139,6 +139,8 @@ The opaque `packet` given to `InternetTransport.publish(_:group:)`:
 
 `group` is the `GroupTag` found in the frame payload. `hello` and `announcement` frames are never published.
 
+The backend in `backend/` stores a packet once per `group` (DECISIONS 55): two packets are the same when their bytes differ at most in bit 0 of `flags`. A later copy with bit 0 set is dropped. A later copy with bit 0 clear replaces a stored copy with bit 0 set and is returned again, with its own receive time. A server that keeps every copy is still correct; it only stores and sends more.
+
 ## 8. Invite (QR text)
 
 `ffk1:` followed by unpadded base64url of:

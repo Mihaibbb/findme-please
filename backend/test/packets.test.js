@@ -27,18 +27,19 @@ test('packet round trip keeps the exact bytes', async () => {
 test('since filters inclusively and packets come oldest first', async () => {
   const t = tag(0x101);
   const start = s.clock.t;
+  // 'a', 'b', 'e': no two differ only in bit 0 of the first byte (the bridged flag).
   await postPacket(s.base, t, Buffer.from('a'));
   s.advance(1000);
   await postPacket(s.base, t, Buffer.from('b'));
   s.advance(1000);
-  await postPacket(s.base, t, Buffer.from('c'));
+  await postPacket(s.base, t, Buffer.from('e'));
   const decode = (body) => body.packets.map((p) => Buffer.from(p, 'base64').toString());
-  assert.deepEqual(decode((await getPackets(s.base, t, start)).body), ['a', 'b', 'c']);
-  assert.deepEqual(decode((await getPackets(s.base, t, start + 1000)).body), ['b', 'c']);
-  assert.deepEqual(decode((await getPackets(s.base, t, start + 1001)).body), ['c']);
+  assert.deepEqual(decode((await getPackets(s.base, t, start)).body), ['a', 'b', 'e']);
+  assert.deepEqual(decode((await getPackets(s.base, t, start + 1000)).body), ['b', 'e']);
+  assert.deepEqual(decode((await getPackets(s.base, t, start + 1001)).body), ['e']);
   assert.deepEqual(decode((await getPackets(s.base, t, start + 5000)).body), []);
   // A bad "since" means the last 600 s.
-  assert.deepEqual(decode((await getPackets(s.base, t, 'abc')).body), ['a', 'b', 'c']);
+  assert.deepEqual(decode((await getPackets(s.base, t, 'abc')).body), ['a', 'b', 'e']);
   // Unknown tag: empty list.
   assert.deepEqual((await getPackets(s.base, tag(0xdead), 0)).body.packets, []);
 });
@@ -84,8 +85,8 @@ test('per-tag cap keeps the newest 500, all of which a response can hold', async
   const t = tag(0x104);
   const store = s.app.packets;
   for (let i = 0; i < 2005; i++) store.add(t, Buffer.from(String(i)));
-  assert.equal(store.tags.get(t).length, 500);
-  assert.equal(store.tags.get(t)[0].data.toString(), '1505');
+  assert.equal(store.tags.get(t).entries.length, 500);
+  assert.equal(store.tags.get(t).entries[0].data.toString(), '1505');
   const { body } = await getPackets(s.base, t, 0);
   assert.equal(body.packets.length, 500);
   // Everything held, oldest first.
