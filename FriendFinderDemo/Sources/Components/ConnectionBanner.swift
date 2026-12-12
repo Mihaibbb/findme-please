@@ -59,7 +59,7 @@ struct ConnectionBanner: View {
                     EmptyView()
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.ffGlass)
             .padding(.horizontal)
             .padding(.vertical, 10)
             .background(.orange.opacity(0.25))

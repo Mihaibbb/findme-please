@@ -342,7 +342,7 @@ private struct MeetingPointCard: View {
                 .fixedSize()
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.ffProminent)
         .controlSize(compact ? .regular : .large)
     }
 
@@ -353,7 +353,7 @@ private struct MeetingPointCard: View {
                 .fixedSize()
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.ffGlass)
         .controlSize(compact ? .regular : .large)
     }
 }
@@ -380,7 +380,7 @@ struct MeetingPointCompassScreen: View {
                             .font(.title3)
                             .multilineTextAlignment(.center)
                         Button(Strings.compassBack) { dismiss() }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.ffProminent)
                             .controlSize(.large)
                     }
                     .padding(.top, 40)

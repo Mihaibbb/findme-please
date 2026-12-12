@@ -108,8 +108,7 @@ struct OrganizerPresetsSection: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(.vertical, 4)
         }
-        .buttonStyle(.bordered)
-        .tint(preset.kind.color)
+        .buttonStyle(.ffGlass)
         .accessibilityHint(preset == .scheduleChange
             ? OrganizerStrings.presetScheduleChangeHint
             : OrganizerStrings.presetHint(preset.title))
