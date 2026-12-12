@@ -351,6 +351,13 @@ final class CrowdWorld {
 
     // MARK: Counts
 
+    @Test func fetchCoversTheLargestSquareTheBackendAllows() {
+        // 40 cells on each side is the backend's upper bound (`GET /v1/crowd/cells`, radius 1...40):
+        // about 2 km each way, so the layer reaches the whole venue.
+        #expect(CrowdConfig.standard.fetchRadius == 40)
+        #expect(CrowdConfig.standard.fetchInterval == 30)
+    }
+
     @Test func fetchesEveryThirtySecondsAroundTheCurrentCell() async {
         let world = World()
         world.reporter.start()
@@ -360,7 +367,7 @@ final class CrowdWorld {
         await world.settle()
         await world.advance(95)
         #expect(world.countsTimes == [10, 40, 70, 100])
-        #expect(world.service.countsCalls.allSatisfy { $0.radius == 20 && $0.cell == CrowdCell.containing(World.home) })
+        #expect(world.service.countsCalls.allSatisfy { $0.radius == 40 && $0.cell == CrowdCell.containing(World.home) })
         world.fix(World.away)
         await world.advance(30)
         #expect(world.service.countsCalls.last?.cell == CrowdCell.containing(World.away))

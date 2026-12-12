@@ -20,6 +20,19 @@ struct QRScreen: View {
     @State private var scanMessage: String?
     @State private var rearmToken = 0
     @State private var rearmTask: Task<Void, Never>?
+    /// The codes that were dealt with and must not be dealt with again while the camera still
+    /// sees them, each with when the camera last reported it: one that is not valid, one of the
+    /// group this phone is in, one that failed, or one the person refused. Every code of this
+    /// scanning session is remembered, not only the last: with two codes in view, the scanner
+    /// would otherwise go back and forth between them and ask about each one again every time.
+    /// Without it the scanner would read the same code again at once and the same message or
+    /// question would come back in a loop.
+    @State private var ignored: [String: Date] = [:]
+
+    /// A code the camera has not reported for this long counts as new when it comes back.
+    private static let ignoreGap: TimeInterval = 3
+    /// How soon the scanner looks again after a code it is told to ignore.
+    private static let ignoredRescan: Duration = .milliseconds(500)
 
     private struct PendingJoin: Identifiable {
         let id = UUID()
@@ -43,7 +56,7 @@ struct QRScreen: View {
                         .padding(.bottom, 8)
                         .background(.bar)
                 }
-                .navigationTitle(mode == .scan ? Strings.scanTitle : Strings.groupCodeTitle)
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -64,10 +77,18 @@ struct QRScreen: View {
             presenting: pendingJoin
         ) { pending in
             Button(Strings.qrReplaceConfirm, role: .destructive) { complete(join: pending.text) }
-            Button(Strings.qrReplaceKeep, role: .cancel) { scheduleRearm(after: .zero) }
+            Button(Strings.qrReplaceKeep, role: .cancel) {
+                ignore(pending.text)
+                scheduleRearm(after: Self.ignoredRescan)
+            }
         } message: { pending in
             Text(Strings.qrReplaceMessage(inviter: pending.inviterName))
         }
+    }
+
+    private var title: String {
+        if mode == .scan { return Strings.scanTitle }
+        return model.status.group == nil ? Strings.qrNoGroupNavTitle : Strings.groupCodeTitle
     }
 
     @ViewBuilder
@@ -91,13 +112,28 @@ struct QRScreen: View {
 
     // MARK: Scanning
 
+    /// Remembers that the camera sees `text` now, so it is not dealt with again until it has been
+    /// out of sight for `ignoreGap`.
+    private func ignore(_ text: String) {
+        let now = Date()
+        // A code out of sight for `ignoreGap` counts as new again, so its entry is not needed.
+        ignored = ignored.filter { now.timeIntervalSince($0.value) < Self.ignoreGap }
+        ignored[text] = now
+    }
+
     private func handle(scanned text: String) {
+        if let lastSeen = ignored[text], Date().timeIntervalSince(lastSeen) < Self.ignoreGap {
+            ignore(text)
+            scheduleRearm(after: Self.ignoredRescan)
+            return
+        }
         let invite: GroupInvite
         do {
             invite = try GroupInvite(qrPayload: text)
         } catch {
             scanMessage = Strings.invalidInvite
-            scheduleRearm(after: .seconds(1.5))
+            ignore(text)
+            scheduleRearm(after: Self.ignoredRescan)
             return
         }
         guard model.status.group != nil else {
@@ -106,7 +142,8 @@ struct QRScreen: View {
         }
         if invite == model.finder.currentInvite() {
             scanMessage = Strings.qrAlreadyInGroup
-            scheduleRearm(after: .seconds(1.5))
+            ignore(text)
+            scheduleRearm(after: Self.ignoredRescan)
         } else {
             pendingJoin = PendingJoin(text: text, inviterName: invite.inviterName)
         }
@@ -119,12 +156,13 @@ struct QRScreen: View {
         } else {
             scanMessage = model.errorMessage ?? Strings.joinFailed
             model.errorMessage = nil
-            scheduleRearm(after: .seconds(1.5))
+            ignore(text)
+            scheduleRearm(after: Self.ignoredRescan)
         }
     }
 
-    /// The scanner reports one code and stops; this lets it look again, after a pause so the same
-    /// code is not read in a loop.
+    /// The scanner reports one code and stops; this lets it look again. A code it reads again is
+    /// answered by `ignored`, not by a pause.
     private func scheduleRearm(after delay: Duration) {
         rearmTask?.cancel()
         rearmTask = Task { @MainActor in

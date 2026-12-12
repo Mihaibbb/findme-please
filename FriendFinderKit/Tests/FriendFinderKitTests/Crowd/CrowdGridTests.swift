@@ -226,4 +226,32 @@ import Testing
         #expect(snapshot.updatedAt == updatedAt)
         #expect(CrowdSnapshot.empty.cells.isEmpty && CrowdSnapshot.empty.total == 0 && CrowdSnapshot.empty.updatedAt == nil)
     }
+
+    @Test func aWideAreaDoesNotMakeEveryCellLookQuiet() {
+        // 3000 phones over a 4 km square: the busiest cell holds 1.3 % of them, which the plain
+        // share would call quiet. Measured against four busiest cells it is still the hotspot.
+        let counts = CrowdCounts(
+            total: 3_000,
+            cells: [40, 20, 8, 3].enumerated().map { .init(cell: CrowdCell(row: 0, col: $0.offset), count: $0.element) },
+            serverTime: Date(timeIntervalSince1970: 1_000)
+        )
+        let snapshot = CrowdSnapshot(counts: counts, updatedAt: Date(timeIntervalSince1970: 2_000))
+        #expect(snapshot.cells.map(\.level) == [.packed, .busy, .moderate, .quiet])
+        // The count shown to the person stays the real total.
+        #expect(snapshot.total == 3_000)
+    }
+
+    @Test func referenceTotalOnlyShrinksForWideAreas() {
+        // Concentrated or small areas are judged against their whole total, as before.
+        #expect(CrowdLevel.referenceTotal(areaTotal: 80, busiestCell: 22) == 80)
+        #expect(CrowdLevel.referenceTotal(areaTotal: 20, busiestCell: 5) == 20)
+        #expect(CrowdLevel.referenceTotal(areaTotal: 0, busiestCell: 0) == 0)
+        // A wide area: four times the busiest cell, but never below four times the floor of 20.
+        #expect(CrowdLevel.referenceTotal(areaTotal: 3_000, busiestCell: 40) == 160)
+        #expect(CrowdLevel.referenceTotal(areaTotal: 3_000, busiestCell: 6) == 80)
+        // The busiest cell of a wide, thin area is packed only when it holds the floor's worth.
+        let thin = CrowdLevel.referenceTotal(areaTotal: 3_000, busiestCell: 6)
+        #expect(CrowdCellState(cell: CrowdCell(row: 0, col: 0), count: 6, total: thin).level == .moderate)
+        #expect(CrowdCellState(cell: CrowdCell(row: 0, col: 0), count: 20, total: thin).level == .packed)
+    }
 }

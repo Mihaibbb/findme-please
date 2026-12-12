@@ -137,6 +137,19 @@ public enum CrowdLevel: Int, Sendable, Comparable, CaseIterable {
     public static let moderateShare: Double = 0.05
     /// A cell with fewer phones than this is always `quiet`, whatever its share.
     public static let minimumCountAboveQuiet = 2
+    /// A busiest cell with fewer phones than this is measured as if it held this many.
+    public static let peakFloor = 20
+
+    /// The total a cell's share is measured against. The area total, unless the area is so wide
+    /// that even its busiest cell holds less than `packedShare` of it: then four times the busiest
+    /// cell (never less than four times `peakFloor`), so the busiest spot of a large area is still
+    /// `packed` and a spot half as busy is still `busy`, instead of every cell looking quiet.
+    /// Never above `areaTotal`, so a small or concentrated area is judged exactly as before.
+    public static func referenceTotal(areaTotal: Int, busiestCell: Int) -> Int {
+        guard areaTotal > 0 else { return 0 }
+        let peak = max(busiestCell, peakFloor)
+        return min(areaTotal, Int((1 / packedShare).rounded()) * peak)
+    }
 
     /// The level of a cell holding `count` phones out of `share` of the area total.
     /// The only place levels are decided.
@@ -160,13 +173,14 @@ public struct CrowdCellState: Sendable, Equatable, Identifiable {
     public let cell: CrowdCell
     /// Distinct phones counted in the cell.
     public let count: Int
-    /// `count` divided by the area total, in 0...1.
+    /// `count` divided by the total it is measured against (the area total, or less for a wide
+    /// area, see `CrowdLevel.referenceTotal`), in 0...1.
     public let share: Double
     public let level: CrowdLevel
 
     public var id: CrowdCell { cell }
 
-    /// Derives `share` and `level` from `count` and the area `total`.
+    /// Derives `share` and `level` from `count` and the `total` to measure against.
     public init(cell: CrowdCell, count: Int, total: Int) {
         let share = total > 0 ? min(1, max(0, Double(count) / Double(total))) : 0
         self.cell = cell
@@ -199,9 +213,11 @@ public struct CrowdSnapshot: Sendable, Equatable {
     /// or less are left out.
     public init(counts: CrowdCounts, updatedAt: Date) {
         let total = max(0, counts.total)
+        let busiest = counts.cells.map(\.count).max() ?? 0
+        let reference = CrowdLevel.referenceTotal(areaTotal: total, busiestCell: busiest)
         let states = counts.cells
             .filter { $0.count > 0 }
-            .map { CrowdCellState(cell: $0.cell, count: $0.count, total: total) }
+            .map { CrowdCellState(cell: $0.cell, count: $0.count, total: reference) }
             .sorted { lhs, rhs in
                 if lhs.count != rhs.count { return lhs.count > rhs.count }
                 if lhs.cell.row != rhs.cell.row { return lhs.cell.row < rhs.cell.row }
