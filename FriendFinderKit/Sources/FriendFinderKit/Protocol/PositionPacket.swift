@@ -23,7 +23,7 @@ struct PositionPacket: Equatable, Sendable {
 
     enum State: Equatable, Sendable {
         case fix(Fix)
-        case noFix      // flags bit 1
+        case noFix      // flags bit 1, or no flag and fixTime 0
         case paused     // flags bit 0 (wins if both bits are set)
     }
 
@@ -91,7 +91,8 @@ struct PositionPacket: Equatable, Sendable {
 
         if flags & Self.pausedFlag != 0 {
             state = .paused
-        } else if flags & Self.noFixFlag != 0 {
+        } else if flags & Self.noFixFlag != 0 || time == 0 {
+            // A fix with fixTime 0 would show as a position from 1970: treat it as none.
             state = .noFix
         } else {
             let lat = Double(latitude) / Self.degreeScale

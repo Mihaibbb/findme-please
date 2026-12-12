@@ -1,6 +1,9 @@
 // Adapted from Bitchat (Unlicense): bitchat/Utils/BoundedCache.swift @ 669d5ea
 //
-// Unchanged apart from this comment.
+// Changes: removed the members this package never calls (`allValues`,
+// `value(for:now:)`, `contains(_:now:)`, `remove`, `mutateAllValues`,
+// `pruneExpired(now:)`, `shrinkIfOversized`, `historyCountForTesting`) and the
+// `force` flag of `compactIfNeeded`, which only `shrinkIfOversized` set.
 
 //
 // BoundedCache.swift
@@ -49,14 +52,6 @@ struct BoundedCache<Key: Hashable, Value> {
         storage.count
     }
 
-    var allValues: [Key: Value] {
-        storage.mapValues(\.value)
-    }
-
-    func value(for key: Key, now: Date? = nil) -> Value? {
-        value(for: key, nowSeconds: now?.timeIntervalSinceReferenceDate)
-    }
-
     @inline(__always)
     func value(for key: Key, nowSeconds: TimeInterval?) -> Value? {
         guard let entry = storage[key] else { return nil }
@@ -67,12 +62,7 @@ struct BoundedCache<Key: Hashable, Value> {
         return entry.value
     }
 
-    func contains(_ key: Key, now: Date? = nil) -> Bool {
-        value(for: key, nowSeconds: now?.timeIntervalSinceReferenceDate) != nil
-    }
-
-    /// Same as `contains(_:now:)` for callers that already hold a
-    /// `CFAbsoluteTime`, which is what `MessageDeduplicator` stores.
+    /// For callers that hold a `CFAbsoluteTime`, which is what `MessageDeduplicator` stores.
     func contains(_ key: Key, nowSeconds: TimeInterval) -> Bool {
         value(for: key, nowSeconds: nowSeconds) != nil
     }
@@ -147,27 +137,10 @@ struct BoundedCache<Key: Hashable, Value> {
         return !wasPresent
     }
 
-    @discardableResult
-    mutating func remove(_ key: Key) -> Value? {
-        storage.removeValue(forKey: key)?.value
-    }
-
-    mutating func mutateAllValues(_ body: (inout Value) -> Void) {
-        var index = storage.startIndex
-        while index < storage.endIndex {
-            body(&storage.values[index].value)
-            storage.formIndex(after: &index)
-        }
-    }
-
     mutating func removeAll(keepingCapacity: Bool = false) {
         storage.removeAll(keepingCapacity: keepingCapacity)
         order.removeAll(keepingCapacity: keepingCapacity)
         head = 0
-    }
-
-    mutating func pruneExpired(now: Date) {
-        pruneExpiredFast(nowSeconds: now.timeIntervalSinceReferenceDate)
     }
 
     @inline(__always)
@@ -201,13 +174,6 @@ struct BoundedCache<Key: Hashable, Value> {
         compactIfNeeded()
     }
 
-    mutating func shrinkIfOversized() {
-        compactIfNeeded(force: true)
-        if order.capacity > capacity * 2 && order.count < capacity {
-            order = Array(order)
-        }
-    }
-
     private mutating func evictIfNeeded() {
         while storage.count > capacity, head < order.count {
             let item = order[head]
@@ -224,12 +190,7 @@ struct BoundedCache<Key: Hashable, Value> {
         }
     }
 
-    /// Exposed for tests verifying that hot-key refreshes keep history bounded.
-    var historyCountForTesting: Int {
-        order.count
-    }
-
-    private mutating func compactIfNeeded(force: Bool = false) {
+    private mutating func compactIfNeeded() {
         while head < order.count {
             let item = order[head]
             if let entry = storage[item.key], entry.seq == item.seq {
@@ -248,7 +209,7 @@ struct BoundedCache<Key: Hashable, Value> {
             return
         }
         guard head > 0 else { return }
-        if force || (head >= 32 && head &* 2 >= order.count) {
+        if head >= 32 && head &* 2 >= order.count {
             order.removeFirst(head)
             head = 0
         }

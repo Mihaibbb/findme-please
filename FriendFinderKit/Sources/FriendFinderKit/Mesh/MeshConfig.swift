@@ -11,8 +11,13 @@ struct MeshConfig: Sendable {
     /// Bitchat: `TransportConfig.bleMaxTimestampSkewMs` (120 000 ms).
     var maxTimestampSkewMillis: UInt64 = 120_000
 
-    /// Dedup cache size. Bitchat: `TransportConfig.messageDedupMaxCount`.
-    var dedupMaxCount: Int = 1000
+    /// Dedup cache size. Bitchat: `TransportConfig.messageDedupMaxCount` (1000), far too
+    /// small here: a frame stays valid for the whole 240 s skew window (rule 3), and one
+    /// link may deliver up to `inboundBurst + inboundFramesPerSecond * 240` = 14 520 frames
+    /// in that time. 2^14 keeps a live entry from being evicted by one flooding link, so a
+    /// replay inside the window is still a duplicate. Keys are 24-byte `MeshMessageID`s;
+    /// the full cache costs about 3 MB (dictionary plus eviction history).
+    var dedupMaxCount: Int = 16_384
 
     /// Dedup cache entry lifetime. Bitchat: `TransportConfig.messageDedupMaxAgeSeconds`.
     var dedupMaxAge: TimeInterval = 300
@@ -55,10 +60,37 @@ struct MeshConfig: Sendable {
     /// `scheduledRelays.removeAllIfOverCapacity(512)` in BLEService+Maintenance.swift.
     var maxScheduledRelays: Int = 512
 
-    /// Per-link inbound token bucket. New: Bitchat has no equivalent, because it
-    /// does not relay unsigned frames (docs/PLAN.md D6).
-    var inboundFramesPerSecond: Double = 20
-    var inboundBurst: Double = 40
+    /// Per-link inbound token bucket: frames over it are dropped before decoding.
+    /// New: Bitchat has no equivalent, because it does not relay unsigned frames
+    /// (docs/PLAN.md D6). Sized above honest traffic in a crowd: a neighbour relays
+    /// every member's frames to us, and 50 phones sending a position every 3 s plus
+    /// catch-up frames on new links come to roughly 20–30 frames/s on one link.
+    var inboundFramesPerSecond: Double = 60
+    var inboundBurst: Double = 120
+
+    /// Relay budget per ingress link: an accepted frame over it is still delivered
+    /// upward but not relayed, so one flooding neighbour cannot fill every other
+    /// link. New, not from Bitchat.
+    var relayFramesPerSecondPerLink: Double = 20
+    var relayBurstPerLink: Double = 40
+
+    /// Relay budget per originating `senderID`, on top of the per-link one. An honest
+    /// phone sends a position every 3 s, a profile with every 20th, and a position and
+    /// a profile per new link; 2 frames/s with a burst of 6 covers that with room to
+    /// spare. New, not from Bitchat.
+    var relayFramesPerSecondPerSender: Double = 2
+    var relayBurstPerSender: Double = 6
+
+    /// Most senders whose relay budget is tracked; the least recently used is evicted
+    /// (a sender seen again starts with a full bucket).
+    var maxRelaySendersTracked: Int = 512
+
+    /// Shortest time between two accepted session changes in `hello` on one link
+    /// that is already bound. Repeats within it are ignored, so a link cannot cause
+    /// a storm of `.ready` (each makes the engine send two frames). A phone relaunched
+    /// by iOS state restoration can still come back on the same link with a new
+    /// session. New, not from Bitchat.
+    var minSessionChangeInterval: TimeInterval = 5
 
     /// WIRE_FORMAT §1. Bitchat has no equivalent: it fragments instead.
     var maxFrameSize: Int = MeshFrame.maxEncodedSize

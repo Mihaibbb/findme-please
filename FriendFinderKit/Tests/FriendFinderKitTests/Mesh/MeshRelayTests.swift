@@ -20,7 +20,7 @@ import Testing
         #expect(x.recorder.frames.isEmpty)
         #expect(x.relay.counters().dropped == 1)
 
-        // An echo of a frame x sent itself is dropped too.
+        // An echo of a frame x sent itself is dropped too, counted as a duplicate.
         let own = MeshFrame(header: x.relay.makeHeader(type: .ping, payloadLength: 53), payload: Data(count: 53))
         x.relay.send(own)
         h.settle()
@@ -28,7 +28,8 @@ import Testing
         r.send(own.encoded(), to: .only(onR))
         h.settle()
         #expect(x.recorder.frames.isEmpty)
-        #expect(x.relay.counters().dropped == 2)
+        #expect(x.relay.counters().dropped == 1)
+        #expect(x.relay.counters().duplicates == 1)
     }
 
     @Test func enforcesTimestampSkewWindow() {
@@ -63,7 +64,8 @@ import Testing
         #expect(x.recorder.frames.first?.frame == frame)
         #expect(x.recorder.frames.first?.link == x.link.linkIDs(to: r).first)
         #expect(x.relay.counters().received == 1)
-        #expect(x.relay.counters().dropped == 2)
+        #expect(x.relay.counters().duplicates == 2)
+        #expect(x.relay.counters().dropped == 0)
     }
 
     @Test func dropsUnknownTypeAndNonZeroFlagsWithoutRelaying() {
@@ -92,32 +94,33 @@ import Testing
 
     @Test func rateLimitsEachLinkAndRefillsWithTheClock() {
         let (h, x, r, onR) = pair()
-        let sender = SessionID.random()
-        for index in 0..<100 {
-            r.send(h.groupFrame(from: sender, fill: UInt8(index)).encoded(), to: .only(onR))
+        #expect(MeshConfig.standard.inboundBurst == 120)
+        #expect(MeshConfig.standard.inboundFramesPerSecond == 60)
+        for frame in h.distinctGroupFrames(300, firstSender: 1) {
+            r.send(frame.encoded(), to: .only(onR))
         }
         h.network.deliverAll()
-        #expect(x.recorder.frames.count == 40)
-        #expect(x.relay.counters().received == 40)
-        #expect(x.relay.counters().dropped == 60)
+        #expect(x.recorder.frames.count == 120)
+        #expect(x.relay.counters().received == 120)
+        #expect(x.relay.counters().dropped == 180)
 
-        // One second refills 20 tokens.
+        // One second refills 60 tokens.
         h.clock.advance(by: 1)
-        for index in 0..<30 {
-            r.send(h.groupFrame(from: sender, fill: UInt8(index)).encoded(), to: .only(onR))
+        for frame in h.distinctGroupFrames(90, firstSender: 1_000) {
+            r.send(frame.encoded(), to: .only(onR))
         }
         h.network.deliverAll()
-        #expect(x.recorder.frames.count == 60)
-        #expect(x.relay.counters().dropped == 70)
+        #expect(x.recorder.frames.count == 180)
+        #expect(x.relay.counters().dropped == 210)
 
         // The bucket never holds more than the burst.
         h.clock.advance(by: 60)
-        for index in 0..<50 {
-            r.send(h.groupFrame(from: sender, fill: UInt8(index)).encoded(), to: .only(onR))
+        for frame in h.distinctGroupFrames(150, firstSender: 2_000) {
+            r.send(frame.encoded(), to: .only(onR))
         }
         h.network.deliverAll()
-        #expect(x.recorder.frames.count == 100)
-        #expect(x.relay.counters().dropped == 80)
+        #expect(x.recorder.frames.count == 300)
+        #expect(x.relay.counters().dropped == 240)
     }
 
     @Test func rateLimitIsPerLink() {
@@ -128,13 +131,14 @@ import Testing
         let on1 = h.network.connect(r1, x.link).onA
         let on2 = h.network.connect(r2, x.link).onA
         h.settle()
-        let sender = SessionID.random()
-        for index in 0..<50 {
-            r1.send(h.groupFrame(from: sender, fill: UInt8(index)).encoded(), to: .only(on1))
-            r2.send(h.groupFrame(from: sender, fill: UInt8(100 + index)).encoded(), to: .only(on2))
+        let first = h.distinctGroupFrames(150, firstSender: 1)
+        let second = h.distinctGroupFrames(150, firstSender: 1_000)
+        for index in 0..<150 {
+            r1.send(first[index].encoded(), to: .only(on1))
+            r2.send(second[index].encoded(), to: .only(on2))
         }
         h.network.deliverAll()
-        #expect(x.recorder.frames.count == 80)
+        #expect(x.recorder.frames.count == 240)
     }
 }
 
@@ -175,7 +179,7 @@ import Testing
         #expect(nodes[8].relay.counters().received == 2) // hellos only
     }
 
-    @Test func relayNeverGoesBackToTheNeighbourItCameFrom() {
+    @Test func relayNeverGoesBackOnTheIngressLink() {
         let h = MeshHarness()
         let a = h.makeRelay("a")
         let b = h.makeRelay("b")
@@ -196,15 +200,18 @@ import Testing
         #expect(b.recorder.frames.count == 1)
         #expect(b.recorder.frames.first?.link == bToA[1])
         #expect(c.recorder.frames.count == 1)
-        for link in bToA {
-            #expect(b.link.sentGroupFrames(on: link).isEmpty)
-        }
+        // Not back on the link it came from; the other link to the same session
+        // is not skipped (a session claim proves nothing), and a drops the echo.
+        #expect(b.link.sentGroupFrames(on: bToA[1]).isEmpty)
+        #expect(b.link.sentGroupFrames(on: bToA[0]).count == 1)
         #expect(b.link.sentGroupFrames(on: bToC).count == 1)
         #expect(c.link.sentGroupFrames(on: c.link.linkIDs(to: b.link)[0]).isEmpty)
         #expect(a.recorder.frames.isEmpty)
+        #expect(a.relay.counters().duplicates == 1)
+        #expect(a.relay.counters().dropped == 0)
     }
 
-    @Test func originatedBroadcastUsesOneLinkPerNeighbour() {
+    @Test func originatedBroadcastUsesEveryLink() {
         let h = MeshHarness()
         let a = h.makeRelay("a")
         let b = h.makeRelay("b")
@@ -212,15 +219,19 @@ import Testing
         h.network.connect(a.link, b.link, additionalLink: true)
         h.settle()
         let aToB = a.link.linkIDs(to: b.link)
-        #expect(a.link.links().first { $0.id == aToB[0] }?.role == .central)
+        let bToA = b.link.linkIDs(to: a.link)
 
         _ = originate(from: a)
         h.settle()
 
-        // Bitchat keeps one link per peer, preferring the one where this phone is central.
+        // Both links carry it; b delivers it once and counts the second copy as a duplicate.
         #expect(a.link.sentGroupFrames(on: aToB[0]).count == 1)
-        #expect(a.link.sentGroupFrames(on: aToB[1]).isEmpty)
+        #expect(a.link.sentGroupFrames(on: aToB[1]).count == 1)
         #expect(b.recorder.frames.count == 1)
+        #expect(b.relay.counters().duplicates == 1)
+        // Both links delivered it to b, so b relays it on neither.
+        #expect(bToA.allSatisfy { b.link.sentGroupFrames(on: $0).isEmpty })
+        #expect(b.relay.counters().relayed == 0)
     }
 
     @Test(arguments: [3, 5])

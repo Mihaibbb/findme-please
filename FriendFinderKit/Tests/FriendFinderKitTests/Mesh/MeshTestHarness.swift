@@ -100,6 +100,11 @@ final class MeshHarness {
         return MeshFrame(header: header, payload: payload)
     }
 
+    /// `count` distinct group frames sent now, one per sender, senders numbered from `firstSender`.
+    func distinctGroupFrames(_ count: Int, firstSender: UInt64) -> [MeshFrame] {
+        (0..<count).map { groupFrame(from: SessionID(rawValue: firstSender + UInt64($0))) }
+    }
+
     func helloFrame(from sender: SessionID) -> MeshFrame {
         MeshFrame(
             header: MeshFrameHeader(type: .hello, ttl: 0, sentAtMillis: nowMillis, payloadLength: 0, senderID: sender),

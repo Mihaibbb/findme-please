@@ -1,6 +1,6 @@
 // Adapted from Bitchat (Unlicense): bitchatTests/Services/BLEScheduledRelayStoreTests.swift @ 669d5ea
 //
-// `DispatchWorkItem` replaced by a test `MeshScheduledWork`.
+// `DispatchWorkItem` replaced by a test `MeshScheduledWork`; the store is generic, tested with `String` keys.
 
 import Foundation
 import Testing
@@ -27,7 +27,7 @@ private final class TestWork: MeshScheduledWork, @unchecked Sendable {
 struct ScheduledRelayStoreTests {
     @Test("schedule tracks relay count and remove returns work item")
     func scheduleAndRemove() {
-        var store = ScheduledRelayStore()
+        var store = ScheduledRelayStore<String>()
         let first = TestWork()
         let second = TestWork()
 
@@ -45,7 +45,7 @@ struct ScheduledRelayStoreTests {
 
     @Test("cancel removes and cancels a scheduled relay")
     func cancelScheduledRelay() {
-        var store = ScheduledRelayStore()
+        var store = ScheduledRelayStore<String>()
         let workItem = TestWork()
 
         store.schedule(workItem, messageID: "relay")
@@ -60,7 +60,7 @@ struct ScheduledRelayStoreTests {
 
     @Test("cancel all cancels every scheduled relay")
     func cancelAllScheduledRelays() {
-        var store = ScheduledRelayStore()
+        var store = ScheduledRelayStore<String>()
         let first = TestWork()
         let second = TestWork()
 
@@ -75,7 +75,7 @@ struct ScheduledRelayStoreTests {
 
     @Test("capacity guard only removes when over limit")
     func capacityGuardRemovesOnlyWhenOverLimit() {
-        var store = ScheduledRelayStore()
+        var store = ScheduledRelayStore<String>()
 
         let first = TestWork()
         let second = TestWork()

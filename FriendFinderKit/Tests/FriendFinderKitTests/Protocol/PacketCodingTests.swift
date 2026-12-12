@@ -92,13 +92,25 @@ private func position(
         }
     }
 
-    @Test func fixTimeZeroIsStillAFix() throws {
+    @Test func fixTimeZeroWithoutFlagsDecodesAsNoFix() throws {
+        // A fix dated 1970 would be shown as a position; it means no fix.
         let packet = PositionPacket(
             memberID: member,
             state: .fix(.init(time: Date(timeIntervalSince1970: 0), coordinate: Coordinate(latitude: 1, longitude: 2), accuracyMeters: 3)),
             battery: 4
         )
-        #expect(try PositionPacket(decoding: packet.encoded()) == packet)
+        let data = try packet.encoded()
+        #expect(data == hex("010102030405060708" + "00000000" + "00989680" + "01312d00" + "03" + "04" + "00"))
+        #expect(try PositionPacket(decoding: data) == PositionPacket(memberID: member, state: .noFix, battery: 4))
+
+        // One second after the epoch is still a fix.
+        var later = data
+        later[12] = 1
+        guard case .fix(let fix) = try PositionPacket(decoding: later).state else {
+            Issue.record("expected a fix")
+            return
+        }
+        #expect(fix.time == Date(timeIntervalSince1970: 1))
     }
 
     @Test func profileRoundTrips() throws {

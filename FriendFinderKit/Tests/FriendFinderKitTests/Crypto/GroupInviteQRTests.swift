@@ -178,3 +178,37 @@ import Testing
             .replacingOccurrences(of: "=", with: "")
     }
 }
+
+@Suite struct GroupInviteRedactionTests {
+    @Test func printingDumpingAndMirroringNeverShowTheKey() {
+        let key = GroupKey.generate()
+        let invite = GroupInvite(key: key, inviterName: "Ana")
+        let raw = key.rawValue
+        let base64 = raw.base64EncodedString()
+        let base64URL = base64
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let secrets = [raw.hex, raw.hex.uppercased(), base64, base64URL]
+
+        var dumped = ""
+        dump(invite, to: &dumped)
+        let mirrored = Mirror(reflecting: invite).children.map { "\($0.label ?? ""): \($0.value)" }.joined(separator: ", ")
+        let outputs = [
+            String(describing: invite),
+            String(reflecting: invite),
+            "\(invite)",
+            dumped,
+            mirrored,
+        ]
+        for output in outputs {
+            #expect(output.contains("<redacted>"), "\(output)")
+            #expect(output.contains("Ana"))
+            for secret in secrets {
+                #expect(!output.contains(secret))
+            }
+            // `Data`'s own mirror would list the byte count and every byte.
+            #expect(!output.contains("32 bytes"))
+        }
+    }
+}

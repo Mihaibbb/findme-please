@@ -8,6 +8,15 @@ import os
 // `scheduleRelayIfNeeded`) and BLEService+OutboundTransport.swift
 // (`broadcastPacket` link exclusion) @ 669d5ea, without chat identities:
 // a neighbour is the session ID it announced in `hello` on a link.
+//
+// Differences from Bitchat, because `hello` is unauthenticated (any link can
+// claim any session):
+// - Sessions only count the degree and name neighbours. Sends never collapse
+//   links per session, and a relay skips only the exact links that delivered
+//   the frame, not every link that claims the same session.
+// - Inbound frames, relays per ingress link and relays per sender each have a
+//   token bucket (`MeshConfig`); a session change in `hello` on a bound link is
+//   accepted at most once per `minSessionChangeInterval`.
 
 /// A frame that passed the mesh acceptance rules (WIRE_FORMAT §6 rules 1–4).
 struct ReceivedFrame: Sendable {
@@ -24,15 +33,24 @@ enum NeighbourChange: Sendable, Equatable {
     case gone(LinkID)
 }
 
-/// Every frame heard on a link adds exactly 1 to either `received` or `dropped`.
+/// Every frame heard on a link adds exactly 1 to `received`, `duplicates` or `dropped`.
 struct MeshCounters: Sendable, Equatable {
     /// Frames this phone originated and handed to the link layer, `hello` included.
     var sent = 0
     /// Frames heard that passed rules 1–4, `hello` included.
     var received = 0
-    /// Relays handed to the link layer (cancelled or pointless relays are not counted).
+    /// Ordinary mesh copies: a frame already accepted (rule 4), or an echo of a frame
+    /// this phone sent itself. Not a rejection.
+    var duplicates = 0
+    /// Relays handed to the link layer for at least one link (cancelled relays and
+    /// relays with no link left after excluding the ingress links are not counted).
     var relayed = 0
-    /// Frames heard and rejected: rate limit, malformed, own, stale, duplicate, unknown link.
+    /// Accepted frames that `RelayController` would relay but that were not relayed
+    /// because their ingress link or their sender was over its relay budget.
+    var relayBudgetExceeded = 0
+    /// Frames heard and rejected: inbound rate limit, malformed (rule 1), this phone's
+    /// session on a frame it never sent (rule 2), stale (rule 3), unknown link,
+    /// `hello` with a payload or with a session change that came too soon.
     var dropped = 0
 }
 
@@ -50,21 +68,22 @@ final class MeshRelay: @unchecked Sendable {
     private let deduplicator: MessageDeduplicator
 
     private struct LinkState {
-        var role: LinkRole?
+        /// The session the neighbour announced in `hello`. Counts the degree and
+        /// names the neighbour; never used to pick or skip links.
         var session: SessionID?
-        /// Increases each time a link learns its session; the most recent wins ties.
-        var boundOrder: UInt64 = 0
+        /// When `session` last changed, for `MeshConfig.minSessionChangeInterval`.
+        var sessionChangedAt: Date?
     }
 
     private var isRunning = false
     /// Bumped on start and stop, so relay work from an earlier run never fires.
     private var generation: UInt64 = 0
     private var openLinks: [LinkID: LinkState] = [:]
-    private var bindCounter: UInt64 = 0
     private var ingress = IngressLinkRegistry()
     private var lastIngressPrune: Date
-    private var scheduledRelays = ScheduledRelayStore()
+    private var scheduledRelays = ScheduledRelayStore<MeshMessageID>()
     private var rateLimiter: InboundRateLimiter
+    private var relayBudget: RelayBudget
     private var lastSentAtMillis: [MeshFrameType: UInt64] = [:]
     private var counterValues = MeshCounters()
 
@@ -95,6 +114,7 @@ final class MeshRelay: @unchecked Sendable {
             ratePerSecond: config.inboundFramesPerSecond,
             burst: config.inboundBurst
         )
+        self.relayBudget = RelayBudget(config: config)
         self.lastIngressPrune = clock.now()
         queue.setSpecific(key: queueKey, value: 1)
 
@@ -144,6 +164,7 @@ final class MeshRelay: @unchecked Sendable {
             let readyLinks = openLinks.filter { $0.value.session != nil }.keys.sorted { $0.rawValue < $1.rawValue }
             openLinks.removeAll()
             rateLimiter.removeAll()
+            relayBudget.removeAll()
             ingress.removeAll()
             for id in readyLinks {
                 neighbourHandler?(.gone(id))
@@ -156,13 +177,17 @@ final class MeshRelay: @unchecked Sendable {
     }
 
     /// Header for a frame this phone originates: ttl from config, sentAt = now, this session's ID.
-    /// `sentAtMillis` is strictly increasing per type (bumped by 1 ms when the clock has not moved).
+    /// `sentAtMillis` is strictly increasing per type: when the clock has not moved, or
+    /// went back by less than the 120 s skew window, it is the last value plus 1 ms, so
+    /// friends never drop this phone under the replay rule (WIRE_FORMAT §6 rule 6).
+    /// After a larger jump back it follows the clock.
     func makeHeader(type: MeshFrameType, payloadLength: Int) -> MeshFrameHeader {
         perform { makeHeaderOnQueue(type: type, payloadLength: payloadLength) }
     }
 
     /// Sends a frame this phone originated. Records it in the dedup cache so an echo is not treated as new.
-    /// With `.all` or `.allExcept`, a neighbour reached over two links gets the frame on one of them.
+    /// The target goes to the link layer as given: with `.all` or `.allExcept`, a neighbour
+    /// reached over two links gets the frame on both, and drops the second copy as a duplicate.
     func send(_ frame: MeshFrame, to target: LinkTarget = .all) {
         perform {
             guard isRunning else {
@@ -179,17 +204,7 @@ final class MeshRelay: @unchecked Sendable {
                 return
             }
             deduplicator.markProcessed(IngressLinkRegistry.messageID(for: frame))
-
-            let resolved: LinkTarget
-            switch target {
-            case .only:
-                resolved = target
-            case .all:
-                resolved = broadcastTarget(excluding: [])
-            case .allExcept(let excluded):
-                resolved = broadcastTarget(excluding: excluded)
-            }
-            link.send(frame.encoded(), to: resolved)
+            link.send(frame.encoded(), to: target)
             counterValues.sent += 1
         }
     }
@@ -203,6 +218,11 @@ final class MeshRelay: @unchecked Sendable {
     }
 
     // MARK: - Internal, for tests and diagnostics
+
+    /// Frames whose ingress links are still remembered.
+    func ingressRecordCount() -> Int {
+        perform { ingress.count }
+    }
 
     /// Number of distinct neighbour sessions on open links (the relay "degree").
     func degree() -> Int {
@@ -240,14 +260,14 @@ final class MeshRelay: @unchecked Sendable {
 
     private func handleOpened(_ id: LinkID) {
         guard isRunning, openLinks[id] == nil else { return }
-        let role = link.links().first { $0.id == id }?.role
-        openLinks[id] = LinkState(role: role)
+        openLinks[id] = LinkState()
         sendHello(on: id)
     }
 
     private func handleClosed(_ id: LinkID) {
         guard isRunning, let state = openLinks.removeValue(forKey: id) else { return }
         rateLimiter.remove(id)
+        relayBudget.remove(id)
         if state.session != nil {
             neighbourHandler?(.gone(id))
         }
@@ -280,9 +300,14 @@ final class MeshRelay: @unchecked Sendable {
             drop("malformed (\(error))", link: id)
             return
         }
-        // Rule 2: not our own session.
+        // Rule 2: not our own session. An echo of a frame this phone sent is an
+        // ordinary mesh copy; any other frame claiming our session is a rejection.
         guard frame.header.senderID != sessionID else {
-            drop("own frame", link: id)
+            if deduplicator.contains(IngressLinkRegistry.messageID(for: frame)) {
+                counterValues.duplicates += 1
+            } else {
+                drop("own session on a frame this phone never sent", link: id)
+            }
             return
         }
         // Rule 3: |sentAt - now| <= 120 s.
@@ -292,7 +317,7 @@ final class MeshRelay: @unchecked Sendable {
         }
 
         if frame.header.type == .hello {
-            handleHello(frame, on: id)
+            handleHello(frame, on: id, now: now)
             return
         }
 
@@ -310,7 +335,7 @@ final class MeshRelay: @unchecked Sendable {
         )
 
         if deduplicator.isDuplicate(messageID) {
-            counterValues.dropped += 1
+            counterValues.duplicates += 1
             // Broadcast duplicate suppression (Bitchat): a distinct neighbour already
             // relayed this frame while our relay waits in its jitter window.
             let degree = currentDegree()
@@ -325,27 +350,37 @@ final class MeshRelay: @unchecked Sendable {
 
         counterValues.received += 1
         frameHandler?(ReceivedFrame(frame: frame, link: id, receivedAt: now))
-        scheduleRelayIfNeeded(frame, messageID: messageID)
+        scheduleRelayIfNeeded(frame, messageID: messageID, ingressLink: id, now: now)
     }
 
-    private func handleHello(_ frame: MeshFrame, on id: LinkID) {
+    private func handleHello(_ frame: MeshFrame, on id: LinkID, now: Date) {
         guard frame.payload.isEmpty, var state = openLinks[id] else {
             drop("hello with a payload", link: id)
             return
         }
-        counterValues.received += 1
         let session = frame.header.senderID
-        guard state.session != session else { return }
-        bindCounter &+= 1
+        guard state.session != session else {
+            counterValues.received += 1
+            return
+        }
+        if state.session != nil, let changedAt = state.sessionChangedAt {
+            let elapsed = now.timeIntervalSince(changedAt)
+            // A negative interval means the wall clock went back: accept, restart the window.
+            if elapsed >= 0, elapsed < config.minSessionChangeInterval {
+                drop("hello session change too soon", link: id)
+                return
+            }
+        }
+        counterValues.received += 1
         state.session = session
-        state.boundOrder = bindCounter
+        state.sessionChangedAt = now
         openLinks[id] = state
         neighbourHandler?(.ready(id, session))
     }
 
     // MARK: - Relay (mesh queue)
 
-    private func scheduleRelayIfNeeded(_ frame: MeshFrame, messageID: String) {
+    private func scheduleRelayIfNeeded(_ frame: MeshFrame, messageID: MeshMessageID, ingressLink: LinkID, now: Date) {
         let degree = currentDegree()
         let decision = RelayController.decide(
             ttl: frame.header.ttl,
@@ -362,6 +397,11 @@ final class MeshRelay: @unchecked Sendable {
         )
         guard decision.shouldRelay else {
             Log.mesh.debug("relay drop type=\(frame.header.type.rawValue, privacy: .public) ttl=\(frame.header.ttl, privacy: .public) deg=\(degree, privacy: .public)")
+            return
+        }
+        guard relayBudget.allow(link: ingressLink, sender: frame.header.senderID, now: now) else {
+            counterValues.relayBudgetExceeded += 1
+            Log.mesh.debug("relay skipped: over budget type=\(frame.header.type.rawValue, privacy: .public)")
             return
         }
 
@@ -381,66 +421,20 @@ final class MeshRelay: @unchecked Sendable {
         scheduledRelays.removeAllIfOverCapacity(config.maxScheduledRelays)
     }
 
-    private func fireRelay(_ frame: MeshFrame, messageID: String, generation scheduledGeneration: UInt64) {
+    private func fireRelay(_ frame: MeshFrame, messageID: MeshMessageID, generation scheduledGeneration: UInt64) {
         guard isRunning, scheduledGeneration == generation,
               scheduledRelays.remove(messageID: messageID) != nil else { return }
 
-        // Never back on a link that delivered the frame, nor on any link to a
-        // neighbour that delivered it.
-        var excluded = ingress.allLinks(forMessageID: messageID)
-        for peer in ingress.allPeerIDs(forMessageID: messageID) {
-            excluded.formUnion(openLinks.filter { $0.value.session == peer }.keys)
-        }
-        let selected = broadcastLinks(excluding: excluded)
-        guard !selected.isEmpty else { return }
+        // Never back on a link that delivered the frame. Other links to the same
+        // claimed session still get it: a session claim is not proof of identity.
+        let open = Set(openLinks.keys)
+        let excluded = open.intersection(ingress.allLinks(forMessageID: messageID))
+        let selected = open.subtracting(excluded)
+        guard let first = selected.first else { return }
 
-        let target: LinkTarget
-        if selected.count == 1, let only = selected.first {
-            target = .only(only)
-        } else {
-            target = .allExcept(Set(openLinks.keys).subtracting(selected))
-        }
+        let target: LinkTarget = selected.count == 1 ? .only(first) : .allExcept(excluded)
         link.send(frame.encoded(), to: target)
         counterValues.relayed += 1
-    }
-
-    /// Open links not in `excluded`, keeping one link per neighbour session
-    /// (Bitchat `BLEFanoutSelector.collapseDuplicateLinksPerPeer`): prefer the link
-    /// where this phone is central, then the most recently bound one. Links
-    /// whose neighbour has not said `hello` yet all stay.
-    private func broadcastLinks(excluding excluded: Set<LinkID>) -> Set<LinkID> {
-        var selected = Set<LinkID>()
-        var preferred: [SessionID: (id: LinkID, state: LinkState)] = [:]
-        for (id, state) in openLinks where !excluded.contains(id) {
-            guard let session = state.session else {
-                selected.insert(id)
-                continue
-            }
-            if let current = preferred[session], !isPreferred(state, over: current.state) {
-                continue
-            }
-            preferred[session] = (id, state)
-        }
-        selected.formUnion(preferred.values.map(\.id))
-        return selected
-    }
-
-    private func isPreferred(_ candidate: LinkState, over current: LinkState) -> Bool {
-        let candidateIsCentral = candidate.role == .central
-        let currentIsCentral = current.role == .central
-        if candidateIsCentral != currentIsCentral {
-            return candidateIsCentral
-        }
-        return candidate.boundOrder > current.boundOrder
-    }
-
-    /// A target for a frame this phone originates: the caller's exclusions plus
-    /// the duplicate links that `broadcastLinks` collapses.
-    private func broadcastTarget(excluding excluded: Set<LinkID>) -> LinkTarget {
-        let candidates = Set(openLinks.keys).subtracting(excluded)
-        let duplicates = candidates.subtracting(broadcastLinks(excluding: excluded))
-        let allExcluded = excluded.union(duplicates)
-        return allExcluded.isEmpty ? .all : .allExcept(allExcluded)
     }
 
     // MARK: - Helpers (mesh queue)
@@ -452,9 +446,9 @@ final class MeshRelay: @unchecked Sendable {
     private func makeHeaderOnQueue(type: MeshFrameType, payloadLength: Int) -> MeshFrameHeader {
         precondition((0...Int(UInt16.max)).contains(payloadLength), "payload length out of range")
         var millis = Self.millis(clock.now())
-        // Keep (sender, sentAt, type) distinct for back-to-back frames: bump when the
-        // clock has not moved, or moved back by less than a second.
-        if let last = lastSentAtMillis[type], millis <= last, last - millis < 1_000 {
+        // Keep sentAt strictly increasing per type: bump when the clock has not moved,
+        // or moved back by less than the skew window. Follow a larger jump back.
+        if let last = lastSentAtMillis[type], millis <= last, last - millis < config.maxTimestampSkewMillis {
             millis = last + 1
         }
         lastSentAtMillis[type] = millis
@@ -473,9 +467,12 @@ final class MeshRelay: @unchecked Sendable {
         return skew <= config.maxTimestampSkewMillis
     }
 
+    /// Prunes once per record lifetime, and at once when the wall clock went back
+    /// past the last prune, so pruning never stalls until the clock catches up.
     private func pruneIngressIfNeeded(now: Date) {
-        guard now.timeIntervalSince(lastIngressPrune) > config.ingressRecordLifetime else { return }
-        ingress.prune(before: now.addingTimeInterval(-config.ingressRecordLifetime))
+        let elapsed = now.timeIntervalSince(lastIngressPrune)
+        guard elapsed > config.ingressRecordLifetime || elapsed < 0 else { return }
+        ingress.prune(before: now.addingTimeInterval(-config.ingressRecordLifetime), now: now)
         lastIngressPrune = now
     }
 

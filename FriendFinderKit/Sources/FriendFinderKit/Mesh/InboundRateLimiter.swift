@@ -15,8 +15,8 @@ struct TokenBucket {
         self.lastRefill = now
     }
 
-    /// Takes one token if available.
-    mutating func take(now: Date) -> Bool {
+    /// Adds the tokens earned since the last refill.
+    mutating func refill(now: Date) {
         let elapsed = now.timeIntervalSince(lastRefill)
         if elapsed > 0 {
             tokens = min(burst, tokens + elapsed * ratePerSecond)
@@ -25,8 +25,23 @@ struct TokenBucket {
             // The wall clock went back: restart the refill from here, keep the tokens.
             lastRefill = now
         }
-        guard tokens >= 1 else { return false }
+    }
+
+    /// Whether a token is available. Call `refill(now:)` first.
+    var hasToken: Bool {
+        tokens >= 1
+    }
+
+    /// Spends one token. Call only when `hasToken`.
+    mutating func spend() {
         tokens -= 1
+    }
+
+    /// Takes one token if available.
+    mutating func take(now: Date) -> Bool {
+        refill(now: now)
+        guard hasToken else { return false }
+        spend()
         return true
     }
 }
@@ -56,5 +71,58 @@ struct InboundRateLimiter {
 
     mutating func removeAll() {
         buckets.removeAll()
+    }
+}
+
+/// How many accepted frames this phone relays: one bucket per ingress link and
+/// one per originating sender. A relay spends a token from both, or from neither.
+/// Not from Bitchat (see `MeshConfig`). Sender buckets live in a bounded table
+/// that evicts the least recently used sender.
+struct RelayBudget {
+    private let config: MeshConfig
+    private var linkBuckets: [LinkID: TokenBucket] = [:]
+    private var senderBuckets: BoundedCache<SessionID, TokenBucket>
+
+    init(config: MeshConfig) {
+        self.config = config
+        self.senderBuckets = BoundedCache(capacity: max(1, config.maxRelaySendersTracked))
+    }
+
+    /// `true`, and both tokens spent, if a frame from `sender` heard on `link` may be relayed now.
+    mutating func allow(link: LinkID, sender: SessionID, now: Date) -> Bool {
+        var linkBucket = linkBuckets[link] ?? TokenBucket(
+            ratePerSecond: config.relayFramesPerSecondPerLink,
+            burst: config.relayBurstPerLink,
+            now: now
+        )
+        var senderBucket = senderBuckets.value(for: sender, nowSeconds: nil) ?? TokenBucket(
+            ratePerSecond: config.relayFramesPerSecondPerSender,
+            burst: config.relayBurstPerSender,
+            now: now
+        )
+        linkBucket.refill(now: now)
+        senderBucket.refill(now: now)
+        let allowed = linkBucket.hasToken && senderBucket.hasToken
+        if allowed {
+            linkBucket.spend()
+            senderBucket.spend()
+        }
+        linkBuckets[link] = linkBucket
+        senderBuckets.set(sender, value: senderBucket)
+        return allowed
+    }
+
+    mutating func remove(_ link: LinkID) {
+        linkBuckets.removeValue(forKey: link)
+    }
+
+    mutating func removeAll() {
+        linkBuckets.removeAll()
+        senderBuckets.removeAll()
+    }
+
+    /// Senders currently tracked, at most `MeshConfig.maxRelaySendersTracked`.
+    var trackedSenderCount: Int {
+        senderBuckets.count
     }
 }

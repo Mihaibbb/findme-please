@@ -5,9 +5,23 @@
 // (`messageID`). Removed: the packet-context and ingress-guard logic, which
 // depends on chat identities, signatures, sync replies and recipients.
 // Keys are our `LinkID` and `SessionID` instead of Bitchat's link enum and `PeerID`.
+// The dedup key is a fixed-size struct of the same four parts instead of
+// Bitchat's formatted string, so the large dedup cache stays small in memory.
+// `prune` also drops records stamped after `now` (the wall clock went back).
 
 import CryptoKit
 import Foundation
+
+/// The dedup key (WIRE_FORMAT §6 rule 4): sender, sentAt, type and the first
+/// 4 bytes of SHA-256(payload). TTL is not part of it. 21 bytes of fields,
+/// stride 24, no heap storage.
+struct MeshMessageID: Hashable, Sendable {
+    let senderID: UInt64
+    let sentAtMillis: UInt64
+    /// The first 4 bytes of SHA-256(payload), big-endian.
+    let payloadDigestPrefix: UInt32
+    let type: UInt8
+}
 
 struct IngressLinkRecord: Equatable {
     let link: LinkID
@@ -21,11 +35,12 @@ struct IngressLinkRegistry {
         var peerIDs: Set<SessionID> = []
     }
 
-    private var ingressByMessageID: [String: IngressLinkRecord] = [:]
-    private var additionalByMessageID: [String: AdditionalIngress] = [:]
+    private var ingressByMessageID: [MeshMessageID: IngressLinkRecord] = [:]
+    private var additionalByMessageID: [MeshMessageID: AdditionalIngress] = [:]
 
-    var isEmpty: Bool {
-        ingressByMessageID.isEmpty
+    /// Number of frames with a live primary record.
+    var count: Int {
+        ingressByMessageID.count
     }
 
     mutating func removeAll() {
@@ -33,14 +48,10 @@ struct IngressLinkRegistry {
         additionalByMessageID.removeAll()
     }
 
-    func record(forMessageID messageID: String) -> IngressLinkRecord? {
-        ingressByMessageID[messageID]
-    }
-
     /// Every ingress link that has delivered this frame within its tracking
     /// window (primary arrival plus any secondary copies). Relays exclude all
     /// of them so a copy arriving during the jitter window is not echoed back.
-    func allLinks(forMessageID messageID: String) -> Set<LinkID> {
+    func allLinks(forMessageID messageID: MeshMessageID) -> Set<LinkID> {
         guard let primary = ingressByMessageID[messageID] else { return [] }
         var links = additionalByMessageID[messageID]?.links ?? []
         links.insert(primary.link)
@@ -48,7 +59,7 @@ struct IngressLinkRegistry {
     }
 
     /// Every neighbour that has delivered this frame within its tracking window.
-    func allPeerIDs(forMessageID messageID: String) -> Set<SessionID> {
+    func allPeerIDs(forMessageID messageID: MeshMessageID) -> Set<SessionID> {
         guard let primary = ingressByMessageID[messageID] else { return [] }
         var peers = additionalByMessageID[messageID]?.peerIDs ?? []
         peers.insert(primary.peerID)
@@ -57,7 +68,7 @@ struct IngressLinkRegistry {
 
     @discardableResult
     mutating func recordIfNew(
-        messageID: String,
+        messageID: MeshMessageID,
         link: LinkID,
         peerID: SessionID,
         now: Date,
@@ -77,20 +88,26 @@ struct IngressLinkRegistry {
         return true
     }
 
-    mutating func prune(before cutoff: Date) {
-        ingressByMessageID = ingressByMessageID.filter { $0.value.timestamp >= cutoff }
+    /// Keeps only records stamped in `cutoff...now`. A record stamped after `now`
+    /// was made before the wall clock went back and would otherwise live on.
+    mutating func prune(before cutoff: Date, now: Date) {
+        ingressByMessageID = ingressByMessageID.filter { $0.value.timestamp >= cutoff && $0.value.timestamp <= now }
         if !additionalByMessageID.isEmpty {
             additionalByMessageID = additionalByMessageID.filter { ingressByMessageID[$0.key] != nil }
         }
     }
 
-    /// The dedup key (WIRE_FORMAT §6 rule 4): sender, sentAt, type and the first
-    /// 4 bytes of SHA-256(payload), formatted as Bitchat does. TTL is not part of it.
-    static func messageID(for frame: MeshFrame) -> String {
-        let digestPrefix = SHA256.hash(data: frame.payload)
-            .prefix(4)
-            .map { String(format: "%02x", $0) }
-            .joined()
-        return "\(frame.header.senderID)-\(frame.header.sentAtMillis)-\(frame.header.type.rawValue)-\(digestPrefix)"
+    /// The dedup key for `frame` (see `MeshMessageID`).
+    static func messageID(for frame: MeshFrame) -> MeshMessageID {
+        var prefix: UInt32 = 0
+        for byte in SHA256.hash(data: frame.payload).prefix(4) {
+            prefix = prefix << 8 | UInt32(byte)
+        }
+        return MeshMessageID(
+            senderID: frame.header.senderID.rawValue,
+            sentAtMillis: frame.header.sentAtMillis,
+            payloadDigestPrefix: prefix,
+            type: frame.header.type.rawValue
+        )
     }
 }

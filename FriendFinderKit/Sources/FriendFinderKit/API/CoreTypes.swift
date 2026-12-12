@@ -94,6 +94,28 @@ public struct GroupInvite: Sendable, Equatable {
     }
 }
 
+/// Printing, dumping or mirroring an invite never shows the group key: `print`,
+/// `dump`, the debugger and `Mirror`-based loggers see `<redacted>` in its place.
+extension GroupInvite: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    private static let redactedKey = "<redacted>"
+
+    public var description: String {
+        "GroupInvite(inviterName: \(String(reflecting: inviterName)), groupKey: \(Self.redactedKey))"
+    }
+
+    public var debugDescription: String {
+        description
+    }
+
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: ["inviterName": inviterName, "groupKey": Self.redactedKey],
+            displayStyle: .struct
+        )
+    }
+}
+
 public enum FriendFinderError: Error, Sendable, Equatable {
     /// The scanned text is not a valid invite.
     case invalidInvite
