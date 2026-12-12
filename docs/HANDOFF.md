@@ -41,11 +41,11 @@ Pachetul `FriendFinderKit/Package.swift` are două biblioteci:
 | `FriendFinderKit` | Tot modulul. Depinde doar de framework-urile Apple | **Da** |
 | `FriendFinderNostr` | Transportul pe internet al demo-ului, peste relee Nostr publice. Include cod C vendorizat (`libsecp256k1`, licență MIT, în `FriendFinderKit/Sources/CLibSecp256k1/`) | **Nu.** Îl înlocuiește transportul vostru, din secțiunea 4 |
 
-Dacă legați doar `FriendFinderKit`, codul C nu ajunge în aplicație. Proveniența și licențele codului preluat sunt în `docs/THIRD_PARTY.md`.
+Dacă legați doar `FriendFinderKit`, codul C nu ajunge în aplicație.
 
 ## 3. Integrarea, pas cu pas
 
-Exemplele de mai jos urmează aplicația demo: `FriendFinderDemo/Sources/App/AppDelegate.swift`, `Composition.swift` și `AppModel.swift`. Numele care încep cu `Nibiru` și funcțiile marcate „codul vostru” sunt ale aplicației gazdă și nu există în pachet.
+Exemplele de mai jos urmează aplicația demo: `FriendFinderDemo/Sources/App/AppDelegate.swift`, `Composition.swift` și `AppModel.swift`. Exemplele folosesc și nume care țin de aplicația gazdă și nu există în pachet; pe acestea le scrieți voi: `NibiruFlags`, `NibiruInternetTransport`, `account`, `latestStatus`, `FriendsMapOverlay`, `showOpenSettingsPrompt`, `showQRCode`, `showJoinedMessage`, `showError` și `scheduleLocalNotification`. Fiecare e marcat în cod cu „codul vostru”.
 
 ### Pasul 1 · Adăugați pachetul
 
@@ -76,6 +76,8 @@ Adăugați în `Info.plist`-ul aplicației (modelul e `FriendFinderDemo/Config/I
 | `NSLocationAlwaysAndWhenInUseUsageDescription` | Poziția proprie, și cu aplicația în fundal sau telefonul blocat |
 | `NSCameraUsageDescription` | Scanarea codului QR. Necesară doar dacă scanarea se face în aplicație |
 | `UIBackgroundModes` | Lista de mai jos |
+
+Modurile de fundal și locația „Always” trebuie justificate la review-ul App Store. Textul pentru recenzent e în secțiunea 5, „Review-ul App Store”.
 
 Valorile din `UIBackgroundModes`:
 
@@ -133,7 +135,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         guard NibiruFlags.isFriendFinderEnabled else { return true }   // codul vostru, citit sincron
-        let finder = FriendFinderFactory.make(internet: NibiruInternetTransport())
+        let finder = FriendFinderFactory.make(internet: NibiruInternetTransport())   // codul vostru, secțiunea 4
         friendFinder = finder
         if finder.currentInvite() != nil {
             Task { try? await finder.start() }
@@ -145,12 +147,18 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 SwiftUI: folosiți un `AppDelegate` ca mai sus, legat cu `@UIApplicationDelegateAdaptor`, ca în `FriendFinderDemo/Sources/App/FriendFinderDemoApp.swift`.
 
-`FriendFinderFactory.make(configuration:internet:)` primește doi parametri, ambii opționali:
+`FriendFinderFactory.make(configuration:internet:)` primește doi parametri. Amândoi au valori implicite, deci oricare poate lipsi din apel:
 
-- `configuration`: o `FriendFinderConfiguration`. Valorile implicite sunt cele folosite la testele din secțiunea 6; nu le schimbați fără motiv. `keychainService` se alege o singură dată, înainte de prima versiune publicată: o schimbare ulterioară pierde grupurile existente.
-- `internet`: transportul vostru (secțiunea 4). `nil` înseamnă doar Bluetooth.
+- `configuration`: o `FriendFinderConfiguration`; implicit `FriendFinderConfiguration()`. Valorile implicite sunt cele folosite la testele din secțiunea 6; nu le schimbați fără motiv. `keychainService` se alege o singură dată, înainte de prima versiune publicată: o schimbare ulterioară pierde grupurile existente.
+- `internet`: transportul vostru, descris în secțiunea 4; implicit `nil`, adică doar Bluetooth. Până scrieți transportul, chemați `FriendFinderFactory.make()` fără acest parametru.
 
 Apelul `start()` de la lansare repornește modulul când există un grup. E sigur să fie chemat și dacă modulul rulează deja. Dacă utilizatorul a oprit funcția din setările voastre, nu-l chemați.
+
+**Comutatorul de la distanță.** `NibiruFlags.isFriendFinderEnabled` din exemplul de mai sus e un comutator al vostru, care trebuie să poată opri funcția fără o versiune nouă a aplicației, de exemplu dacă App Review respinge modurile de fundal.
+
+- Cu comutatorul oprit la lansare, nu creați modulul deloc. Nimic nu pornește.
+- Dacă comutatorul se oprește în timp ce modulul rulează, chemați `stop()`.
+- Valoarea comutatorului se citește sincron, din memoria locală a aplicației. La o repornire în fundal, făcută de iOS, rețeaua poate lipsi.
 
 ### Pasul 5 · Numele afișat
 
@@ -167,7 +175,7 @@ Numele are cel mult 24 de octeți UTF-8; restul se taie. Setați-l înainte de `
 - La prima pornire apar cererile de Bluetooth și de locație „While Using”. După ce utilizatorul acceptă locația, modulul cere imediat „Always”. Puneți explicațiile (secțiunea 5) **înainte** de primul `start()`.
 - `start()` nu așteaptă răspunsul la cereri. Un refuz dat în acel moment apare mai târziu în fluxul `status`: `status.bluetooth == .unauthorized` sau `status.location == .denied`.
 - `start()` aruncă `FriendFinderError.locationUnauthorized` când locația e deja refuzată și `FriendFinderError.bluetoothUnauthorized` când refuzul Bluetooth e deja cunoscut. Nu aruncă alte erori.
-- Apelat când modulul rulează deja, nu aruncă: verifică din nou permisiunile și le raportează în `status`.
+- Dacă modulul rulează deja, `start()` nu aruncă nicio eroare. Doar citește din nou starea permisiunilor și o publică în fluxul `status`.
 - Pornit fără grup, telefonul doar retransmite pachetele altora.
 
 ```swift
@@ -185,7 +193,7 @@ func turnOn(_ finder: any FriendFinder) async {
 Când aplicația revine în prim-plan, reîncercați dacă există un grup și modulul nu rulează. Utilizatorul poate să fi reparat permisiunea din Settings între timp. Demo-ul face asta în `AppModel.retryStartIfNeeded()`:
 
 ```swift
-if finder.currentInvite() != nil, !latestStatus.isRunning {   // latestStatus: ultima valoare din finder.status
+if finder.currentInvite() != nil, !latestStatus.isRunning {   // codul vostru: latestStatus e ultima valoare din finder.status
     Task { try? await finder.start() }
 }
 ```
@@ -211,9 +219,9 @@ do {
     showJoinedMessage(inviter: invite.inviterName)   // codul vostru: „Ai intrat în grupul Anei”
     Task { try? await finder.start() }
 } catch FriendFinderError.invalidInvite {
-    showError("Codul nu e un cod de grup valid.")
+    showError("Codul nu e un cod de grup valid.")   // codul vostru
 } catch {
-    showError("Nu am putut intra în grup.")
+    showError("Nu am putut intra în grup.")         // codul vostru
 }
 ```
 
@@ -246,6 +254,8 @@ struct FriendsLayer: View {
 
 În UIKit, păstrați `Task`-ul care citește fluxul și anulați-l în `viewDidDisappear`.
 
+Modulul și toate tipurile lui de date sunt `Sendable`. Metodele și fluxurile se pot folosi de pe orice fir, inclusiv din cod `@MainActor`, de exemplu dintr-un model `@Observable` marcat `@MainActor`. `SelfState()` creează o stare goală, cu toate câmpurile `nil`, potrivită ca valoare inițială.
+
 Ce conține fiecare flux:
 
 | Flux | Tip | Conține |
@@ -271,8 +281,21 @@ func arrow(to friend: FriendState, me: SelfState) -> (meters: Double, angle: Dou
 }
 ```
 
+Unghiul se măsoară în sensul acelor de ceasornic, față de direcția în care e îndreptat telefonul. 0 înseamnă drept înainte, 90 la dreapta, −90 la stânga, iar valorile apropiate de ±180 înseamnă în spate. În SwiftUI, `.rotationEffect(.degrees(angle))` rotește corect o săgeată desenată cu vârful în sus. Pentru o etichetă de text:
+
+```swift
+func directionText(angle: Double) -> String {
+    switch angle {
+    case -20..<20: return "În față"
+    case 20..<160: return "Spre dreapta"
+    case -160 ..< -20: return "Spre stânga"
+    default: return "În spate"
+    }
+}
+```
+
 - Când `me.headingDegrees` e `nil`, telefonul nu dă orientarea. Unghiul e atunci față de nord; arătați un reper de nord, cum face demo-ul în `FriendFinderDemo/Sources/Screens/CompassScreen.swift`.
-- Când distanța e mai mică decât precizia GPS a celor două telefoane (`accuracyMeters` din `FriendState` și din `SelfState`), săgeata arată zgomot. Afișați atunci un mesaj de tipul „E aproape, uită-te în jur”.
+- Când distanța e mai mică decât suma preciziilor GPS ale celor două telefoane (`friend.accuracyMeters + me.accuracyMeters`), săgeata arată zgomot. Afișați atunci un mesaj de tipul „E aproape, uită-te în jur”. Ambele precizii sunt opționale (`Double?`). Când lipsește una, precizia nu se cunoaște: arătați săgeata și distanța, fără mesaj.
 
 ### Pasul 10 · Vechimea poziției
 
@@ -328,6 +351,7 @@ Notificarea locală și permisiunea pentru notificări sunt ale aplicației gazd
 ### Pasul 12 · Pauza
 
 ```swift
+finder.setSharing(false, until: Date().addingTimeInterval(15 * 60))   // pauză 15 minute, apoi reluare automată
 finder.setSharing(false, until: Date().addingTimeInterval(3600))   // pauză o oră, apoi reluare automată
 finder.setSharing(false, until: nil)                               // pauză până la reluare manuală
 finder.setSharing(true, until: nil)                                // reluare
@@ -336,6 +360,8 @@ finder.setSharing(true, until: Date().addingTimeInterval(7200))    // partajare 
 
 În pauză, telefonul trimite în continuare pachete, dar fără coordonate. Ceilalți văd `isPaused == true` și `coordinate == nil`. Setarea, cu ora ei, rămâne și după o repornire a aplicației. Starea curentă e în `status.isSharing` și `status.sharingResumesAt`.
 
+Fiecare apel înlocuiește complet setarea anterioară, cu tot cu ora ei. De exemplu, `setSharing(true, until: nil)` reia partajarea și anulează o reluare programată. Nu dați o oră din trecut: modulul trece atunci setarea în starea opusă la următoarea verificare, după câteva secunde.
+
 ### Pasul 13 · Ieșirea din grup și oprirea
 
 ```swift
@@ -343,20 +369,13 @@ finder.leaveGroup()   // uită cheia și lista de prieteni
 finder.stop()         // oprește Bluetooth-ul, locația și trimiterea
 ```
 
+Ordinea celor două apeluri nu contează; rezultatul e același.
+
 `leaveGroup()` nu anunță pe nimeni. Ceilalți văd poziția îmbătrânind; după o oră, membrul dispare din lista lor.
 
-`stop()` ține minte că modulul e oprit: după o repornire a aplicației, modulul nu se mai reia singur până la un nou `start()`. Grupul rămâne păstrat.
+`stop()` oprește modulul și pentru relansările următoare: când iOS repornește aplicația în fundal, modulul nu mai pornește singur. Pornește din nou doar când aplicația cheamă `start()`, de exemplu codul de la pasul 4, la o lansare cu comutatorul pornit. `stop()` nu șterge grupul.
 
 La deconectarea din contul Nibiru, chemați ambele, ca grupul să nu treacă la următorul utilizator al telefonului.
-
-### Pasul 14 · Comutator de la distanță
-
-Funcția trebuie să poată fi oprită fără o versiune nouă a aplicației, de exemplu dacă App Review respinge modurile de fundal.
-
-- Cu comutatorul oprit la lansare, nu creați modulul deloc (pasul 4). Nimic nu pornește.
-- Dacă comutatorul se oprește în timp ce modulul rulează, chemați `stop()`.
-
-Valoarea comutatorului trebuie citită sincron, din memoria locală a aplicației. La o repornire în fundal, făcută de iOS, rețeaua poate lipsi.
 
 ## 4. Transportul pe internet al aplicației gazdă
 
@@ -378,7 +397,7 @@ public protocol InternetTransport: Sendable {
 | --- | --- |
 | Ce păstrează | Pentru fiecare `GroupTag`: octeții fiecărui pachet, exact cum au venit, și ora primirii |
 | Cât timp | Cel mult 10 minute per pachet, apoi șterge. Fără istoric și fără copii de rezervă |
-| Ce întoarce | Pachetele aceluiași `GroupTag` primite la sau după `since`, cele mai vechi primele. Scădeți 30 s din `since` ca marjă pentru ceasuri diferite; duplicatele nu strică |
+| Ce întoarce | Pachetele aceluiași `GroupTag` primite la sau după `since`, cele mai vechi primele. Serverul scade 30 s din `since` înainte de comparație, ca marjă pentru diferența dintre ceasul telefonului și al serverului; duplicatele rezultate nu strică. Transportul din aplicație trimite `since` neschimbat |
 | Mărime | 76–103 octeți per pachet. Respingeți ce trece de 256 de octeți |
 | Răspuns | Modulul se uită la cel mult 1.000 de pachete dintr-un răspuns și aruncă pachetele mai vechi de 10 minute |
 | Duplicate | Același pachet poate veni de mai multe ori, de la telefoane diferite. Serverul le poate păstra pe toate sau le poate elimina după octeți identici |
@@ -414,12 +433,11 @@ Sunt treaba aplicației gazdă. Rutele pot folosi autentificarea existentă a ap
 
 ### Exemplu cu `URLSession`
 
-Două rute imaginare:
+Două rute imaginare, relative la adresa de bază `https://api.nibiru.example/friend-finder/v1/`:
 
 ```
-POST https://api.nibiru.example/friend-finder/v1/groups/{tag}/packets         corp: octeții pachetului
-GET  https://api.nibiru.example/friend-finder/v1/groups/{tag}/packets?since={milisecunde Unix}
-     răspuns: ["<pachet în base64>", ...]
+POST groups/{tag}/packets                          corp: octeții pachetului
+GET  groups/{tag}/packets?since={milisecunde Unix}  răspuns: ["<pachet în base64>", ...]
 ```
 
 `{tag}` e `group.hexString`, 16 caractere hexazecimale.
@@ -484,8 +502,6 @@ struct NibiruInternetTransport: InternetTransport {
 }
 ```
 
-Pentru comparație, transportul demo-ului e `NostrInternetTransport`, în `FriendFinderKit/Sources/FriendFinderNostr/NostrInternetTransport.swift`. Nu îl folosiți în aplicația Nibiru.
-
 ## 5. Permisiuni și App Store
 
 ### Ce îi spuneți utilizatorului înainte de fiecare cerere
@@ -508,7 +524,7 @@ Fără „Always”, poziția se actualizează doar după ce aplicația a fost d
 
 - **Bluetooth în fundal** (`bluetooth-central`, `bluetooth-peripheral`): schimbul de poziții criptate cu telefoanele membrilor grupului aflate în apropiere, cu telefonul blocat și fără rețea mobilă. Fără fundal, funcția nu merge cu telefonul în buzunar.
 - **Locație în fundal** (`location`, „Always”): prietenii din grup văd poziția utilizatorului cât timp partajarea e pornită. Utilizatorul o poate opri oricând cu pauza. Indicatorul albastru din bara de stare arată când locația e folosită în fundal.
-- Pregătiți un video scurt cu fluxul complet și o notă pentru recenzent. Funcția stă în spatele comutatorului de la distanță (pasul 14), ca o respingere să nu blocheze restul aplicației.
+- Pregătiți un video scurt cu fluxul complet și o notă pentru recenzent. Funcția stă în spatele comutatorului de la distanță (pasul 4), ca o respingere să nu blocheze restul aplicației.
 
 ### Etichetele de confidențialitate
 
@@ -521,7 +537,7 @@ Ce pleacă de pe telefon:
 | Nivelul bateriei | Criptat la fel |
 | `GroupTag`, adresa IP, contul care face cererea | În clar, pentru server |
 
-Dacă datele criptate cu o cheie pe care serverul nu o are se declară sau nu „colectate” în App Store Connect e o decizie a responsabilului de confidențialitate al aplicației. Varianta prudentă: **Precise Location** și **Name**, folosite pentru **App Functionality**.
+Pozițiile și numele ajung pe server, dar criptate cu o cheie pe care serverul nu o are. Nu e sigur că Apple le consideră date „colectate” în App Store Connect; decizia aparține responsabilului de confidențialitate al aplicației. Varianta prudentă: **Precise Location** și **Name**, folosite pentru **App Functionality**.
 
 ### Utilizatori sub 16 ani
 
@@ -572,9 +588,7 @@ Pașii de test pe telefoane sunt în `docs/TESTS_DEVICE.md`.
 - **Ceasul.** Un telefon cu ora greșită cu peste 120 s nu e văzut de ceilalți. Ora trebuie să rămână pe **Set Automatically**.
 - **Închiderea forțată** (gestul de aruncare în sus din comutatorul de aplicații) oprește totul până când utilizatorul deschide din nou aplicația. iOS nu mai repornește aplicația pentru Bluetooth.
 - **Instalările cu cont Apple gratuit** expiră după 7 zile; privește doar aplicația demo, nu o aplicație distribuită prin App Store.
-- **Deduplicarea:** un pachet retransmis care sosește primul cu puține salturi rămase poate bloca o copie cu mai multe salturi rămase. Comportament moștenit din codul Bitchat.
-
-Deciziile din spatele acestor limite sunt în `docs/DECISIONS.md`. Formatul pe octeți e în `docs/WIRE_FORMAT.md`.
+- **Raza retransmisiei poate scădea.** Fiecare pachet poate fi retransmis de un număr limitat de ori, iar un telefon păstrează doar prima copie primită dintr-un pachet. Dacă prima copie a trecut deja prin multe telefoane, ea nu mai poate merge departe, iar o copie sosită mai târziu, pe un drum mai scurt, e ignorată deși ar fi ajuns mai departe.
 
 ## 8. Referința interfeței publice
 
@@ -620,9 +634,9 @@ Toată interfața publică stă în `FriendFinderKit/Sources/FriendFinderKit/API
 
 | Tip | Membri |
 | --- | --- |
-| `FriendState` | `id`, `name` (gol până sosește profilul), `coordinate`, `updatedAt` (ora poziției GPS), `source`, `battery` (0–100), `accuracyMeters`, `isPaused`, `freshness(at:thresholds:)` |
+| `FriendState` | `id: FriendID`, `name: String` (gol până sosește profilul), `coordinate: Coordinate?`, `updatedAt: Date?` (ora poziției GPS), `source: Source`, `battery: UInt8?` (0–100), `accuracyMeters: Double?`, `isPaused: Bool`, `freshness(at:thresholds:) -> Freshness?` |
 | `Source` | `.internet`, `.bridge`, `.bluetooth` |
-| `SelfState` | `coordinate`, `accuracyMeters`, `headingDegrees` (0..<360 față de nordul geografic, sau `nil`), `updatedAt` |
+| `SelfState` | `coordinate: Coordinate?`, `accuracyMeters: Double?`, `headingDegrees: Double?` (0..<360 față de nordul geografic), `updatedAt: Date?`. `SelfState()` dă o stare cu toate câmpurile `nil` |
 | `FriendFinderStatus` | `isRunning`, `bluetooth`, `location`, `internetReachable`, `nearbyLinkCount`, `isSharing`, `sharingResumesAt`, `displayName`, `group` |
 | `BluetoothStatus` | `.unknown`, `.unsupported`, `.unauthorized`, `.poweredOff`, `.ready` |
 | `LocationPermission` | `.notDetermined`, `.denied`, `.whenInUse`, `.always` |
@@ -675,54 +689,9 @@ Cauze, în ordinea probabilității: lipsește permisiunea „Always” (`status
 **Nimic nu circulă pe internet.**
 Verificați că dați transportul în `FriendFinderFactory.make(internet:)`. Apoi, în `diagnostics`: `lastInternetError` arată eroarea transportului; `lastInternetPublishAt` gol înseamnă că nicio publicare n-a reușit; `lastInternetPacketAt` gol, cu publicări reușite, înseamnă că `fetch` nu întoarce nimic, de obicei din cauza filtrului `since` sau a ceasului serverului. Cu aplicația suspendată nu se citește nimic de pe internet; testați cu aplicația deschisă.
 
-**Simboluri duplicate `secp256k1_*`, avertisment despre „unsafe build flags” sau întrebări despre licența MIT.**
-Ați legat `FriendFinderNostr`. Scoateți-l de la **Frameworks, Libraries, and Embedded Content** și păstrați doar `FriendFinderKit`. Codul C și licența lui vin doar cu `FriendFinderNostr`.
-
 **Aplicația a fost repornită, dar nu mai partajează.**
 - Modulul nu e creat sincron în `application(_:didFinishLaunchingWithOptions:)`.
 - S-a chemat `stop()` înainte; după `stop()`, doar un nou `start()` repornește modulul.
 - Aplicația a fost închisă forțat.
 - Telefonul a fost repornit și nu a fost încă deblocat: grupul stă în Keychain, care nu se poate citi înainte de prima deblocare. Modulul reîncearcă singur la deblocare (neverificat pe telefon).
 - Grupul a dispărut: aplicația a fost reinstalată, s-a schimbat `keychainService` sau s-a șters cheia din `UserDefaults` de la pasul 3.
-
-## 10. Unde stă codul
-
-```
-FriendFinderKit/Sources/FriendFinderKit/   modulul; API/ e interfața publică
-FriendFinderKit/Sources/FriendFinderNostr/ transportul demo pe Nostr, cu CLibSecp256k1/ alături
-FriendFinderKit/Tests/                     testele unitare
-FriendFinderDemo/                          aplicația demo; Sources/App/ arată integrarea
-Tools/ffnode/                              nod de test pe Mac; docs/ are specificațiile
-```
-
-Testele unitare, pe macOS:
-
-```
-scripts/test.sh
-```
-
-Testul pe releele Nostr reale, opțional:
-
-```
-FF_LIVE_RELAYS=1 scripts/test.sh --filter LiveRelayTests
-```
-
-Nodul de test pe Mac rulează motorul real și Bluetooth-ul Mac-ului, ca al doilea „telefon” pentru un iPhone cu aplicația demo. Detalii în `Tools/ffnode/README.md`.
-
-```
-cd Tools/ffnode
-swift build
-swift run ffnode run --name MacNode --create --duration 60     # tipărește invitația ca rând JSON „invite”
-swift run ffnode run --name MacNode --join 'ffk1:...'          # intră în grupul unui telefon
-```
-
-Aplicația demo se deschide din `FriendFinderDemo/FriendFinderDemo.xcodeproj`. Echipa de semnare se pune în `FriendFinderDemo/Config/Local.xcconfig`, copiat din `Local.xcconfig.example`.
-
-## 11. Ce urmează
-
-| Etapă | Ce aduce |
-| --- | --- |
-| M4 · Măsurători | Raza Bluetooth, livrarea din fundal și consumul de baterie, măsurate pe iPhone. Cifrele decid dacă un iPhone poate retransmite din buzunar |
-| M5 · Modul integrabil | Transportul pe internet mutat pe backend-ul Nibiru; un build intern al aplicației Nibiru arată grupul pe hartă |
-| M6 · Android | O bibliotecă Kotlin pe același format (`docs/WIRE_FORMAT.md`); iPhone și Android schimbă poziții în ambele sensuri, în fundal |
-| M7 · Pilot | Funcția pornită la cerere, la un eveniment mic din sezonul 2027; rata de găsire și consumul, măsurate pe public real |
