@@ -22,7 +22,7 @@ the node is internet-only.
 
     ffnode run --name <text> (--create | --join <ffk1:...>) [--lat <deg> --lon <deg>]
                [--duration <seconds>] [--state <file>] [--pause-after <seconds>] [--quiet-ms <n>]
-               [--internet nostr|none] [--no-bluetooth]
+               [--internet nostr|none] [--no-bluetooth] [--ping-every <seconds>]
 
 - `--lat/--lon`: the node's fixed point. Default 44.4268, 26.1025 (a public square in Bucharest).
 - `--duration`: stop after this many seconds. Default: run until Ctrl-C (SIGINT) or SIGTERM.
@@ -37,6 +37,8 @@ the node is internet-only.
   counted in the summary. Default 10000.
 - `--internet nostr|none`: `nostr` carries packets over the public Nostr relays too (real
   network traffic; the relays see this Mac's IP address and the group tag). Default `none`.
+- `--ping-every N`: every N seconds (at least 1), ping every known friend ("come to me";
+  the engine sends three copies 1.5 s apart). The phone should show one notification per ping.
 - `--no-bluetooth`: no Bluetooth at all. The link layer counts as ready, so the exit code
   is never 2.
 
@@ -59,8 +61,10 @@ start) and `event`. Human-readable notes go to stderr.
 | `packet` | the engine's accepted-packet counter rose: new `total`, `gap` in seconds since the previous rise, `quiet` |
 | `friend` | a friend's state changed: member ID, whether a name is known, whether a coordinate is present, distance in metres from this node's point, fix age, accuracy, battery, source (`bluetooth`, `bridge`, `internet`), paused |
 | `sharing` | `--pause-after` paused sharing |
+| `pingSent` | `--ping-every` pinged the known friends (`friends`: how many) |
+| `ping` | a friend pinged this node: the sender's member ID (`from`) and how old the ping was (`ageS`); never the name |
 | `counters` | every 10 s: mesh frame counters, the engine's group counters and, with an internet transport, the courier's counters (`reachability`, `published`, `bridged`, `fetched`, `duplicates`, `dropped`, `failures`; `null` without one) |
-| `summary` | at exit: run time, packets accepted, max and median gap after the first packet, start of the longest gap, quiet gaps, links seen, friends seen, decrypt failures, whether Bluetooth was ever ready, exit code |
+| `summary` | at exit: run time, packets accepted, max and median gap after the first packet, start of the longest gap, quiet gaps, links seen, friends seen, decrypt failures, pings received, whether Bluetooth was ever ready, exit code |
 
 Packets are detected by polling at 5 Hz, so gaps are accurate to about 0.2 s.
 

@@ -717,7 +717,6 @@ import Testing
         let h = EngineHarness()
         let (a, _) = try await h.makeGroupPair()
         let sent = a.link.totalSentCount
-        await a.engine.ping(FriendID(rawValue: 1))
         a.engine.setMeetingPoint(Coordinate(latitude: 1, longitude: 2))
         await a.engine.sendSOS()
         h.settle()

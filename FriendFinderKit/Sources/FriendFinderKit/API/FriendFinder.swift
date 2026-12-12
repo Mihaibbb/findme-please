@@ -45,6 +45,10 @@ public protocol FriendFinder: AnyObject, Sendable {
     var me: AsyncStream<SelfState> { get }
 
     /// One-off events such as received pings. A new stream on each access.
+    ///
+    /// `pingReceived` arrives when a friend pings this device, at most once per friend per
+    /// 10 seconds, with the friend's name as known so far (empty when no profile has
+    /// arrived yet). Events are not replayed to a stream opened later.
     var events: AsyncStream<FriendFinderEvent> { get }
 
     /// Permissions, connectivity and group status. A new stream on each access.
@@ -53,7 +57,15 @@ public protocol FriendFinder: AnyObject, Sendable {
     /// Technical details for a debug screen. A new stream on each access.
     var diagnostics: AsyncStream<Diagnostics> { get }
 
-    /// Sends a ping to one friend.
+    /// Sends a "come to me" ping to one friend.
+    ///
+    /// The ping goes over Bluetooth and, when there is an internet transport, over the
+    /// internet. Because a single packet can be lost, it is sent three times, 1.5 seconds
+    /// apart; the friend gets one `FriendFinderEvent.pingReceived`. Returns once the first
+    /// copy is handed over. Pausing position sharing does not block pings.
+    ///
+    /// Does nothing when the finder is not running or is in no group.
+    /// - Parameter friend: The member to ping, from `FriendState.id`.
     func ping(_ friend: FriendID) async
 
     /// Turns position sharing on or off.
@@ -66,10 +78,10 @@ public protocol FriendFinder: AnyObject, Sendable {
     func setSharing(_ on: Bool, until: Date?)
 
     /// Sets a meeting point for the group.
-    /// Not implemented in the demo; calling it does nothing.
+    /// Out of scope for the demo: not implemented, and calling it does nothing.
     func setMeetingPoint(_ point: Coordinate)
 
     /// Sends an SOS to the group.
-    /// Not implemented in the demo; calling it does nothing.
+    /// Out of scope for the demo: not implemented, and calling it does nothing.
     func sendSOS() async
 }

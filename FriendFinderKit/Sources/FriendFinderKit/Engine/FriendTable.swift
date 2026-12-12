@@ -122,7 +122,8 @@ struct FriendTable: Equatable, Sendable {
             nameChanged = entry.name != profile.name
             entry.name = profile.name
         case .ping:
-            // Pings arrive in a later milestone; the replay state above is still kept.
+            // The engine turns a ping into an event; the table keeps only the replay
+            // state, the source and the time heard.
             break
         }
         entries[memberID] = entry

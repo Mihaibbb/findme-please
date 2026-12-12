@@ -28,11 +28,13 @@ struct Options {
     var internet = Internet.none
     /// False with `--no-bluetooth`: the engine gets a link layer that never has links.
     var bluetooth = true
+    /// Ping every known friend this often.
+    var pingEvery: TimeInterval?
 
     static let usage = """
     usage: ffnode run --name <text> (--create | --join <ffk1:...>) [--lat <deg> --lon <deg>]
                       [--duration <seconds>] [--state <file>] [--pause-after <seconds>] [--quiet-ms <n>]
-                      [--internet nostr|none] [--no-bluetooth]
+                      [--internet nostr|none] [--no-bluetooth] [--ping-every <seconds>]
       --create / --join may be left out when --state names a file that already holds a group.
     """
 
@@ -97,6 +99,10 @@ struct Options {
                 options.internet = internet
             case "--no-bluetooth":
                 options.bluetooth = false
+            case "--ping-every":
+                let seconds = try number(for: flag)
+                guard seconds >= 1 else { throw ParseError(message: "--ping-every must be at least 1") }
+                options.pingEvery = seconds
             default:
                 throw ParseError(message: "unknown argument")
             }

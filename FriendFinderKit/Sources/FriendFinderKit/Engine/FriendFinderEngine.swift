@@ -17,6 +17,12 @@ import Foundation
 /// `ingest(_:source:at:)`. A frame fetched from the internet is never sent over Bluetooth
 /// and never offered to the bridge (docs/DECISIONS.md 15: the bridge goes one way).
 ///
+/// Pings ("come to me"): `ping(_:)` sends three copies 1.5 s apart, each a fresh frame,
+/// over Bluetooth and the internet. A ping addressed to this phone emits
+/// `FriendFinderEvent.pingReceived` at most once per sender per 10 s, so the copies
+/// collapse into one event; a ping addressed to someone else is ignored here (the mesh still
+/// relays it). Neither sharing nor a pause is checked on either side.
+///
 /// Sending: one function, `sendPositionIfDue(_:)`, decides whether a position is due (the
 /// last one went out at least one interval ago). The repeating timer calls it, and so do
 /// every location fix and every accepted group frame: when iOS throttles or suspends the
@@ -63,6 +69,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var ownPackets = 0
         /// A copy of a member's newest packet over a better transport: only the source changed.
         var sourceUpgrades = 0
+        /// Pings addressed to another member: decrypted, then ignored.
+        var pingsForOthers = 0
+        /// `pingReceived` events emitted.
+        var pingEvents = 0
     }
 
     /// What asked for a position send.
@@ -82,6 +92,13 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     static let minimumInternetInterval: TimeInterval = 1
     /// WIRE_FORMAT §6 rule 7: a frame from the internet older than this is ignored.
     static let maxInternetPacketAge: TimeInterval = 600
+    /// A ping goes out this many times, each copy a fresh frame, this far apart.
+    static let pingCopies = 3
+    static let pingCopyInterval: TimeInterval = 1.5
+    /// At most one `pingReceived` event per sender per this many seconds.
+    static let pingEventInterval: TimeInterval = 10
+    /// Senders remembered for `pingEventInterval`; beyond this, the oldest are forgotten.
+    private static let pingSendersTracked = 64
     /// The timer may send this fraction of an interval early: it runs on the uptime clock
     /// while sends are timed on the wall clock, and the two drift apart slightly.
     private static let timerSlackFraction = 0.1
@@ -104,6 +121,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let store: GroupStore
     private let environment: AppEnvironment
     private let clock: WallClock
+    /// Times the ping copies.
+    private let scheduler: MeshScheduler
     /// Present when the dependencies carry an `InternetTransport`.
     private let courier: InternetCourier?
     private let mesh: MeshRelay
@@ -144,6 +163,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var internetCadence: InternetPositionCadence
     /// The courier's reachability as last logged.
     private var loggedReachability = InternetReachability.unknown
+    /// The ping copies still to send, by an ID of their own.
+    private var pendingPingCopies: [UInt64: MeshScheduledWork] = [:]
+    private var nextPingCopyID: UInt64 = 0
+    /// When the last `pingReceived` event was emitted, per sender (this phone's clock).
+    private var lastPingEventAt: [FriendID: Date] = [:]
 
     // MARK: - Init
 
@@ -161,6 +185,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         self.store = dependencies.store
         self.environment = dependencies.environment
         self.clock = dependencies.clock
+        self.scheduler = dependencies.scheduler
         self.courier = dependencies.internet.map { transport in
             InternetCourier(
                 transport: transport,
@@ -241,6 +266,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     deinit {
         // No other reference exists, so the confined state is safe to read here.
         tickTimer.cancel()
+        for work in pendingPingCopies.values { work.cancel() }
         if isRunning {
             mesh.stop()
             location.stop()
@@ -334,15 +360,20 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     var me: AsyncStream<SelfState> { meOut.stream() }
 
-    /// Nothing is emitted yet: pings arrive in a later milestone.
+    /// Emits `pingReceived` for pings addressed to this phone (see the type's documentation).
     var events: AsyncStream<FriendFinderEvent> { eventsOut.stream() }
 
     var status: AsyncStream<FriendFinderStatus> { statusOut.stream() }
 
     var diagnostics: AsyncStream<Diagnostics> { diagnosticsOut.stream() }
 
-    /// Does nothing in this milestone: "Come to me" pings arrive in a later one.
-    func ping(_ friend: FriendID) async {}
+    /// Sends a ping to `friend`: three copies 1.5 s apart, each a fresh frame, over
+    /// Bluetooth and, with a courier, the internet. Returns once the first copy is handed
+    /// over. Does nothing when not running, in no group, or for this phone's own ID. The
+    /// later copies are dropped when the engine stops or the group changes first.
+    func ping(_ friend: FriendID) async {
+        queue.sync { pingOnQueue(friend) }
+    }
 
     /// `setSharing(false, until: t)` pauses: positions go out marked paused, with no
     /// coordinate, and sharing resumes once the clock passes `t`. `setSharing(true, until: t)`
@@ -497,6 +528,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         isRunning = false
         runGeneration &+= 1
         tickTimer.cancel()
+        cancelPendingPingCopies()
         mesh.stop()
         location.stop()
         courier?.stop()
@@ -523,10 +555,70 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
     }
 
-    /// Tells the courier about the new group (or none) and forgets per-group send state.
+    /// Tells the courier about the new group (or none) and forgets per-group state.
     private func groupDidChange() {
         courier?.setGroup(group?.cipher.tag)
         internetCadence.reset()
+        cancelPendingPingCopies()
+        lastPingEventAt.removeAll()
+    }
+
+    // MARK: - Pings (queue)
+
+    private func pingOnQueue(_ friend: FriendID) {
+        guard isRunning, let group, friend != group.memberID else { return }
+        guard sendPing(to: friend) else { return }
+        appendLog("ping sent")
+        let generation = runGeneration
+        let memberID = group.memberID
+        for copy in 1..<Self.pingCopies {
+            nextPingCopyID &+= 1
+            let id = nextPingCopyID
+            pendingPingCopies[id] = scheduler.schedule(after: Double(copy) * Self.pingCopyInterval) { [weak self] in
+                self?.hop { $0.sendPingCopy(id: id, to: friend, generation: generation, memberID: memberID) }
+            }
+        }
+    }
+
+    /// A later copy: sent only while the run and the group it was asked in still hold.
+    private func sendPingCopy(id: UInt64, to friend: FriendID, generation: UInt64, memberID: FriendID) {
+        guard pendingPingCopies.removeValue(forKey: id) != nil else { return }
+        guard isRunning, generation == runGeneration, group?.memberID == memberID else { return }
+        sendPing(to: friend)
+    }
+
+    /// Seals a fresh ping frame and sends it over Bluetooth and to the internet.
+    @discardableResult
+    private func sendPing(to friend: FriendID) -> Bool {
+        guard let group, let frame = seal(.ping(PingPacket(from: group.memberID, to: friend))) else { return false }
+        broadcast(frame, toInternet: true)
+        return true
+    }
+
+    private func cancelPendingPingCopies() {
+        for work in pendingPingCopies.values { work.cancel() }
+        pendingPingCopies.removeAll()
+    }
+
+    /// Emits `pingReceived` unless one was emitted for `sender` less than
+    /// `pingEventInterval` ago. The name is the sender's known one, or empty; `at` is when
+    /// the sender sent it, never later than now.
+    private func notePingReceived(from sender: FriendID, sentAt: Date, now: Date) {
+        if let last = lastPingEventAt[sender] {
+            let elapsed = now.timeIntervalSince(last)
+            if elapsed >= 0, elapsed < Self.pingEventInterval { return }
+        }
+        lastPingEventAt[sender] = now
+        if lastPingEventAt.count > Self.pingSendersTracked {
+            lastPingEventAt = lastPingEventAt.filter { _, at in
+                let elapsed = now.timeIntervalSince(at)
+                return elapsed >= 0 && elapsed < Self.pingEventInterval
+            }
+        }
+        let name = friendTable.entries[sender]?.name ?? ""
+        groupCounters.pingEvents += 1
+        eventsOut.send(.pingReceived(from: sender, name: name, at: min(sentAt, now)))
+        appendLog("ping received")
     }
 
     // MARK: - Sending (queue)
@@ -716,6 +808,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         case .malformed:
             groupCounters.malformed += 1
         case .packet(let packet):
+            if case .ping(let ping) = packet, ping.to != group.memberID, ping.from != group.memberID {
+                groupCounters.pingsForOthers += 1
+                return
+            }
             let result = friendTable.accept(
                 packet,
                 sentAtMillis: frame.header.sentAtMillis,
@@ -737,6 +833,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 groupCounters.accepted += 1
                 if accepted.isFirstFromMember {
                     appendLog("first packet from a group member")
+                }
+                if case .ping(let ping) = packet {
+                    notePingReceived(from: ping.from, sentAt: frame.header.sentAt, now: now)
                 }
                 // A new name, or a member evicted by the size cap.
                 persistKnownFriendsIfChanged()

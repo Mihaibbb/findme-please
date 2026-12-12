@@ -26,6 +26,7 @@ final class Node: @unchecked Sendable {
     private var gaps: [(start: Double, length: Double)] = []
     private var friendSnapshots: [FriendID: FriendState] = [:]
     private var linksSeen: Set<String> = []
+    private var pingsReceived = 0
     private var finished = false
 
     init(options: Options) {
@@ -128,6 +129,13 @@ final class Node: @unchecked Sendable {
         }
 
         let engine = self.engine
+        let events = engine.events
+        Task { [weak self] in
+            for await event in events {
+                guard let self else { return }
+                self.queue.async { self.received(event) }
+            }
+        }
         Task {
             do {
                 try await engine.start()
@@ -143,6 +151,9 @@ final class Node: @unchecked Sendable {
         }
         if let pauseAfter = options.pauseAfter {
             addTimer(once: pauseAfter) { $0.pause() }
+        }
+        if let pingEvery = options.pingEvery {
+            addTimer(every: pingEvery, initialDelay: pingEvery) { $0.pingFriends() }
         }
         for signalNumber in [SIGINT, SIGTERM] {
             signal(signalNumber, SIG_IGN)
@@ -289,7 +300,9 @@ final class Node: @unchecked Sendable {
                 ("fromTheFuture", .int(counters.fromTheFuture)),
                 ("tooOld", .int(counters.tooOld)),
                 ("ownPackets", .int(counters.ownPackets)),
-                ("sourceUpgrades", .int(counters.sourceUpgrades))
+                ("sourceUpgrades", .int(counters.sourceUpgrades)),
+                ("pingsForOthers", .int(counters.pingsForOthers)),
+                ("pingEvents", .int(counters.pingEvents))
             ])),
             ("internet", engine.currentInternetStatus().map(Self.internetCounters) ?? .null)
         ])
@@ -312,6 +325,31 @@ final class Node: @unchecked Sendable {
             ("dropped", .int(status.counters.dropped)),
             ("failures", .int(status.counters.failures))
         ])
+    }
+
+    /// Pings every known friend; the engine sends three copies of each.
+    private func pingFriends() {
+        let friends = engine.currentFriends().map(\.id)
+        let engine = self.engine
+        Task {
+            for friend in friends {
+                await engine.ping(friend)
+            }
+        }
+        emit("pingSent", [("friends", .int(friends.count))])
+    }
+
+    /// Only the sender's member ID is printed: never the name.
+    private func received(_ event: FriendFinderEvent) {
+        guard !finished else { return }
+        switch event {
+        case .pingReceived(let from, _, let at):
+            pingsReceived += 1
+            emit("ping", [
+                ("from", .string(from.description)),
+                ("ageS", .number(Date().timeIntervalSince(at), decimals: 1))
+            ])
+        }
     }
 
     private func pause() {
@@ -350,6 +388,7 @@ final class Node: @unchecked Sendable {
             ("linksSeen", .int(linksSeen.count)),
             ("friendsSeen", .int(friendSnapshots.count)),
             ("decryptFailures", .int(counters.decryptFailures)),
+            ("pingsReceived", .int(pingsReceived)),
             ("bluetoothEverReady", .bool(bluetoothEverReady)),
             ("exitCode", .int(Int(exitCode)))
         ])
