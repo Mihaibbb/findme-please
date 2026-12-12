@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The Regie's look: the brand accent on a deep blue-teal night, a slowly drifting network of
+// The Regie's look: the brand accent on a deep navy night, a slowly drifting network of
 // connected dots behind everything, glossy spheres floating at the edges, and clear glass
 // cards on top. Only drawing lives here; ContentView keeps the behaviour.
 
@@ -8,16 +8,16 @@ import SwiftUI
 
 enum Brand {
     // ── Change the accent here: every highlight, line, dot, button and sphere follows it. ──
-    /// The brand accent (#07BEB8).
-    static let accent = Color(red: 0x07 / 255, green: 0xBE / 255, blue: 0xB8 / 255)
-    /// A lighter accent for the top of gradients and the dots (#3DD9D3).
-    static let accentLight = Color(red: 0x3D / 255, green: 0xD9 / 255, blue: 0xD3 / 255)
-    /// A soft accent for lines, labels and quiet details (#9BEDEA).
-    static let accentSoft = Color(red: 0x9B / 255, green: 0xED / 255, blue: 0xEA / 255)
-    /// The background's lighter end, a deep blue-teal night (#0B1A2B).
-    static let navy = Color(red: 0x0B / 255, green: 0x1A / 255, blue: 0x2B / 255)
-    /// The background's darkest end (#040B15).
-    static let ink = Color(red: 0x04 / 255, green: 0x0B / 255, blue: 0x15 / 255)
+    /// The logo's blue (#1848D8).
+    static let accent = Color(red: 0x18 / 255, green: 0x48 / 255, blue: 0xD8 / 255)
+    /// A lighter blue for the top of gradients, the dots and text on the night (#5B84EE).
+    static let accentLight = Color(red: 0x5B / 255, green: 0x84 / 255, blue: 0xEE / 255)
+    /// The logo's light blue, for lines, labels and quiet details (#A8C0F0).
+    static let accentSoft = Color(red: 0xA8 / 255, green: 0xC0 / 255, blue: 0xF0 / 255)
+    /// The logo's navy, the background's lighter end (#0D1638).
+    static let navy = Color(red: 0x0D / 255, green: 0x16 / 255, blue: 0x38 / 255)
+    /// The background's darkest end (#050817).
+    static let ink = Color(red: 0x05 / 255, green: 0x08 / 255, blue: 0x17 / 255)
 
     // States keep their meaning, in tones that sit well on the night background. "Live" is a
     // plain green so it never reads as the accent.
@@ -101,7 +101,7 @@ private enum MeshPainter {
         let light = CGPoint(x: center.x - radius * 0.35, y: center.y - radius * 0.4)
         context.fill(Path(ellipseIn: body), with: .radialGradient(
             Gradient(stops: [
-                .init(color: Color(red: 0.82, green: 1, blue: 0.98), location: 0),
+                .init(color: Color(red: 0.88, green: 0.92, blue: 1), location: 0),
                 .init(color: Brand.accentLight, location: 0.25),
                 .init(color: Brand.accent, location: 0.6),
                 .init(color: Brand.navy, location: 1)
