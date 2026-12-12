@@ -1,0 +1,102 @@
+import SwiftUI
+
+struct PairingScreen: View {
+    let model: AppModel
+    @State private var isScanning = false
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            Text(Strings.pairingGreeting(model.status.displayName)).font(.title2)
+            Text(Strings.pairingTitle).font(.largeTitle.bold()).multilineTextAlignment(.center)
+            if let message = model.errorMessage {
+                Text(message).foregroundStyle(.red).multilineTextAlignment(.center)
+            }
+            Button(Strings.createGroup) {
+                model.errorMessage = nil
+                model.createGroup()
+            }
+            .buttonStyle(.borderedProminent)
+            Button(Strings.scanCode) {
+                model.errorMessage = nil
+                isScanning = true
+            }
+            .buttonStyle(.bordered)
+            Spacer()
+        }
+        .controlSize(.large)
+        .padding()
+        .sheet(isPresented: $isScanning) {
+            ScanSheet(model: model, isPresented: $isScanning)
+        }
+    }
+}
+
+/// The group QR code with a short hint. Shown from the root, because creating a group moves the
+/// app past the pairing screen.
+struct GroupCodeSheet: View {
+    let payload: String
+    let onDone: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                QRCodeView(text: payload)
+                    .frame(maxWidth: 320)
+                Text(Strings.groupCodeHint)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding()
+            .navigationTitle(Strings.groupCodeTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Strings.done, action: onDone)
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+}
+
+private struct ScanSheet: View {
+    let model: AppModel
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                QRScannerView(
+                    onCode: { text in
+                        isPresented = false
+                        model.join(qrText: text)
+                    },
+                    onUnavailable: {
+                        isPresented = false
+                        model.errorMessage = Strings.cameraUnavailable
+                    }
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                Text(Strings.scanHint).font(.callout).foregroundStyle(.secondary)
+            }
+            .padding()
+            .navigationTitle(Strings.scanTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Strings.cancel) { isPresented = false }
+                }
+            }
+        }
+    }
+}
+
+#Preview {
+    PairingScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai")))
+}
+
+#Preview("Codul grupului") {
+    GroupCodeSheet(payload: "findme-demo:Mihai", onDone: {})
+}

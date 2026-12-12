@@ -1,0 +1,183 @@
+import FriendFinderKit
+import Foundation
+
+/// In-app stand-in for the engine, with canned data. Used by previews and until the real
+/// implementation lands. One friend walks slowly in a circle, one is stale.
+final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
+    private struct State {
+        var status: FriendFinderStatus
+        var invite: GroupInvite?
+        var statusSubscribers: [UUID: AsyncStream<FriendFinderStatus>.Continuation] = [:]
+    }
+
+    private static let center = Coordinate(latitude: 44.4268, longitude: 26.1025)
+    private static let circleRadiusMeters = 150.0
+    private let walkerID = FriendID(rawValue: 0xA1)
+    private let staleID = FriendID(rawValue: 0xB2)
+    private let myID = FriendID(rawValue: 0xC3)
+
+    private let lock = NSLock()
+    private var state: State
+
+    /// - Parameters:
+    ///   - name: Initial display name; empty shows the name screen.
+    ///   - inGroup: Start already inside a group.
+    init(name: String = "", inGroup: Bool = false) {
+        var status = FriendFinderStatus(displayName: name)
+        var invite: GroupInvite?
+        if inGroup {
+            status.group = GroupSummary(tag: GroupTag(rawValue: 0xF00D), myID: myID)
+            invite = makeDemoInvite(inviterName: name)
+        }
+        state = State(status: status, invite: invite)
+    }
+
+    // MARK: Lifecycle
+
+    func start() async throws {
+        update { $0.status.isRunning = true; $0.status.bluetooth = .ready; $0.status.location = .whenInUse }
+    }
+
+    func stop() {
+        update { $0.status.isRunning = false }
+    }
+
+    func createGroup() -> GroupInvite {
+        let invite = makeDemoInvite(inviterName: current { $0.status.displayName })
+        update {
+            $0.invite = invite
+            $0.status.group = GroupSummary(tag: GroupTag(rawValue: 0xF00D), myID: myID)
+        }
+        return invite
+    }
+
+    func join(_ invite: GroupInvite) throws {
+        update {
+            $0.invite = invite
+            $0.status.group = GroupSummary(tag: GroupTag(rawValue: 0xF00D), myID: myID)
+        }
+    }
+
+    func leaveGroup() {
+        update { $0.invite = nil; $0.status.group = nil }
+    }
+
+    func currentInvite() -> GroupInvite? {
+        current { $0.invite }
+    }
+
+    func setDisplayName(_ name: String) {
+        update { $0.status.displayName = name }
+    }
+
+    // MARK: Streams
+
+    var friends: AsyncStream<[FriendState]> {
+        Self.ticking { [self] now in friendStates(at: now) }
+    }
+
+    var me: AsyncStream<SelfState> {
+        Self.ticking { [self] now in selfState(at: now) }
+    }
+
+    var events: AsyncStream<FriendFinderEvent> {
+        AsyncStream { _ in }
+    }
+
+    var status: AsyncStream<FriendFinderStatus> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            lock.lock()
+            continuation.yield(state.status)
+            state.statusSubscribers[id] = continuation
+            lock.unlock()
+            continuation.onTermination = { [weak self] _ in
+                guard let self else { return }
+                self.lock.lock()
+                self.state.statusSubscribers[id] = nil
+                self.lock.unlock()
+            }
+        }
+    }
+
+    var diagnostics: AsyncStream<Diagnostics> {
+        AsyncStream { continuation in
+            continuation.yield(Diagnostics())
+        }
+    }
+
+    // MARK: Unused in the demo
+
+    func ping(_ friend: FriendID) async {}
+    func setSharing(_ on: Bool, until: Date?) {}
+    func setMeetingPoint(_ point: Coordinate) {}
+    func sendSOS() async {}
+
+    // MARK: Canned data
+
+    private func selfState(at now: Date) -> SelfState {
+        let heading = (now.timeIntervalSinceReferenceDate * 8).truncatingRemainder(dividingBy: 360)
+        return SelfState(
+            coordinate: Coordinate(latitude: Self.center.latitude + 0.0006, longitude: Self.center.longitude - 0.0004),
+            accuracyMeters: 5,
+            headingDegrees: heading,
+            updatedAt: now
+        )
+    }
+
+    private func friendStates(at now: Date) -> [FriendState] {
+        // One lap every 10 minutes.
+        let angle = (now.timeIntervalSinceReferenceDate / 600) * 2 * .pi
+        let metersPerDegree = 111_320.0
+        let walkerPosition = Coordinate(
+            latitude: Self.center.latitude + Self.circleRadiusMeters * sin(angle) / metersPerDegree,
+            longitude: Self.center.longitude
+                + Self.circleRadiusMeters * cos(angle) / (metersPerDegree * cos(Self.center.latitude * .pi / 180))
+        )
+        return [
+            FriendState(
+                id: walkerID, name: "Ana", coordinate: walkerPosition,
+                updatedAt: now.addingTimeInterval(-12), source: .bluetooth,
+                battery: 80, accuracyMeters: 8, isPaused: false
+            ),
+            FriendState(
+                id: staleID, name: "Radu",
+                coordinate: Coordinate(latitude: 44.4350, longitude: 26.0950),
+                updatedAt: now.addingTimeInterval(-15 * 60), source: .bridge,
+                battery: 35, accuracyMeters: 20, isPaused: false
+            ),
+        ]
+    }
+
+    // MARK: Helpers
+
+    /// A new stream per access: yields the current value now, then once a second.
+    private static func ticking<Value: Sendable>(
+        _ make: @escaping @Sendable (Date) -> Value
+    ) -> AsyncStream<Value> {
+        AsyncStream { continuation in
+            let task = Task {
+                while !Task.isCancelled {
+                    continuation.yield(make(Date()))
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func current<T>(_ read: (State) -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return read(state)
+    }
+
+    private func update(_ change: (inout State) -> Void) {
+        lock.lock()
+        change(&state)
+        let status = state.status
+        let subscribers = Array(state.statusSubscribers.values)
+        lock.unlock()
+        for subscriber in subscribers { subscriber.yield(status) }
+    }
+}
