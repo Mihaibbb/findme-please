@@ -78,7 +78,7 @@ When either bucket is empty the answer is 429 `{"error":"rate_limited"}` with `R
 
 Each table holds at most 100000 buckets; when it is full, the bucket seen longest ago is dropped, and every 5 s the buckets that have refilled completely are dropped (a new one would start full anyway).
 
-What this costs: one address can now make 300 requests per second, where it could make 20. On a single small vCPU that is a modest share of the CPU for most routes, but a `GET` of a full tag returns up to 500 packets (about 170 kB), so one address that fills tags and fetches them can send out tens of MB per second. Anyone who knows a group's tag can also keep that tag's bucket empty and the group's phones off the relay while they keep sending, from one address. See decision 55 in `docs/DECISIONS.md`.
+What this costs: one address can now make 300 requests per second, where it could make 20. On a single small vCPU that is a modest share of the CPU for most routes, but a `GET` of a full tag returns up to 500 packets (about 170 kB), so one address that fills tags and fetches them can send out tens of MB per second. Anyone who knows a group's tag can also keep that tag's bucket empty and the group's phones off the relay while they keep sending, from one address. See decision 56 in `docs/DECISIONS.md`.
 
 ## API, version 1
 

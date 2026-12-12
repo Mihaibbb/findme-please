@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 47). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -29,9 +29,10 @@ Header size: 22. Maximum frame size for any type: **180** (enforced by a unit te
 | `0x10` | `position` | `GroupTag` + sealed box | 82 | Yes |
 | `0x11` | `profile` | `GroupTag` + sealed box | 78–102 | Yes |
 | `0x12` | `ping` | `GroupTag` + sealed box | 75 | Yes |
+| `0x14` | `meetingPoint` | `GroupTag` + sealed box (section 13) | 85–117 | Yes |
 | `0x30` | `announcement` | one signed announcement part (section 11), no `GroupTag` | 104–180 | Yes, unless the same part was already seen (rule 4a) |
 
-Group payload layout (`0x10`–`0x12`):
+Group payload layout (`0x10`–`0x12`, `0x14`):
 
 | Offset | Size | Field |
 | --- | --- | --- |
@@ -260,4 +261,50 @@ The announcement frame and announcements over the internet are implemented (sect
 | Item | Intended design |
 | --- | --- |
 | Crowd reports over Bluetooth | Not designed. Without it, a place with no signal is not counted. See LATER.md. |
+| Meeting point in the engine and the app | The packet, its codec and the state machine exist (section 13), but the engine does not send, receive or store it yet, and the app does not show it. The frame type `0x14` is not yet accepted by the mesh. |
 
+## 13. Meeting point
+
+One point per group, set by any member, seen by all, over Bluetooth and the internet. There is no server-side concept: the point travels only as a sealed group payload (frame type `0x14`, layout of section 2), exactly like a position, and no coordinate of it is ever sent in the clear. `0x13` is reserved for the precision finding packet.
+
+### Meeting point (`0x14`), 27–59 bytes
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 8 | `setBy` | Member ID of the member who set the point. The frame's `senderID` is a random session ID, not a member ID, so it cannot be compared with this field. A member who sends the record again keeps the original setter here. |
+| 9 | 8 | `setAt` | Milliseconds since Unix epoch, by the clock of the phone that set the point. |
+| 17 | 1 | `flags` | bit 0: cleared (tombstone). Other bits `0`; a packet with another bit set is rejected. |
+| 18 | 4 | `latitude` | Signed. `round(degrees × 10^7)`. |
+| 22 | 4 | `longitude` | Signed. `round(degrees × 10^7)`. |
+| 26 | 1 | `labelLength` | 0–32, equal to the number of bytes that follow. |
+| 27 | n | `label` | UTF-8, truncated at a character (grapheme) boundary to at most 32 bytes. |
+
+The fixed part is 27 bytes, so the largest plaintext is 59 bytes, inside the 122 bytes that a 180-byte frame leaves (180 − 22 header − 8 `GroupTag` − 12 nonce − 16 tag). A cleared packet has latitude, longitude and `labelLength` all `0`.
+
+The label has control characters, line and paragraph separators and bidirectional overrides removed and white space trimmed at both ends, before truncation on the sender and after decoding on the receiver. An empty label means "no label".
+
+A receiver rejects a packet with a wrong version, a length outside 27–59, a `labelLength` above 32 or different from the bytes that follow, a label that is not valid UTF-8, a latitude outside ±90° or a longitude outside ±180°, an unknown flag bit, or a cleared packet with a non-zero coordinate or label.
+
+### Rules
+
+- **Ordering, last writer wins.** The record held by a phone is the greatest by `(setAt, setBy)`, `setAt` first, then `setBy` compared byte by byte from the first. Equal `(setBy, setAt)` is the same record: nothing changes. A phone that sets or clears the point uses `setAt = max(now, held setAt + 1 ms)`, so its action beats everything it has seen, even when its clock is slow.
+- **Lifetime.** A record expires 6 hours after `setAt` and is dropped; an expired record is never accepted. A record whose `setAt` is more than 120 s ahead of the receiver's clock (the same limit as rule 5 of section 6) is rejected. A phone that holds a record that has since become more than 120 s ahead of its clock (restored from storage, or the clock was set back) drops it, so that it cannot make newer records look stale.
+- **Tombstone.** Clearing is a record with the cleared flag and a newer `setAt`. A phone keeps the tombstone, and sends it again like a point, until it expires, so a late copy of the point cannot come back. It outlives every copy it covers, which have an older `setAt`. The phone shows no point while the held record is a tombstone.
+- **Any member may send a record again.** The group key is symmetric, so all members are trusted equally (DECISIONS, known limits). The receiver does not require the frame's sender to be `setBy`. A phone sends the held record again so that members who joined or were out of range get it.
+- **Sending.** A local set or clear is sent at once and twice more, 1.5 s apart, each copy a fresh frame, over Bluetooth and the internet, like a ping; the receivers see the copies as duplicates. The held record is sent again 60 s, give or take 20 % (random, per phone), after this phone last sent **or received** that same record, so a group in range sends about one copy a minute, not one per phone. When a new member or a new link appears, the held record is sent once more after 1 to 3 s, at most once every 10 s. Receiving the held record (the same one again, or a newer one) before that send happens cancels it: the phone that sent already covered the newcomer, so a crowd in range sends one copy for a new link, not one per phone.
+- **Storage.** A phone may keep the held record (a point or a tombstone) with the rest of its group state, and must drop it with the group.
+
+### Test vectors
+
+Point set by `0102030405060708` at `1797076800123` ms (`2026-12-12T12:00:00.123Z`), 44.4267674° N, 26.1025384° E, label `Aici`:
+
+```
+010102030405060708000001a26a1fd27b001a7afc9a0f8eee680441696369
+```
+
+The same member clearing it one millisecond later:
+
+```
+01 0102030405060708 000001a26a1fd27c 01 00000000 00000000 00
+```
