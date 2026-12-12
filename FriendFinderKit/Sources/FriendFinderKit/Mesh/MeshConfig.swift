@@ -36,8 +36,14 @@ struct MeshConfig: Sendable {
     var fragmentRelayTtlCap: UInt8 = 7
     var fragmentRelayTtlCapDense: UInt8 = 5
 
-    /// A scheduled relay is cancelled by a duplicate from a new neighbour only
-    /// when the degree is above this. Bitchat: `connectedPeerCount > 2` in
+    /// Whether a duplicate heard during the jitter window cancels the scheduled relay.
+    /// Off: Bitchat excludes from this suppression the live types its gossip sync never
+    /// stores (`BLEService+LinkEventsAndReception.swift`, "a leaf behind this node has no
+    /// other way to get them"), and none of our frame types is ever synced.
+    var cancelsRelayOnDuplicate: Bool = false
+
+    /// When `cancelsRelayOnDuplicate` is on, a scheduled relay is cancelled by a
+    /// duplicate from a new neighbour only when the degree is above this. Bitchat: `connectedPeerCount > 2` in
     /// `BLEReceivePipeline.shouldCancelScheduledRelayForDuplicate`.
     var cancelRelayOnDuplicateAboveDegree: Int = 2
 

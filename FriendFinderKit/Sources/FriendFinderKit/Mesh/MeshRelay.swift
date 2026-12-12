@@ -314,7 +314,8 @@ final class MeshRelay: @unchecked Sendable {
             // Broadcast duplicate suppression (Bitchat): a distinct neighbour already
             // relayed this frame while our relay waits in its jitter window.
             let degree = currentDegree()
-            if !priorIngressPeers.contains(neighbour),
+            if config.cancelsRelayOnDuplicate,
+               !priorIngressPeers.contains(neighbour),
                degree > config.cancelRelayOnDuplicateAboveDegree,
                scheduledRelays.cancel(messageID: messageID) {
                 Log.mesh.debug("relay cancelled (duplicate) type=\(frame.header.type.rawValue, privacy: .public) deg=\(degree, privacy: .public)")

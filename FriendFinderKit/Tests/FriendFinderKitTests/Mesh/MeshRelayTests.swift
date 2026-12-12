@@ -253,9 +253,15 @@ import Testing
 @Suite struct MeshRelayCancellationTests {
     /// Mesh node `x` with raw neighbours. The first `helloCount` of them say hello, so
     /// they count in x's degree; the rest stay anonymous but can still receive relays.
-    private func star(neighbours: Int, helloCount: Int) -> (MeshHarness, MeshTestNode, [InMemoryLinkLayer], [LinkID]) {
+    private func star(
+        neighbours: Int,
+        helloCount: Int,
+        cancelsRelayOnDuplicate: Bool = true
+    ) -> (MeshHarness, MeshTestNode, [InMemoryLinkLayer], [LinkID]) {
         let h = MeshHarness()
-        let x = h.makeRelay("x")
+        var config = MeshConfig.standard
+        config.cancelsRelayOnDuplicate = cancelsRelayOnDuplicate
+        let x = h.makeRelay("x", config: config)
         var raws: [InMemoryLinkLayer] = []
         var links: [LinkID] = []
         for index in 0..<neighbours {
@@ -290,6 +296,26 @@ import Testing
         #expect(x.recorder.frames.count == 1)
         #expect(x.relay.counters().relayed == 0)
         #expect(x.link.sentGroupFrames(on: x.link.linkIDs(to: raws[2])[0]).isEmpty)
+    }
+
+    @Test func duplicateDoesNotCancelByDefault() {
+        #expect(MeshConfig.standard.cancelsRelayOnDuplicate == false)
+        let (h, x, raws, links) = star(neighbours: 3, helloCount: 3, cancelsRelayOnDuplicate: false)
+        let frame = h.groupFrame(from: SessionID.random())
+
+        raws[0].send(frame.encoded(), to: .only(links[0]))
+        h.network.deliverAll()
+        #expect(h.scheduler.pendingCount == 1)
+
+        var copy = frame
+        copy.header.ttl = 6
+        raws[1].send(copy.encoded(), to: .only(links[1]))
+        h.network.deliverAll()
+        #expect(h.scheduler.pendingCount == 1)
+
+        h.settle()
+        #expect(x.recorder.frames.count == 1)
+        #expect(x.relay.counters().relayed == 1)
     }
 
     @Test func duplicateFromTheSameNeighbourDoesNotCancel() {
