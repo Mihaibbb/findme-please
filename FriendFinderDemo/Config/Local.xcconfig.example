@@ -1,3 +1,9 @@
-// Copy to Local.xcconfig (ignored by git) and fill in your Personal Team ID.
-// Find it in Xcode: Settings > Accounts > your Apple ID > Personal Team.
+// Copy this file to Local.xcconfig (ignored by git) and fill it in.
+
+// Your signing team. In Xcode: Settings > Apple Accounts > your Apple ID > the team's ID.
+// A free Apple ID (Personal Team) is enough.
 DEVELOPMENT_TEAM = XXXXXXXXXX
+
+// A bundle identifier can belong to one team only. If Xcode says the identifier
+// "app.findme.FriendFinderDemo" is not available, give the app one of your own:
+// PRODUCT_BUNDLE_IDENTIFIER = app.findme.FriendFinderDemo.yourname

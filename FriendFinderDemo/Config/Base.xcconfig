@@ -1,6 +1,7 @@
 // Shared build settings for both configurations.
-// DEVELOPMENT_TEAM comes from the untracked Local.xcconfig (copy Local.xcconfig.example).
-#include? "Local.xcconfig"
+// Your own values (signing team, bundle identifier) go in the untracked Local.xcconfig:
+// copy Local.xcconfig.example. It is included at the END of this file, so anything it sets
+// replaces the value here.
 
 PRODUCT_BUNDLE_IDENTIFIER = app.findme.FriendFinderDemo
 PRODUCT_NAME = $(TARGET_NAME)
@@ -26,3 +27,5 @@ ENABLE_PREVIEWS = YES
 CODE_SIGN_STYLE = Automatic
 CLANG_ENABLE_MODULES = YES
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+
+#include? "Local.xcconfig"
