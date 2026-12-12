@@ -82,14 +82,15 @@ Specificația pe octeți, cu vectori de test, stă în `docs/WIRE_FORMAT.md` și
 - **Reluare:** un cadru e ignorat dacă ora trimiterii nu e mai nouă decât ultima primită de la același membru pentru același tip, sau dacă e cu peste 120 de secunde în viitor.
 - **Expeditorul din antet** e un număr aleatoriu, generat la fiecare pornire. Nu e legat de identitate.
 - **ID-ul de membru** e aleatoriu, generat la intrarea în grup.
-- **Profil:** ID și nume de cel mult 24 de octeți, criptat la fel. Se trimite la fiecare legătură nouă și la fiecare al douăzecilea cadru.
+- **Profil:** ID și nume de cel mult 24 de octeți, criptat la fel. Se trimite la fiecare legătură nouă și la fiecare a douăzecea rundă de poziție (60 s), fie că poziția rundei a plecat pe Bluetooth, fie că nu (decizia 57).
 - **Ping:** ID expeditor, ID țintă.
 - **Salut de legătură:** la abonare, fiecare telefon trimite ID-ul lui de sesiune, doar vecinului direct. Înlocuiește „announce” din Bitchat, fără nume și fără chei, și dă numărul de vecini pe care îl folosește regula de retransmisie. Imediat după salut pleacă ultima poziție și profilul.
 
 ### Ritm de trimitere
 
-- Bluetooth: la 3 secunde, dintr-un temporizator. Sosirea unei poziții sau a unui cadru din grup declanșează și ea o trimitere, dacă ultima e mai veche de 3 secunde (decizia 29).
-- Internet: la 7 secunde, deci la 9 secunde cu ritmul Bluetooth, și la o deplasare de peste 20 m (decizia 54; inițial 20 de secunde).
+- Runda de poziție: la 3 secunde, dintr-un temporizator. Sosirea unei poziții sau a unui cadru din grup declanșează și ea o rundă, dacă ultima e mai veche de 3 secunde (decizia 29).
+- Bluetooth: la fiecare rundă cât timp telefonul se mișcă (cel puțin 5 m la 6 s, adică peste circa 0,8 m/s), la 6 secunde cât timp stă pe loc. Pauza, reluarea, schimbarea stării (poziție sau fără poziție) și orice poziție publicată pe internet pleacă și pe Bluetooth în runda lor (decizia 57).
+- Internet: la 7 secunde, deci la 9 secunde cu ritmul rundelor, și la o deplasare de peste 20 m (decizia 54; inițial 20 de secunde). Rundele în care Bluetooth-ul e sărit nu schimbă publicările.
 - Valorile stau în configurare, într-un singur loc.
 
 ### Locație și fundal

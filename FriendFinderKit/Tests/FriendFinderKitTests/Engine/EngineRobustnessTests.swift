@@ -120,7 +120,9 @@ private func storedRunningState(key: GroupKey = GroupKey.generate()) -> Persiste
 @Suite struct EngineSendTriggerTests {
     // TICK-UPTIME
     @Test func fixAndFrameSendWhenTheTimerIsLate() async throws {
-        let h = EngineHarness()
+        // A Bluetooth send on every round, as for a moving phone (docs/DECISIONS.md 57):
+        // this test is about when rounds run.
+        let h = EngineHarness(configuration: .everyRoundOverBluetooth)
         let (a, b) = try await h.makeGroupPair()
         let key = try #require(a.engine.currentInvite()?.key)
         let link = try #require(a.link.linkIDs(to: b.link).first)
@@ -151,7 +153,9 @@ private func storedRunningState(key: GroupKey = GroupKey.generate()) -> Persiste
     }
 
     @Test func triggersNeverSendMoreOftenThanTheInterval() async throws {
-        let h = EngineHarness()
+        // A Bluetooth send on every round, as for a moving phone (docs/DECISIONS.md 57):
+        // this test is about when rounds run.
+        let h = EngineHarness(configuration: .everyRoundOverBluetooth)
         let (a, b) = try await h.makeGroupPair()
         let key = try #require(a.engine.currentInvite()?.key)
         let link = try #require(a.link.linkIDs(to: b.link).first)
@@ -404,6 +408,8 @@ private func storedRunningState(key: GroupKey = GroupKey.generate()) -> Persiste
     @Test func zeroIntervalSendsTwicePerSecond() async throws {
         var configuration = FriendFinderConfiguration()
         configuration.bluetoothSendInterval = 0
+        // Clamped to one round, so a phone standing still sends on every round too.
+        configuration.bluetoothStillSendInterval = 0
         let h = EngineHarness(configuration: configuration)
         let (a, b) = try await h.makeGroupPair()
         let link = try #require(a.link.linkIDs(to: b.link).first)

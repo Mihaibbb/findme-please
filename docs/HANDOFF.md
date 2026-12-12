@@ -6,7 +6,7 @@ Pe lângă găsirea prietenilor, modulul oferă acum aglomerația (câte telefoa
 
 ## 1. Ce face modulul
 
-FriendFinderKit îi arată unui vizitator distanța și direcția până la prietenii din grupul lui. Fiecare telefon își trimite poziția criptată la 3 secunde prin Bluetooth, direct către telefoanele din apropiere, și la 9 secunde pe internet, printr-un server. Astfel, poziția unui prieten se reîmprospătează cel puțin o dată la 15 secunde pe orice cale, iar pe internet la cel mult 10 secunde, fără latența rețelei. Un telefon cu semnal urcă pe internet și pachetele auzite prin Bluetooth de la telefoanele fără semnal. În acest rol, telefonul se numește **punte**.
+FriendFinderKit îi arată unui vizitator distanța și direcția până la prietenii din grupul lui. Fiecare telefon își trimite poziția criptată prin Bluetooth la 3 secunde cât timp se mișcă și la 6 secunde cât timp stă pe loc, direct către telefoanele din apropiere, și la 9 secunde pe internet, printr-un server. Astfel, poziția unui prieten se reîmprospătează cel puțin o dată la 15 secunde pe orice cale, iar pe internet la cel mult 10 secunde, fără latența rețelei. Un telefon cu semnal urcă pe internet și pachetele auzite prin Bluetooth de la telefoanele fără semnal. În acest rol, telefonul se numește **punte**.
 
 Termeni folosiți mai departe:
 
@@ -651,10 +651,10 @@ Serverul **nu are voie**:
 
 | Operație | Ritm |
 | --- | --- |
-| `publish`, poziția proprie | la 9 s (prima trimitere Bluetooth la cel puțin 7 s după cea anterioară) și la o deplasare de peste 20 m |
+| `publish`, poziția proprie | la 9 s (prima rundă de poziție, la 3 s, la cel puțin 7 s după cea anterioară) și la o deplasare de peste 20 m |
 | `publish`, profilul (numele) | la 60 s |
 | `fetch` | la 5 s, cât aplicația rulează și e într-un grup |
-| `publish` ca punte | cel mult 5 pe secundă (rafală de 20), 2 pe secundă pentru un `GroupTag` (rafală de 6), o poziție pe membru la cel puțin 10 s, deci la 12–13 s cu ritmul Bluetooth |
+| `publish` ca punte | cel mult 5 pe secundă (rafală de 20), 2 pe secundă pentru un `GroupTag` (rafală de 6), o poziție pe membru la cel puțin 10 s, deci la 12–13 s cu ritmul Bluetooth (și la un prieten care stă pe loc, cu poziții pe Bluetooth la 6 s: la 12 s) |
 
 Un telefon care stă pe loc publică astfel circa 7,7 pachete pe minut: 6,7 poziții și un profil. Cu citirile, cu aglomerația și cu locurile, face cel mult circa 26 de cereri pe minut (0,43 pe secundă). Un server care ține 500 de pachete pe `GroupTag`, ca cel din `backend/`, păstrează toate cele 10 minute doar pentru grupuri de cel mult 6 membri, fără copiile urcate de punți; la grupuri mai mari pleacă mai devreme cele mai vechi pachete, iar profilurile rămân printre cele mai noi 500 până la circa 65 de membri (decizia 54). Prima cerere `fetch` după pornire cere ultimele 10 minute. Modulul ține cel mult 4 publicări proprii și 20 de publicări de punte în desfășurare simultan; ce depășește se aruncă. Pentru serverul vostru, asta înseamnă cereri mici și dese, nu volum de date.
 
@@ -932,11 +932,13 @@ Cele patru apeluri de organizator cer modul deblocat; ce aruncă fiecare, în ce
 | --- | --- |
 | `FriendFinderFactory.make(configuration:internet:crowd:venue:) -> any FriendFinder` | Creează modulul; o dată, sincron, la lansare. Parametri: `configuration: FriendFinderConfiguration = FriendFinderConfiguration()`, `internet: (any InternetTransport)? = nil`, `crowd: (any CrowdService)? = nil`, `venue: (any VenueService)? = nil` |
 | `FriendFinderConfiguration()` | Configurarea implicită |
-| `.bluetoothSendInterval` | Secunde între poziții pe Bluetooth; 3 |
-| `.internetSendInterval` | Secunde între poziții pe internet; 7. Publicarea pleacă odată cu prima trimitere Bluetooth de după interval, deci la 9 s cu valorile implicite |
+| `.bluetoothSendInterval` | Secunde între runde de poziție; 3. La fiecare rundă se decid publicarea pe internet și profilul; poziția pleacă și pe Bluetooth cât timp telefonul se mișcă |
+| `.bluetoothStillSendInterval` | Secunde între poziții pe Bluetooth cât timp telefonul stă pe loc; 6. Cel puțin `bluetoothSendInterval`, care oprește economia (decizia 57) |
+| `.bluetoothMoveThresholdMeters` | Deplasarea, în metri la `bluetoothStillSendInterval`, de la care telefonul contează ca mișcându-se; 5 (2,5 m după 3 s). 0 oprește economia |
+| `.internetSendInterval` | Secunde între poziții pe internet; 7. Publicarea pleacă odată cu prima rundă de poziție de după interval, deci la 9 s cu valorile implicite, fie că runda trimite și pe Bluetooth, fie că nu |
 | `.internetMoveThresholdMeters` | Deplasarea care grăbește o publicare; 20 m |
 | `.internetFetchInterval` | Secunde între citiri de pe internet; 5 |
-| `.profileEveryNthPosition` | Un profil (nume) cu fiecare a N-a poziție; 20 |
+| `.profileEveryNthPosition` | Un profil (nume) cu fiecare a N-a rundă de poziție; 20 (60 s) |
 | `.freshness` | Pragurile de vechime; `.standard` |
 | `.keychainService` | Serviciul Keychain; `"app.findme.FriendFinderKit"` |
 | `.organizerPublicKeyHex` | `String?`; cheia publică Ed25519 a organizatorului, 64 de caractere hexazecimale; implicit `nil`. O valoare invalidă contează ca `nil` |

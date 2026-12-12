@@ -7,8 +7,9 @@ import Foundation
 /// the last one is at least `interval` old (or the wall clock went back), when the state
 /// changed between fix, no fix and paused, or when the fix moved at least
 /// `moveThresholdMeters` from the last published one. Positions are mostly built on the
-/// Bluetooth cadence, so the internet one is "the first Bluetooth send at least `interval`
-/// after the last publish"; a fix that is a move (`isMove`) is published when it arrives.
+/// round cadence (`bluetoothSendInterval`, 3 s), so the internet one is "the first round at
+/// least `interval` after the last publish", whether that round also sends over Bluetooth
+/// or not; a fix that is a move (`isMove`) is published when it arrives.
 struct InternetPositionCadence: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case fix
