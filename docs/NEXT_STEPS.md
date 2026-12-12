@@ -11,9 +11,9 @@ Două sesiuni lucrează în paralel din 12 dec 2026 seara. Ca să nu se calce:
 | Pas din „Ce a rămas” | Cine | Stare |
 | --- | --- | --- |
 | 1. Aglomerația în motor, backend-ul în aplicație | sesiunea inițială | gata, în `main` |
-| 2. Anunțurile și locurile în motor și în interfața publică | sesiunea inițială; din 17:15 și a doua sesiune | în lucru; a doua sesiune lucrează pe ramura `step2-announcements-places`, neunită |
-| 3. Ecranele pentru utilizator | sesiunea inițială | în lucru (stil Find My, strat de aglomerație, locuri, acord, anunțuri); include reparațiile hărții de la pasul 5 |
-| 4. Ecranele pentru organizator | sesiunea inițială | în lucru |
+| 2. Anunțurile și locurile în motor și în interfața publică | sesiunea inițială | în `main` din 12 dec 2026 seara: cadru mesh `0x30`, verificarea semnăturii, răspândire prin Bluetooth și prin backend, locuri, mod organizator; verificarea independentă e în curs. A doua sesiune: compară ramura `step2-announcements-places` cu `main` înainte de orice unire |
+| 3. Ecranele pentru utilizator | sesiunea inițială | în `main`: panoul „Persoane”, strat de aglomerație, locuri, acord, anunțuri; verificarea independentă e în curs; neprobat pe telefon |
+| 4. Ecranele pentru organizator | sesiunea inițială | în `main`: deblocare, panou, locuri, trimiterea unui anunț; neprobat pe telefon |
 | 5. Problemele deschise | sesiunea inițială; din 17:15 și a doua sesiune | în lucru; a doua sesiune are reparațiile hărții pe ramura `step5-map-fixes`, neunită |
 | 5b. Căutare de precizie cu UWB pentru ultimii metri (decizia 46) | sesiunea inițială | în lucru din 17:20, pe ramura locală `task/precision-core`; a doua sesiune să nu o înceapă |
 | 6. Găzduirea backend-ului | cine a preluat | gata: `https://findme-nibiru.duckdns.org`, pe mașina Oracle Cloud; verificat din afară pe 12 dec 2026 |
