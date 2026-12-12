@@ -36,4 +36,8 @@ LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
 FF_BACKEND_URL =
 FF_BACKEND_KEY =
 
+// The organizer's public key (Info.plist FFOrganizerPublicKey), 64 hex characters. Empty:
+// announcements are neither shown nor sendable and organizer mode cannot be unlocked.
+FF_ORGANIZER_PUBKEY =
+
 #include? "Local.xcconfig"

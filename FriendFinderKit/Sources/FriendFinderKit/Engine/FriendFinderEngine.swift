@@ -58,6 +58,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         /// Where crowd reports go and counts come from; nil means no crowd counts.
         var crowd: (any CrowdService)? = nil
         var crowdConfig: CrowdConfig = .standard
+        /// Places, backend announcements and organizer statistics; nil means none.
+        var venue: (any VenueService)? = nil
     }
 
     /// Group-level fate of the frames handed to `ingest`. For tests and diagnostics.
@@ -150,6 +152,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let statusOut: Broadcaster<FriendFinderStatus>
     private let diagnosticsOut: Broadcaster<Diagnostics>
     private let crowdOut: Broadcaster<CrowdSnapshot>
+    // Stub: implemented in the engine wiring commit.
+    private let announcementsOut: Broadcaster<[Announcement]>
+    // Stub: implemented in the engine wiring commit.
+    private let placesOut: Broadcaster<PlacesSnapshot>
+    /// The venue service from the dependencies; nil means no places or statistics.
+    private let venue: (any VenueService)?
 
     // MARK: Queue-confined state
 
@@ -259,6 +267,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         self.statusOut = Broadcaster(initial: FriendFinderStatus(), replaysLatest: true, bufferSize: 1)
         self.diagnosticsOut = Broadcaster(initial: Diagnostics(), replaysLatest: true, bufferSize: 1)
         self.crowdOut = Broadcaster(initial: CrowdSnapshot.empty, replaysLatest: true, bufferSize: 1)
+        // Stub: implemented in the engine wiring commit.
+        self.announcementsOut = Broadcaster(initial: [], replaysLatest: true, bufferSize: 1)
+        // Stub: implemented in the engine wiring commit.
+        self.placesOut = Broadcaster(initial: PlacesSnapshot.empty, replaysLatest: true, bufferSize: 1)
+        self.venue = dependencies.venue
 
         mesh.setFrameHandler { [weak self] received in
             self?.hop { $0.handleMeshFrame(received) }
@@ -460,6 +473,40 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             }
             publishStatus()
         }
+    }
+
+    // MARK: Announcements, places and organizer mode
+
+    // Stub: implemented in the engine wiring commit.
+    var announcements: AsyncStream<[Announcement]> { announcementsOut.stream() }
+
+    // Stub: implemented in the engine wiring commit.
+    var places: AsyncStream<PlacesSnapshot> { placesOut.stream() }
+
+    // Stub: implemented in the engine wiring commit.
+    func unlockOrganizer(code: String) -> Bool { false }
+
+    // Stub: implemented in the engine wiring commit.
+    func lockOrganizer() {}
+
+    // Stub: implemented in the engine wiring commit.
+    func sendAnnouncement(text: String, kind: AnnouncementKind, validMinutes: Int) async throws -> Announcement {
+        throw AnnouncementError.notOrganizer
+    }
+
+    // Stub: implemented in the engine wiring commit.
+    func savePlace(_ draft: PlaceDraft, id: String?) async throws -> String {
+        throw VenueError.unavailable
+    }
+
+    // Stub: implemented in the engine wiring commit.
+    func deletePlace(id: String) async throws {
+        throw VenueError.unavailable
+    }
+
+    // Stub: implemented in the engine wiring commit.
+    func venueStats() async throws -> VenueStats {
+        throw VenueError.unavailable
     }
 
     /// Does nothing: meeting points are out of scope for the demo.
@@ -1181,7 +1228,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             group: group.map { GroupSummary(tag: $0.cipher.tag, myID: $0.memberID) },
             isCrowdSharing: persisted.crowdSharing,
             crowdAvailable: crowdReporter != nil,
-            nearbyPhoneCount: isRunning ? nearbyPhoneCount : 0
+            nearbyPhoneCount: isRunning ? nearbyPhoneCount : 0,
+            // Stub: implemented in the engine wiring commit.
+            isOrganizer: false,
+            venueAvailable: venue != nil,
+            announcementsAvailable: configuration.organizerPublicKeyHex != nil
         )
     }
 

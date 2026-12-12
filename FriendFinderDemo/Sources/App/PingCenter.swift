@@ -87,6 +87,8 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
                 switch event {
                 case let .pingReceived(from, name, _):
                     self?.receivePing(from: from, name: name)
+                case .announcementReceived:
+                    break
                 }
             }
         }

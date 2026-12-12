@@ -54,9 +54,17 @@ public struct FriendFinderStatus: Sendable, Equatable {
     /// Bluetooth mesh sessions this device heard a frame from in the last 60 seconds, any
     /// group or none. A local estimate; nothing leaves the device for it. 0 when not running.
     public var nearbyPhoneCount: Int
+    /// Organizer mode: whether `FriendFinder.unlockOrganizer(code:)` succeeded and
+    /// `lockOrganizer()` was not called since; remembered across launches.
+    public var isOrganizer: Bool
+    /// Whether a `VenueService` was supplied, so places, statistics and backend announcements
+    /// can work.
+    public var venueAvailable: Bool
+    /// Whether an organizer public key is configured, so announcements can be shown and sent.
+    public var announcementsAvailable: Bool
 
     /// Creates a status; defaults are false, .unknown, .notDetermined, false, 0, true, nil, "",
-    /// nil, false, false, 0.
+    /// nil, false, false, 0, false, false, false.
     public init(
         isRunning: Bool = false,
         bluetooth: BluetoothStatus = .unknown,
@@ -69,7 +77,10 @@ public struct FriendFinderStatus: Sendable, Equatable {
         group: GroupSummary? = nil,
         isCrowdSharing: Bool = false,
         crowdAvailable: Bool = false,
-        nearbyPhoneCount: Int = 0
+        nearbyPhoneCount: Int = 0,
+        isOrganizer: Bool = false,
+        venueAvailable: Bool = false,
+        announcementsAvailable: Bool = false
     ) {
         self.isRunning = isRunning
         self.bluetooth = bluetooth
@@ -83,5 +94,8 @@ public struct FriendFinderStatus: Sendable, Equatable {
         self.isCrowdSharing = isCrowdSharing
         self.crowdAvailable = crowdAvailable
         self.nearbyPhoneCount = nearbyPhoneCount
+        self.isOrganizer = isOrganizer
+        self.venueAvailable = venueAvailable
+        self.announcementsAvailable = announcementsAvailable
     }
 }

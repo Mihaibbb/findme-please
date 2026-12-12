@@ -16,10 +16,14 @@ public enum FriendFinderFactory {
     ///   - crowd: Part of the crowd feature: where crowd reports go and counts come from
     ///     (for example `HTTPCrowdService`). `nil` means no crowd counts:
     ///     `FriendFinderStatus.crowdAvailable` is false and `crowd` stays empty.
+    ///   - venue: Places, announcements through the backend and organizer statistics (for
+    ///     example `HTTPVenueService`). `nil` means no places and no statistics:
+    ///     `FriendFinderStatus.venueAvailable` is false; announcements still travel over Bluetooth.
     public static func make(
         configuration: FriendFinderConfiguration = FriendFinderConfiguration(),
         internet: (any InternetTransport)? = nil,
-        crowd: (any CrowdService)? = nil
+        crowd: (any CrowdService)? = nil,
+        venue: (any VenueService)? = nil
     ) -> any FriendFinder {
         let environment = SystemAppEnvironment()
         let bluetoothQueue = DispatchQueue(label: "app.findme.FriendFinderKit.bluetooth", qos: .userInitiated)
@@ -42,7 +46,8 @@ public enum FriendFinderFactory {
                 clock: SystemWallClock(),
                 scheduler: DispatchMeshScheduler(queue: timerQueue),
                 internet: internet,
-                crowd: crowd
+                crowd: crowd,
+                venue: venue
             )
         )
     }

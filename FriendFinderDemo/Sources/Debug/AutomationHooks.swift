@@ -183,6 +183,9 @@ final class AutomationHooks {
                         "hasName": !name.isEmpty,
                         "ageSeconds": Date().timeIntervalSince(at),
                     ])
+                case let .announcementReceived(announcement):
+                    // The kind only: announcement text is never logged.
+                    Self.emit(["event": "announcement", "kind": Int(announcement.kind.rawValue)])
                 }
             }
         })

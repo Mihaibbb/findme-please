@@ -396,6 +396,9 @@ final class Node: @unchecked Sendable {
                 ("from", .string(from.description)),
                 ("ageS", .number(Date().timeIntervalSince(at), decimals: 1))
             ])
+        case .announcementReceived:
+            // The text is never printed.
+            emit("announcement", [])
         }
     }
 

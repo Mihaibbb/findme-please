@@ -7,16 +7,33 @@ import FriendFinderNostr
 ///
 /// With a backend configured (Info.plist `FFBackendURL`, filled from the `FF_BACKEND_URL`
 /// build setting), packets go through our own backend and crowd density is on offer.
-/// Without one, packets go over public Nostr relays and there are no crowd counts.
+/// Without one, packets go over public Nostr relays and there are no crowd counts, places or
+/// organizer statistics. Announcements need the organizer public key (`FFOrganizerPublicKey`).
 enum Composition {
     static func makeFriendFinder() -> any FriendFinder {
+        var configuration = FriendFinderConfiguration()
+        configuration.organizerPublicKeyHex = organizerPublicKeyHex()
         guard let backend = backendConfiguration() else {
-            return FriendFinderFactory.make(internet: NostrInternetTransport(), crowd: nil)
+            return FriendFinderFactory.make(
+                configuration: configuration, internet: NostrInternetTransport(), crowd: nil, venue: nil
+            )
         }
         return FriendFinderFactory.make(
+            configuration: configuration,
             internet: HTTPInternetTransport(configuration: backend),
-            crowd: HTTPCrowdService(configuration: backend)
+            crowd: HTTPCrowdService(configuration: backend),
+            venue: HTTPVenueService(configuration: backend)
         )
+    }
+
+    /// Info.plist `FFOrganizerPublicKey`, lowercased; empty, missing or not 64 hex characters
+    /// means none.
+    static func organizerPublicKeyHex(bundle: Bundle = .main) -> String? {
+        let text = (bundle.object(forInfoDictionaryKey: "FFOrganizerPublicKey") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+        guard text.utf8.count == 64, text.allSatisfy(\.isHexDigit) else { return nil }
+        return text
     }
 
     /// The backend from Info.plist: `FFBackendURL` (empty or missing means none) and the

@@ -16,6 +16,10 @@ public struct FriendFinderConfiguration: Sendable, Equatable {
     public var freshness: FreshnessThresholds
     /// Keychain service name for stored keys. Default "app.findme.FriendFinderKit".
     public var keychainService: String
+    /// The organizer's Ed25519 public key, 64 hex characters. Announcements are shown only when
+    /// signed by it, and `FriendFinder.unlockOrganizer(code:)` succeeds only for the code it
+    /// belongs to. `nil` (the default): announcements are neither shown nor sendable.
+    public var organizerPublicKeyHex: String?
 
     /// Creates the default configuration.
     public init() {
@@ -26,5 +30,6 @@ public struct FriendFinderConfiguration: Sendable, Equatable {
         profileEveryNthPosition = 20
         freshness = .standard
         keychainService = "app.findme.FriendFinderKit"
+        organizerPublicKeyHex = nil
     }
 }

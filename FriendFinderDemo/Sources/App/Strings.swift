@@ -4,6 +4,10 @@ import Foundation
 /// Every user-facing string of the app, in Romanian, in one place for review.
 enum Strings {
     // Name screen
+    // Organizer
+
+    static let organizerPlaceholder = "Modul organizator"
+
     static let nameTitle = "Cum te cheamă?"
     static let nameExplanation = "Prietenii din grup vor vedea acest nume."
     static let namePlaceholder = "Numele tău"
