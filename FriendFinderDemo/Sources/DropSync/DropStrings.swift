@@ -9,7 +9,13 @@ enum DropStrings {
     static let close = "Închide"
 
     // Sending
-    static let sendSection = "Pornește un drop"
+    static let nowSection = "Live"
+    static let nowButton = "ACUM"
+    static let nowBusy = "În curs…"
+    static let nowHint = "O apăsare: toate telefoanele se aprind deodată, la 2,5 secunde după apăsare (cât îi trebuie semnalului să ajungă la toți). Apasă cu o măsură înainte de moment."
+    static let styleSection = "Lumina, aleasă dinainte"
+    static let scheduledSection = "Programat"
+    static let scheduleButton = "Programează drop-ul"
     static let colour = "Culoarea"
     static let customColour = "Altă culoare"
     static let effect = "Efectul"
@@ -24,7 +30,6 @@ enum DropStrings {
     static let message = "Mesaj (opțional)"
     static let messagePlaceholder = "ex. Acum!"
     static func messageBytes(_ used: Int) -> String { "\(used)/\(DropRules.maxMessageBytes)" }
-    static let dropButton = "Drop"
     static func sent(_ time: String) -> String { "Trimis. Toate telefoanele se aprind la \(time)." }
     static let notAllowedHint = "Doar organizatorul sau un DJ cu acordul organizatorului pot porni un drop. Cere organizatorului un cod de DJ."
     static let upcomingSection = "Drop-uri programate"

@@ -2,24 +2,30 @@ import FriendFinderKit
 import SwiftUI
 import UIKit
 
-/// The DJ screen: pick a colour, a moment and an effect, press «Drop». Also where the organizer
-/// gives a DJ access (a DJ code shown as a QR code), where the DJ scans that code, and where
-/// anyone turns the light effects and the torch off on their own phone.
+/// The DJ screen. Before the set the DJ picks the colour, effect, duration and message (kept on
+/// the phone); during the set one press on «ACUM» lights every phone together `nowLead` seconds
+/// later. A drop can also be scheduled for later. Also where the organizer gives a DJ access (a
+/// DJ code shown as a QR code), where the DJ scans that code, and where anyone turns the light
+/// effects and the torch off on their own phone.
 ///
 /// Sending goes through `DropSyncCenter.send(...)`, the same call another screen (the
 /// organizer's Regie) can make.
 struct DropDJScreen: View {
+    /// From the press to the light: time for the drop to cross the mesh, so that every phone,
+    /// near the DJ or at the back, lights up at the same moment. Above `DropRules.minimumLead`.
+    static let nowLead: TimeInterval = 2.5
+
     @Bindable var center: DropSyncCenter
     @Environment(\.dismiss) private var dismiss
 
-    // Sending
-    @State private var color = DropDJScreen.presets[0]
+    // Sending: what the DJ chose, kept between launches.
+    @AppStorage("ff.drop.dj.color") private var colorHex = "#FF3B30"
+    @AppStorage("ff.drop.dj.effect") private var effectRaw = Int(DropEffect.solid.rawValue)
+    @AppStorage("ff.drop.dj.duration") private var durationSeconds = 5
+    @AppStorage("ff.drop.dj.message") private var message = ""
     @State private var customColor = Color.pink
-    @State private var effect = DropEffect.solid
-    @State private var durationSeconds = 5
     @State private var moment = Moment.in10
     @State private var exactTime = Date().addingTimeInterval(5 * 60)
-    @State private var message = ""
     @State private var feedback: String?
     @State private var feedbackIsError = false
 
@@ -37,12 +43,24 @@ struct DropDJScreen: View {
         "#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#00C7BE", "#007AFF", "#AF52DE", "#FFFFFF",
     ].compactMap { DropColor(hex: $0) }
 
+    private var color: DropColor {
+        get { DropColor(hex: colorHex) ?? Self.presets[0] }
+        nonmutating set { colorHex = newValue.hex }
+    }
+
+    private var effect: DropEffect {
+        DropEffect(rawValue: UInt8(clamping: effectRaw)) ?? .solid
+    }
+
+    private var effectBinding: Binding<DropEffect> {
+        Binding(get: { effect }, set: { effectRaw = Int($0.rawValue) })
+    }
+
     enum Moment: Hashable, CaseIterable {
-        case in5, in10, in30, in60, exact
+        case in10, in30, in60, exact
 
         var seconds: Int? {
             switch self {
-            case .in5: return 5
             case .in10: return 10
             case .in30: return 30
             case .in60: return 60
@@ -61,7 +79,9 @@ struct DropDJScreen: View {
                 if !center.isAvailable {
                     Text(DropStrings.notAllowedHint)
                 } else if center.canSend {
-                    sendSection
+                    nowSection
+                    styleSection
+                    scheduledSection
                 } else {
                     Section { Text(DropStrings.notAllowedHint) }
                 }
@@ -95,7 +115,8 @@ struct DropDJScreen: View {
 
     // MARK: Sending
 
-    private var sendSection: some View {
+    /// What the DJ chooses before the set: colour, effect, duration, message. Remembered on the phone.
+    private var styleSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 12) {
                 Text(DropStrings.colour).font(.subheadline.weight(.semibold))
@@ -122,7 +143,7 @@ struct DropDJScreen: View {
             }
             .padding(.vertical, 4)
 
-            Picker(DropStrings.effect, selection: $effect) {
+            Picker(DropStrings.effect, selection: effectBinding) {
                 Text(DropStrings.effectSolid).tag(DropEffect.solid)
                 Text(DropStrings.effectFade).tag(DropEffect.slowFade)
             }
@@ -132,6 +153,61 @@ struct DropDJScreen: View {
                 LabeledContent(DropStrings.duration, value: DropStrings.seconds(durationSeconds))
             }
 
+            VStack(alignment: .leading) {
+                TextField(DropStrings.messagePlaceholder, text: $message)
+                    .onChange(of: message) { _, value in message = Self.limited(value) }
+                Text(DropStrings.messageBytes(message.utf8.count))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(DropStrings.styleSection)
+        } footer: {
+            if center.isOrganizer { Text(DropStrings.organizerCanDrop) }
+        }
+    }
+
+    /// The live button: one press, every phone lights up together `nowLead` seconds later.
+    private var nowSection: some View {
+        Section {
+            VStack(spacing: 12) {
+                Button(action: sendNow) {
+                    Text(isBusy ? DropStrings.nowBusy : DropStrings.nowButton)
+                        .font(.system(size: isBusy ? 28 : 44, weight: .heavy, design: .rounded))
+                        .foregroundStyle(color.isLight ? Color.black : Color.white)
+                        .frame(width: 200, height: 200)
+                        .background(Circle().fill(color.swiftUIColor))
+                        .overlay(Circle().strokeBorder(.secondary.opacity(0.4), lineWidth: 1))
+                        .opacity(isBusy ? 0.5 : 1)
+                }
+                .buttonStyle(.plain)
+                .disabled(isBusy)
+                .accessibilityLabel(DropStrings.nowButton)
+                .accessibilityHint(DropStrings.nowHint)
+                Text(DropStrings.nowHint)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+
+            if let feedback, feedbackIsError {
+                Text(feedback).font(.footnote).foregroundStyle(.red)
+            }
+        } header: {
+            Text(DropStrings.nowSection)
+        }
+    }
+
+    /// A drop is counting down or lit on this phone: the next press would be refused anyway.
+    private var isBusy: Bool {
+        center.phase != .idle
+    }
+
+    /// For later in the set: at a set moment, with a notification to closed apps.
+    private var scheduledSection: some View {
+        Section {
             Picker(DropStrings.moment, selection: $moment) {
                 ForEach(Moment.allCases, id: \.self) { Text($0.title).tag($0) }
             }
@@ -145,23 +221,12 @@ struct DropDJScreen: View {
                 Text(DropStrings.atTimeHint).font(.footnote).foregroundStyle(.secondary)
             }
 
-            VStack(alignment: .leading) {
-                TextField(DropStrings.messagePlaceholder, text: $message)
-                    .onChange(of: message) { _, value in message = Self.limited(value) }
-                Text(DropStrings.messageBytes(message.utf8.count))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Button(action: sendScheduled) {
+                Text(DropStrings.scheduleButton)
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
-
-            Button(action: send) {
-                Text(DropStrings.dropButton)
-                    .font(.title.weight(.heavy))
-                    .frame(maxWidth: .infinity, minHeight: 56)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(color.swiftUIColor)
-            .foregroundStyle(color.isLight ? Color.black : Color.white)
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .buttonStyle(.bordered)
 
             if let feedback {
                 Text(feedback)
@@ -169,20 +234,25 @@ struct DropDJScreen: View {
                     .foregroundStyle(feedbackIsError ? Color.red : Color.secondary)
             }
         } header: {
-            Text(DropStrings.sendSection)
-        } footer: {
-            if center.isOrganizer { Text(DropStrings.organizerCanDrop) }
+            Text(DropStrings.scheduledSection)
         }
     }
 
-    private func send() {
-        let fireAt: Date
+    private func sendNow() {
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        send(fireAt: Date().addingTimeInterval(Self.nowLead))
+    }
+
+    private func sendScheduled() {
         if let seconds = moment.seconds {
-            fireAt = Date().addingTimeInterval(TimeInterval(seconds))
+            send(fireAt: Date().addingTimeInterval(TimeInterval(seconds)))
         } else {
             // The start of the chosen minute: a round time everyone can read.
-            fireAt = Date(timeIntervalSince1970: (exactTime.timeIntervalSince1970 / 60).rounded(.down) * 60)
+            send(fireAt: Date(timeIntervalSince1970: (exactTime.timeIntervalSince1970 / 60).rounded(.down) * 60))
         }
+    }
+
+    private func send(fireAt: Date) {
         switch center.send(
             fireAt: fireAt,
             duration: TimeInterval(durationSeconds),
