@@ -1,0 +1,30 @@
+import Foundation
+
+/// Tunable intervals and thresholds.
+public struct FriendFinderConfiguration: Sendable, Equatable {
+    /// Seconds between position sends over Bluetooth. Default 3.
+    public var bluetoothSendInterval: TimeInterval
+    /// Seconds between position publishes to the internet. Default 20.
+    public var internetSendInterval: TimeInterval
+    /// Movement in meters that triggers an early internet publish. Default 20.
+    public var internetMoveThresholdMeters: Double
+    /// Seconds between internet fetches. Default 5.
+    public var internetFetchInterval: TimeInterval
+    /// A profile packet is sent with every Nth position. Default 20.
+    public var profileEveryNthPosition: Int
+    /// Age limits for `Freshness`. Default `.standard`.
+    public var freshness: FreshnessThresholds
+    /// Keychain service name for stored keys. Default "app.findme.FriendFinderKit".
+    public var keychainService: String
+
+    /// Creates the default configuration.
+    public init() {
+        bluetoothSendInterval = 3
+        internetSendInterval = 20
+        internetMoveThresholdMeters = 20
+        internetFetchInterval = 5
+        profileEveryNthPosition = 20
+        freshness = .standard
+        keychainService = "app.findme.FriendFinderKit"
+    }
+}
