@@ -4,7 +4,10 @@ import Testing
 @testable import FriendFinderKit
 
 /// One test per rule of the verification path of Drop Sync (WIRE_FORMAT §14). Each rule was
-/// removed once to see the suite fail: the list is in `DropRule` below and in DECISIONS 72.
+/// removed once from the code to see the suite fail (22 removals; the three that survive are
+/// guards repeated deeper in the same path: `DropPass.verifies` also checks the signer and key
+/// ID, `verifiesOrganizerDrop` the signer, which the hub's lookup and the signature already
+/// imply, so no input from the wire can tell them apart).
 ///
 /// Rules, in the order the receiving hub applies them:
 ///
@@ -182,6 +185,17 @@ import Testing
         #expect(phone.hub.counters.passesAccepted == 0)
         Self.deliver(try dj.drop(fireIn: 10), as: .drop, to: phone)
         #expect(Self.shown(phone) == 0)
+    }
+
+    @Test func aShorterCopyOfAPassNeverReplacesTheLongerOne() throws {
+        let dj = DJ()
+        let phone = Phone()
+        Self.deliver(try dj.pass(from: 0, until: 7200), as: .dropPass, to: phone)
+        // An older, shorter pass of the same key (signed by the organizer once) comes later.
+        Self.deliver(try dj.pass(from: 0, until: 600), as: .dropPass, to: phone)
+        #expect(phone.hub.counters.passesAccepted == 1)
+        Self.deliver(try dj.drop(fireIn: 3000), as: .drop, to: phone)
+        #expect(Self.shown(phone) == 1)
     }
 
     @Test func aPassLongerThanTheMaximumIsRefused() throws {
