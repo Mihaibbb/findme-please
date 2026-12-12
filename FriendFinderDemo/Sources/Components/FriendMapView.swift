@@ -140,7 +140,15 @@ struct FriendMapView: View {
                 .overlay {
                     LabelOverlay(
                         proxy: proxy, camera: liveCamera, labels: labels,
-                        me: me.coordinate.map(Self.location), markers: markers
+                        me: me.coordinate.map(Self.location), markers: markers,
+                        friends: nearMeFriends, selection: selection
+                    )
+                }
+                .overlay {
+                    // Friends whose discs overlap are one bubble with their number.
+                    ClusterOverlay(
+                        proxy: proxy, camera: liveCamera, me: me.coordinate.map(Self.location),
+                        friends: nearMeFriends, selection: selection, onTap: expandCluster
                     )
                 }
                 .overlay {
@@ -190,7 +198,8 @@ struct FriendMapView: View {
             }
             ForEach(places.filter { $0.mapCoordinate != nil }) { place in
                 if let coordinate = place.mapCoordinate {
-                    if let accuracy = place.friend.accuracyMeters, accuracy > Self.accuracyCircleThreshold {
+                    if selection == .friend(place.id),
+                       let accuracy = place.friend.accuracyMeters, accuracy > Self.accuracyCircleThreshold {
                         MapCircle(center: Self.location(coordinate), radius: accuracy)
                             .foregroundStyle(place.color.opacity(0.12))
                             .stroke(place.color.opacity(0.45), lineWidth: 1)
@@ -200,7 +209,8 @@ struct FriendMapView: View {
                         MapFriendDisc(
                             proxy: proxy, camera: liveCamera, me: me.coordinate.map(Self.location),
                             coordinate: Self.location(coordinate), place: place,
-                            isSelected: selection == .friend(place.id), heading: heading
+                            isSelected: selection == .friend(place.id), heading: heading,
+                            friends: nearMeFriends, selection: selection
                         )
                     }
                     .annotationTitles(.hidden)
@@ -251,14 +261,35 @@ struct FriendMapView: View {
     /// Every disc and pin, which the labels keep off when they can.
     private var markers: [LabelMarker] {
         places.compactMap { place in
-            place.mapCoordinate.map { LabelMarker(coordinate: Self.location($0), size: FriendMarker.footprint, clearsMe: true) }
-        } + spots.map { LabelMarker(coordinate: Self.location($0.place.coordinate), size: PlacePin.footprint, clearsMe: false) }
+            place.mapCoordinate.map { LabelMarker(coordinate: Self.location($0), size: FriendMarker.footprint, clearsMe: true, friend: place.id) }
+        } + spots.map { LabelMarker(coordinate: Self.location($0.place.coordinate), size: PlacePin.footprint, clearsMe: false, friend: nil) }
     }
 
     private var nearMeFriends: [NearMeFriend] {
         places.compactMap { place in
             place.mapCoordinate.map { NearMeFriend(place: place, coordinate: Self.location($0)) }
         }
+    }
+
+    /// A tap on a bubble: zoom to the friends in it so they come apart; when they stand too close
+    /// for a zoom to part them, open the nearest one, which then leaves the bubble.
+    private func expandCluster(_ members: [FriendID]) {
+        let points = members.compactMap { id in
+            places.first { $0.id == id }?.mapCoordinate.map(MapFraming.point)
+        }
+        guard let first = points.first else { return }
+        var box = MKMapRect(origin: first, size: MKMapSize(width: 0, height: 0))
+        for point in points.dropFirst() { box = box.union(MKMapRect(origin: point, size: MKMapSize(width: 0, height: 0))) }
+        let perMeter = MKMapPointsPerMeterAtLatitude(first.coordinate.latitude)
+        let spanMeters = max(box.width, box.height) / perMeter
+        if spanMeters < 12 {
+            onSelect(.friend(members[0]))
+            return
+        }
+        let side = max(max(box.width, box.height) * 2, 60 * perMeter)
+        let rect = MKMapRect(x: box.midX - side / 2, y: box.midY - side / 2, width: side, height: side)
+        onUserMovedCamera()
+        withAnimation(.easeInOut(duration: 0.5)) { position = .rect(rect) }
     }
 
     private var selectedLine: (coordinates: [CLLocationCoordinate2D], color: Color)? {
@@ -363,6 +394,8 @@ private struct LabelMarker {
     let size: CGFloat
     /// True for a friend's disc, which may have been moved clear of my dot.
     let clearsMe: Bool
+    /// The friend, for a disc: a friend in a bubble has no disc.
+    let friend: FriendID?
 }
 
 /// A friend with a position, for the discs drawn clear of my dot.
@@ -391,14 +424,61 @@ private struct MapFriendDisc: View {
     let place: FriendPlace
     let isSelected: Bool
     let heading: HeadingState
+    let friends: [NearMeFriend]
+    let selection: MapSelection?
 
     var body: some View {
         // Reading the camera makes this view follow every move of the map.
         _ = camera.camera
         let mePoint = me.flatMap { proxy.convert($0, to: .local) }
         let isMoved = clearedSpot(of: coordinate, me: mePoint, proxy: proxy, radius: FriendMarker.footprint / 2)?.clearance != nil
+        let isGrouped = friendClusters(friends: friends, selection: selection, me: me, proxy: proxy)
+            .contains { $0.members.contains(place.id) }
         return FriendMarker(place: place, isSelected: isSelected, heading: heading)
-            .opacity(isMoved ? 0 : 1)
+            .opacity(isMoved || isGrouped ? 0 : 1)
+    }
+}
+
+/// The friends whose discs overlap on screen now, as bubbles, by where the discs are drawn (a
+/// friend moved clear of my dot, `NearMe`, counts where she was moved to). The selected friend is
+/// never grouped.
+@MainActor private func friendClusters(friends: [NearMeFriend], selection: MapSelection?, me: CLLocationCoordinate2D?, proxy: MapProxy) -> [FriendCluster] {
+    guard friends.count > 1 else { return [] }
+    let mePoint = me.flatMap { proxy.convert($0, to: .local) }
+    var points: [(id: FriendID, point: CGPoint)] = []
+    for friend in friends {
+        // Where the disc is drawn, so a friend moved clear of my dot is grouped by where she shows.
+        guard let spot = clearedSpot(of: friend.coordinate, me: mePoint, proxy: proxy, radius: FriendMarker.footprint / 2) else { continue }
+        points.append((friend.id, spot.point))
+    }
+    var selected: FriendID?
+    if case let .friend(id)? = selection { selected = id }
+    return FriendClusters.make(points: points, apart: selected)
+}
+
+/// The bubbles of overlapping friends.
+private struct ClusterOverlay: View {
+    let proxy: MapProxy
+    let camera: LiveCamera
+    let me: CLLocationCoordinate2D?
+    let friends: [NearMeFriend]
+    let selection: MapSelection?
+    let onTap: ([FriendID]) -> Void
+
+    var body: some View {
+        // Reading the camera makes this view follow every move of the map.
+        _ = camera.camera
+        return GeometryReader { _ in
+            ForEach(friendClusters(friends: friends, selection: selection, me: me, proxy: proxy)) { cluster in
+                FriendClusterBubble(count: cluster.members.count)
+                    .position(cluster.center)
+                    .onTapGesture { onTap(cluster.members) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Strings.friendClusterLabel(count: cluster.members.count))
+                    .accessibilityHint(Strings.friendClusterHint)
+                    .accessibilityAddTraits(.isButton)
+            }
+        }
     }
 }
 
@@ -419,8 +499,10 @@ private struct NearMeOverlay: View {
         _ = camera.camera
         return GeometryReader { _ in
             let mePoint = me.flatMap { proxy.convert($0, to: .local) }
+            let grouped = Set(friendClusters(friends: friends, selection: selection, me: me, proxy: proxy).flatMap(\.members))
             ForEach(friends) { friend in
-                if let spot = clearedSpot(of: friend.coordinate, me: mePoint, proxy: proxy, radius: FriendMarker.footprint / 2),
+                if !grouped.contains(friend.id),
+                   let spot = clearedSpot(of: friend.coordinate, me: mePoint, proxy: proxy, radius: FriendMarker.footprint / 2),
                    let clearance = spot.clearance {
                     NearMeLeader(
                         from: spot.trueCenter, clearance: clearance,
@@ -443,6 +525,8 @@ private struct LabelOverlay: View {
     let labels: [MapLabel]
     let me: CLLocationCoordinate2D?
     let markers: [LabelMarker]
+    let friends: [NearMeFriend]
+    let selection: MapSelection?
 
     var body: some View {
         // Reading the camera makes this view follow every move of the map.
@@ -450,13 +534,24 @@ private struct LabelOverlay: View {
         // The proxy converts reliably only once the map has its geometry, so inside the reader.
         return GeometryReader { _ in
             let mePoint = me.flatMap { proxy.convert($0, to: .local) }
-            let markerRects = markers.compactMap { marker in
+            // A friend in a bubble has no disc and no name; the bubble is the obstacle instead.
+            let bubbles = friendClusters(friends: friends, selection: selection, me: me, proxy: proxy)
+            let grouped = Set(bubbles.flatMap(\.members))
+            let markerRects = markers.filter { $0.friend.map { !grouped.contains($0) } ?? true }.compactMap { marker in
                 Self.point(of: marker.coordinate, clearsMe: marker.clearsMe, size: marker.size, me: mePoint, proxy: proxy).map {
                     CGRect(x: $0.x - marker.size / 2, y: $0.y - marker.size / 2, width: marker.size, height: marker.size)
                 }
+            } + bubbles.map {
+                CGRect(
+                    x: $0.center.x - FriendClusters.bubbleSize / 2, y: $0.center.y - FriendClusters.bubbleSize / 2,
+                    width: FriendClusters.bubbleSize, height: FriendClusters.bubbleSize
+                )
             }
             NameLabelLayout(me: mePoint, markers: markerRects) {
-                ForEach(labels) { label in
+                ForEach(labels.filter { label in
+                    if case let .friend(id) = label.id { return !grouped.contains(id) }
+                    return true
+                }) { label in
                     if let point = Self.point(of: label.coordinate, clearsMe: label.clearsMe, size: FriendMarker.footprint, me: mePoint, proxy: proxy) {
                         label.content
                             .labelAnchor(point, gap: label.offset, isPriority: label.isSelected)

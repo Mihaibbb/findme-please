@@ -56,11 +56,32 @@ struct FriendMarker: View {
                             .padding(-9)
                     }
                 }
+                .overlay { FreshnessRing(color: place.color, freshness: freshness) }
                 .scaleEffect(isSelected ? 1.15 : 1)
                 .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-                .opacity(freshness == .recent ? 0.6 : 1)
+                .opacity(freshness == .recent ? 0.9 : 1)
                 .animation(.easeOut(duration: 0.2), value: isSelected)
                 .modifier(FriendAccessibility(place: place, heading: heading, now: now, isSelected: isSelected))
+        }
+    }
+}
+
+/// The ring around a friend's disc that fades as her position ages: the friend's colour, solid
+/// while the position is live, half as strong when it is minutes old, none when it is old (the
+/// disc itself is grey and dashed then). Stays inside the disc's footprint, so the labels keep
+/// their places.
+struct FreshnessRing: View {
+    let color: Color
+    let freshness: Freshness?
+
+    var body: some View {
+        switch freshness {
+        case .live:
+            Circle().strokeBorder(color, lineWidth: 2.5).padding(-3)
+        case .recent:
+            Circle().strokeBorder(color.opacity(0.45), lineWidth: 2.5).padding(-3)
+        case .old, nil:
+            EmptyView()
         }
     }
 }
