@@ -218,6 +218,53 @@ struct LiquidGlass: ViewModifier {
     #endif
 }
 
+/// Liquid Glass on any small control (buttons, pills, fields, the segmented control) on macOS 26
+/// and later, so the whole window, not only the cards, bends and lights the dots behind it.
+/// Before macOS 26 it draws the old flat fill and hairline instead.
+struct ControlGlass<S: InsettableShape>: ViewModifier {
+    var shape: S
+    /// A colour mixed into the glass; nil keeps it neutral.
+    var tint: Color?
+    /// Whether the glass reacts to the pointer (scales and lights up), for things you click.
+    var isInteractive: Bool
+    var fallbackFill: Color
+    var fallbackStroke: Color
+
+    #if compiler(>=6.2)
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            let base: Glass = GlassStyle.liquidIsClear ? .clear : .regular
+            content.glassEffect(base.tint(tint).interactive(isInteractive), in: shape)
+        } else {
+            fallback(content)
+        }
+    }
+    #else
+    func body(content: Content) -> some View { fallback(content) }
+    #endif
+
+    private func fallback(_ content: Content) -> some View {
+        content
+            .background(shape.fill(fallbackFill))
+            .overlay(shape.strokeBorder(fallbackStroke, lineWidth: 1))
+    }
+}
+
+extension View {
+    /// Liquid Glass in `shape` on macOS 26 and later; the given flat fill and hairline before.
+    func controlGlass<S: InsettableShape>(
+        in shape: S,
+        tint: Color? = nil,
+        interactive: Bool = false,
+        fallbackFill: Color,
+        fallbackStroke: Color = Color.white.opacity(0.14)
+    ) -> some View {
+        modifier(ControlGlass(shape: shape, tint: tint, isInteractive: interactive,
+                              fallbackFill: fallbackFill, fallbackStroke: fallbackStroke))
+    }
+}
+
 /// The hand-drawn glass for macOS before 26: a clear tint with no blur, so the moving dots stay
 /// visible through every card.
 struct GlassBackground: View {
@@ -266,13 +313,10 @@ extension View {
         self
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color.black.opacity(0.28))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+            .controlGlass(
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
+                tint: Color.black.opacity(0.35),
+                fallbackFill: Color.black.opacity(0.28)
             )
     }
 }
@@ -320,10 +364,13 @@ struct GlowButtonStyle: ButtonStyle {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 26)
                 .padding(.vertical, 11)
-                .background(
-                    Capsule().fill(LinearGradient(colors: [color.opacity(0.75), color], startPoint: .top, endPoint: .bottom))
+                .controlGlass(
+                    in: Capsule(),
+                    tint: color.opacity(0.85),
+                    interactive: true,
+                    fallbackFill: color,
+                    fallbackStroke: Color.white.opacity(0.35)
                 )
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
                 .shadow(color: color.opacity(isEnabled ? (isHovered ? 0.8 : 0.55) : 0), radius: isHovered ? 20 : 14)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .opacity(isEnabled ? 1 : 0.38)
@@ -355,11 +402,12 @@ struct GlassButtonStyle: ButtonStyle {
                 .foregroundStyle(.white)
                 .padding(.horizontal, isCompact ? 14 : 18)
                 .padding(.vertical, isCompact ? 6 : 10)
-                .background(
-                    Capsule().fill(Color.white.opacity(configuration.isPressed ? 0.2 : (isHovered ? 0.14 : 0.07)))
-                )
-                .overlay(
-                    Capsule().strokeBorder(isHovered ? Brand.accentSoft.opacity(0.8) : Color.white.opacity(0.18), lineWidth: 1)
+                .controlGlass(
+                    in: Capsule(),
+                    tint: isHovered ? Brand.accent.opacity(0.25) : nil,
+                    interactive: true,
+                    fallbackFill: Color.white.opacity(configuration.isPressed ? 0.2 : (isHovered ? 0.14 : 0.07)),
+                    fallbackStroke: isHovered ? Brand.accentSoft.opacity(0.8) : Color.white.opacity(0.18)
                 )
                 .shadow(color: Brand.accent.opacity(isHovered ? 0.4 : 0), radius: 12)
                 .opacity(isEnabled ? 1 : 0.4)
@@ -409,8 +457,12 @@ struct GlassSegmented<Value: Hashable>: View {
             }
         }
         .padding(4)
-        .background(Capsule().fill(Color.black.opacity(0.3)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+        .controlGlass(
+            in: Capsule(),
+            tint: Color.black.opacity(0.3),
+            fallbackFill: Color.black.opacity(0.3),
+            fallbackStroke: Color.white.opacity(0.12)
+        )
         .opacity(isEnabled ? 1 : 0.45)
     }
 }
@@ -444,8 +496,11 @@ struct StatusPill: View {
         .font(.body)
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+        .controlGlass(
+            in: Capsule(),
+            fallbackFill: Color.white.opacity(0.06),
+            fallbackStroke: Color.white.opacity(0.12)
+        )
         .accessibilityElement(children: .combine)
         .onAppear {
             guard !reduceMotion else { return }
