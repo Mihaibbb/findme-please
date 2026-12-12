@@ -164,9 +164,9 @@ struct FriendMapView: View {
     private func map(proxy: MapProxy) -> some View {
         Map(position: $position, interactionModes: [.pan, .zoom], selection: Binding(get: { selection }, set: { onSelect($0) })) {
             VenueMapContent(level: VenueZoom.shared.level, avoiding: places.compactMap(\.mapCoordinate) + (me.coordinate.map { [$0] } ?? []))
-            ForEach(crowdCells) { state in
-                MapPolygon(coordinates: state.cell.corners.map(Self.location))
-                    .foregroundStyle(CrowdStyle.color(state.level).opacity(CrowdStyle.fillOpacity(state.level)))
+            ForEach(CrowdBlob.make(crowdCells)) { blob in
+                MapCircle(center: blob.center, radius: blob.radius)
+                    .foregroundStyle(CrowdStyle.color(blob.level).opacity(blob.opacity))
             }
             if let line = selectedLine {
                 // A straight line, not a walking route: a route would have to be asked from
