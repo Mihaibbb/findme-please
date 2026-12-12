@@ -7,8 +7,8 @@ import Foundation
 //
 //     offset 0,  1 byte : version = 1
 //     offset 1,  8 bytes: drop ID (random)
-//     offset 9,  8 bytes: sentAt, ms since the Unix epoch (the signing phone's clock)
-//     offset 17, 8 bytes: fireAt, ms since the Unix epoch (the signing phone's clock)
+//     offset 9,  8 bytes: sentAt, ms since the Unix epoch (mesh time: the signing phone's clock plus its offset)
+//     offset 17, 8 bytes: fireAt, ms since the Unix epoch (mesh time: the signing phone's clock plus its offset)
 //     offset 25, 2 bytes: duration in ms, 1000...30000
 //     offset 27, 3 bytes: red, green, blue
 //     offset 30, 1 byte : effect (DropEffect)

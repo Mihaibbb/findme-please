@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 47); section 14 describes Drop Sync (DECISIONS 70 and 71). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 47); section 14 describes Drop Sync (DECISIONS 70 to 78). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -319,7 +319,7 @@ The same member clearing it one millisecond later:
 
 ## 14. Drop Sync
 
-At a moment chosen by the organizer or by a DJ the organizer allowed, every phone lights up together: full-screen colour, torch, a vibration (DECISIONS 70 and 71). Three frame types, none with a `GroupTag`, none encrypted, none ever published or bridged to the internet: anyone may read a drop, and only the organizer or a DJ holding a pass can sign one. A phone of an older build drops these types as unknown and does not relay them. The type numbers collide with nothing: `0x13` is reserved for precision finding, `0x14` is the meeting point (section 13), `0x15` and `0x20` are taken on other branches, `0x30` is the announcement.
+At a moment chosen by the organizer or by a DJ the organizer allowed, every phone lights up together: full-screen colour, torch, a vibration (DECISIONS 70 to 78). Three frame types, none with a `GroupTag`, none encrypted, none ever published or bridged to the internet: anyone may read a drop, and only the organizer or a DJ holding a pass can sign one. A phone of an older build drops these types as unknown and does not relay them. The type numbers collide with nothing: `0x13` is reserved for precision finding, `0x14` is the meeting point (section 13), `0x15` and `0x20` are taken on other branches, `0x30` is the announcement.
 
 | Type | Name | Payload | Frame size | Relayed |
 | --- | --- | --- | --- | --- |
@@ -335,8 +335,8 @@ At a moment chosen by the organizer or by a DJ the organizer allowed, every phon
 | --- | --- | --- | --- |
 | 0 | 1 | `version` | `1` |
 | 1 | 8 | `dropID` | Random. |
-| 9 | 8 | `sentAt` | Milliseconds since Unix epoch, signing phone's clock. |
-| 17 | 8 | `fireAt` | Milliseconds since Unix epoch, signing phone's clock: when to light up. |
+| 9 | 8 | `sentAt` | Milliseconds since Unix epoch, in mesh time (the signing phone's wall clock plus its clock offset). |
+| 17 | 8 | `fireAt` | Milliseconds since Unix epoch, in mesh time: when to light up. |
 | 25 | 2 | `durationMillis` | 1000–30000. |
 | 27 | 3 | `red`, `green`, `blue` | sRGB. |
 | 30 | 1 | `effect` | 0 solid colour, 1 slow fade. Nothing else: there is no blink. |
@@ -364,7 +364,7 @@ The organizer's phone makes the DJ key pair and the pass, and gives the DJ the *
 
 - **Accepting a pass.** It verifies against the configured organizer key and `validUntil` has not passed. A phone keeps at most 32 passes.
 - **Accepting a drop.** In this order: not already held; not late (received more than **1 s** after `fireAt`: skipped, so no phone lights up after the moment); `fireAt` at most 3600 s + 120 s ahead (a drop signed with a pass: 600 s + 120 s) and `sentAt` at most 120 s ahead; the signature verifies (signer 0 with the organizer key; signer 1 with the key of a held pass whose `keyID` matches and whose validity, from `validFrom` − 120 s to `validUntil`, covers `fireAt`); at least **3 s** between its interval `[fireAt, fireAt + duration]` and that of every drop held; at most 16 drops held, where an organizer drop is never refused as too close or full because of pass-signed drops (it replaces the ones it is too close to and, when full, evicts the pass-signed drop farthest in the future), and pass-signed drops are at most 4 per pass and 12 in all (DECISIONS 77). A signer-1 drop whose pass is not held yet waits for it (at most 16 waiting) until it would be late.
-- **Sending.** The sender requires `fireAt` 2 s to 3600 s ahead and applies the same rules to itself. It sends the drop at once and again after 0.5 s and 1.5 s, each copy a fresh frame; a DJ sends its pass before each copy of the drop. Every phone that holds a drop whose `fireAt` has not passed sends it, after its pass, to each new neighbour right after `hello`, on that link only, so phones that arrive later still get scheduled drops; it also sends every verified pass still valid, drop or no drop, since the mesh relays a pass only once (DECISIONS 76). Each drop or pass goes to a link at most once, never to the link that delivered it, at most 24 per link.
+- **Sending.** The sender requires `fireAt` 2 s to 3600 s ahead (600 s when signing with a pass) and applies the same rules to itself. It sends the drop at once and again after 0.5 s and 1.5 s, each copy a fresh frame; a DJ sends its pass before each copy of the drop. Every phone that holds a drop whose `fireAt` has not passed sends it, after its pass, to each new neighbour right after `hello`, on that link only, so phones that arrive later still get scheduled drops; it also sends every verified pass still valid, drop or no drop, since the mesh relays a pass only once (DECISIONS 76). Each drop or pass goes to a link at most once, never to the link that delivered it, at most 24 per link.
 - **Lighting up.** At `fireAt` by its own clock, a phone with the app in the foreground shows the colour full screen at full brightness for `durationMillis`, with a small "×" to dismiss it, and vibrates once; a phone that accepted the drop after `fireAt` (within the 1 s grace) lights up for what is left. A slow fade goes in and out over at most 1.5 s each (a third of a shorter drop), computed from the wall clock. The torch comes on only if the person switched on "Și lanterna" (off by default). With the app in the background nothing happens. Afterwards brightness, idle timer and torch are as they were. A phone takes part when the build has an organizer public key and the person has not switched "Particip la Drop Sync" off (DECISIONS 75).
 - **No strobe.** The light changes at most twice per drop (on, off), a drop lasts at least 1 s and two drops are at least 3 s apart, so it changes at most once per second, whatever is signed (`DropRules.maximumChangesPerSecond`, tested). The `effect` byte has two values; any other is refused.
 - **Clock.** Every time on the wire (`sentAt`, `fireAt`, pass validity) is **mesh time**: the phone's wall clock plus its clock offset (below). A phone converts to its own clock only to arm its timers.
