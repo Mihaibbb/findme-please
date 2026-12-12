@@ -135,6 +135,10 @@ final class AppModel {
     var showsOrganizerComposer = false {
         didSet { coversChanged() }
     }
+    /// The "prin apropiere" sheet is open (`openNearbyPairing(_:)`).
+    var showsNearbyPairing = false {
+        didSet { coversChanged() }
+    }
     /// Set only by `offerCrowdConsentIfNeeded()`, `openCrowdConsent()` and the card's answers, so
     /// the card never asks to appear while another sheet is up.
     private(set) var showsCrowdConsent = false
@@ -176,6 +180,8 @@ final class AppModel {
     @ObservationIgnored let announcements: AnnouncementCenter
     /// "Te caută" and "a văzut": the search this person makes and the searches for them.
     @ObservationIgnored let seeks: SeekCenter
+    /// Joining a group by bringing two phones together: the steps of the sheet.
+    @ObservationIgnored let nearby: NearbyPairingCenter
     /// My heading, observed only by the views that draw a direction.
     @ObservationIgnored let heading = HeadingState()
     @ObservationIgnored let finder: any FriendFinder
@@ -201,6 +207,7 @@ final class AppModel {
         pings = PingCenter(finder: finder, defaults: defaults)
         announcements = AnnouncementCenter(finder: finder, defaults: defaults)
         seeks = SeekCenter(finder: finder, defaults: defaults)
+        nearby = NearbyPairingCenter(finder: finder)
         if permissionsCompleted {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2))
@@ -238,6 +245,11 @@ final class AppModel {
         pings.openAnnouncements = { [weak self] in self?.openAnnouncements() }
         announcements.isAvailable = { [weak self] in self?.status.announcementsAvailable ?? false }
         wireSeeks()
+        nearby.didJoinGroup = { [weak self] in self?.joinedByProximity() }
+        nearby.closeToMap = { [weak self] in
+            self?.showsNearbyPairing = false
+            self?.selectedTab = .map
+        }
     }
 
     /// What the main screen shows: the person's choice once they made one, otherwise the map,
@@ -398,6 +410,7 @@ final class AppModel {
         showsDiagnostics = false
         showsOrganizer = false
         showsOrganizerComposer = false
+        showsNearbyPairing = false
         pings.dismissBanner()
     }
 
@@ -443,7 +456,7 @@ final class AppModel {
     /// consent card waits for it to close: only one sheet can be presented at a time, and a
     /// second one asked for meanwhile is dropped.
     var hasCover: Bool {
-        shownQR != nil || showsDiagnostics || showsOrganizer || showsOrganizerComposer
+        shownQR != nil || showsDiagnostics || showsOrganizer || showsOrganizerComposer || showsNearbyPairing
     }
 
     /// What the person sees already shows an arriving announcement: the map, with its banner and
@@ -584,10 +597,29 @@ final class AppModel {
         shownQR = status.group == nil ? .scan : .myCode
     }
 
+    /// Opens "Adaugă prin apropiere" (`.inviter`, in a group) or "Intră prin apropiere" (`.joiner`).
+    /// A joiner who is in a group is asked before anything starts.
+    func openNearbyPairing(_ role: PairingRole) {
+        guard status.pairingAvailable, role == .joiner || status.group != nil else { return }
+        nearby.open(role, asksToLeaveGroup: role == .joiner && status.group != nil)
+        showsNearbyPairing = true
+    }
+
+    /// The finder joined a group through the "prin apropiere" sheet: the same bookkeeping as after
+    /// a scanned code, minus the notice (the sheet says it).
+    func joinedByProximity() {
+        setGroupCreator(false)
+        selection = nil
+        panelExpanded = false
+        path = []
+        start()
+    }
+
     func leaveGroup() {
         finder.leaveGroup()
         setGroupCreator(false)
         shownQR = nil
+        showsNearbyPairing = false
         showsDiagnostics = false
         showsOrganizer = false
         showsOrganizerComposer = false
