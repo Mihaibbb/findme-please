@@ -39,6 +39,9 @@ final class FixedLocationSource: LocationSource, @unchecked Sendable {
         created.resume()
     }
 
+    /// No compass here: the node's point is fixed and it never reports a heading.
+    func setHeadingActive(_ active: Bool) {}
+
     func stop() {
         let current: DispatchSourceTimer? = locked {
             defer { timer = nil }

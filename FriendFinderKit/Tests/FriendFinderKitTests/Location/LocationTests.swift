@@ -33,6 +33,15 @@ struct LocationDecisionTests {
         #expect(ok(10, age: -2))
     }
 
+    @Test func headingReadingMapping() {
+        #expect(CoreLocationSource.headingReading(trueHeading: 90, magneticHeading: 80, accuracy: 12)
+                == HeadingReading(degrees: 90, accuracyDegrees: 12))
+        #expect(CoreLocationSource.headingReading(trueHeading: -1, magneticHeading: 359.5, accuracy: 0)
+                == HeadingReading(degrees: 359.5, accuracyDegrees: 0))
+        #expect(CoreLocationSource.headingReading(trueHeading: 90, magneticHeading: 80, accuracy: -1) == nil)
+        #expect(CoreLocationSource.headingReading(trueHeading: 720, magneticHeading: 80, accuracy: 3)?.degrees == 0)
+    }
+
     @Test func headingSelection() {
         #expect(CoreLocationSource.selectHeading(trueHeading: 90, magneticHeading: 80, accuracy: 5) == 90)
         #expect(CoreLocationSource.selectHeading(trueHeading: -1, magneticHeading: 80, accuracy: 5) == 80)
@@ -84,8 +93,9 @@ struct LocationControlTests {
     @Test func startBeforeTheManagerExistsIsAppliedWhenItIsReady() {
         var control = Control()
         #expect(control.start() == [])
-        #expect(control.managerReady() == [.startUpdates])
+        #expect(control.managerReady() == [.startUpdates, .startHeading])
         #expect(control.isRunning)
+        #expect(control.isHeadingRunning)
     }
 
     @Test func requestAuthorizationBeforeTheManagerExistsIsAppliedWhenItIsReady() {
@@ -99,7 +109,7 @@ struct LocationControlTests {
         var control = Control()
         _ = control.requestAuthorization()
         _ = control.start()
-        #expect(control.managerReady() == [.startUpdates, .advanceAuthorization])
+        #expect(control.managerReady() == [.startUpdates, .startHeading, .advanceAuthorization])
     }
 
     @Test func theLastOfStartAndStopBeforeReadyWins() {
@@ -112,7 +122,7 @@ struct LocationControlTests {
         var started = Control()
         _ = started.stop()
         _ = started.start()
-        #expect(started.managerReady() == [.startUpdates])
+        #expect(started.managerReady() == [.startUpdates, .startHeading])
     }
 
     @Test func nothingPendingMeansNothingOnReady() {
@@ -124,12 +134,36 @@ struct LocationControlTests {
     @Test func afterReadyCallsActAtOnceAndAreIdempotent() {
         var control = Control()
         _ = control.managerReady()
-        #expect(control.start() == [.startUpdates])
+        #expect(control.start() == [.startUpdates, .startHeading])
         #expect(control.start() == [])
-        #expect(control.stop() == [.stopUpdates])
+        #expect(control.stop() == [.stopUpdates, .stopHeading])
         #expect(control.stop() == [])
         #expect(control.requestAuthorization() == [.advanceAuthorization])
         #expect(control.managerReady() == [])
+    }
+
+    @Test func headingRunsOnlyWithLocationAndWhileActive() {
+        var control = Control()
+        _ = control.managerReady()
+        // In the background before start: location only.
+        #expect(control.setHeadingActive(false) == [])
+        #expect(control.start() == [.startUpdates])
+        #expect(!control.isHeadingRunning)
+        #expect(control.setHeadingActive(true) == [.startHeading])
+        #expect(control.setHeadingActive(true) == [])
+        #expect(control.setHeadingActive(false) == [.stopHeading])
+        #expect(control.setHeadingActive(true) == [.startHeading])
+        #expect(control.stop() == [.stopUpdates, .stopHeading])
+        // Active while stopped: nothing runs until start.
+        #expect(control.setHeadingActive(true) == [])
+        #expect(control.start() == [.startUpdates, .startHeading])
+    }
+
+    @Test func headingActiveBeforeTheManagerExistsIsApplied() {
+        var control = Control()
+        _ = control.setHeadingActive(false)
+        _ = control.start()
+        #expect(control.managerReady() == [.startUpdates])
     }
 }
 
@@ -151,7 +185,10 @@ struct FakeLocationSourceTests {
         let box = Box()
         source.setEventHandler { box.add($0) }
         #expect(source.lastFix == nil)
-        let events: [LocationEvent] = [.fix(fix(1)), .heading(10), .authorization(.always), .fix(fix(2))]
+        let events: [LocationEvent] = [
+            .fix(fix(1)), .heading(HeadingReading(degrees: 10, accuracyDegrees: 5)), .heading(nil),
+            .headingUnavailable, .authorization(.always), .fix(fix(2))
+        ]
         events.forEach(source.emit)
         #expect(box.all == events)
         #expect(source.lastFix == fix(2))
