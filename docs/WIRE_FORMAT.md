@@ -42,7 +42,7 @@ Group payload layout (`0x10`–`0x12`):
 
 The sealed box is exactly `ChaChaPoly.SealedBox.combined` from CryptoKit.
 
-`hello` is sent once on every new link, in each direction, as soon as the link can carry data. It tells the neighbour this phone's session `senderID`. The number of distinct neighbour session IDs is the "degree" used by the relay rule. Right after `hello`, the phone sends a fresh `position` and a `profile` on that link.
+`hello` is sent once on every new link, in each direction, as soon as the link can carry data. It tells the neighbour this phone's session `senderID`. The number of distinct neighbour session IDs is the "degree" used by the relay rule. Right after `hello`, the phone sends a fresh `position` and a `profile` on that link. A phone in no group sends nothing else, so it repeats `hello` on every open link every 30 s; a repeated `hello` with an unchanged session only tells the neighbour the phone is still there (it counts in the "phones around" estimate, which forgets a session after 60 s).
 
 ### Announcement frames (`0x30`)
 
@@ -107,7 +107,7 @@ Sent on every new link and with every 20th position frame.
 | 1 | 8 | `from` member ID |
 | 9 | 8 | `to` member ID |
 
-A member who is not `to` ignores the ping after decrypting it.
+A member who is not `to` ignores the ping after decrypting it. `to` also ignores a ping whose `sentAt` is more than 30 s before it arrives: a ping held by a server or a relay and delivered late is no longer a call.
 
 ## 6. Acceptance rules
 

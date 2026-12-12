@@ -99,22 +99,28 @@ private let northOf25Meters = 25.0 / 111_195.0
     @Test func linkedMembersShowBluetoothWhenTheBluetoothCopyComesFirst() async throws {
         let h = EngineHarness()
         let (a, c) = try await makeInternetPair(h)
-        h.network.connect(a.link, c.link)
+        let link = h.network.connect(a.link, c.link)
         h.emitFix(h.fix(), on: a)
         await h.settleAsync()
         await h.advanceAsync(30)
 
         #expect(c.friend(a.memberID)?.source == .bluetooth)
         // `a` published its own frames, but `c` had heard each of them over Bluetooth first
-        // (and offered it to the bridge): the courier turned the internet copies away.
+        // (and offered it to the bridge): the courier turned the internet copies away. The
+        // exceptions are the profiles `a` published to the internet alone (at start and when
+        // the internet became reachable).
         let aSession = a.engine.sessionID
         let publishedByA = storedFrames(h, client: "a").filter { $0.header.senderID == aSession }
-        #expect(publishedByA.count >= 2)
+        let sentOverBluetooth = Set(a.link.sentGroupFrames(on: link.onA).map(IngressLinkRegistry.messageID(for:)))
+        let internetOnly = publishedByA.filter { !sentOverBluetooth.contains(IngressLinkRegistry.messageID(for: $0)) }
+        #expect(!internetOnly.isEmpty && internetOnly.allSatisfy { $0.header.type == .profile })
+        #expect(publishedByA.count - internetOnly.count >= 2)
         let internet = try #require(c.engine.currentInternetStatus())
-        #expect(internet.counters.duplicates >= publishedByA.count)
+        #expect(internet.counters.duplicates >= publishedByA.count - internetOnly.count)
         let counters = c.engine.currentGroupCounters()
-        // What the courier did deliver were `c`'s own frames, bridged back up by `a`.
-        #expect(internet.counters.fetched == counters.ownPackets)
+        // What the courier did deliver were `c`'s own frames, bridged back up by `a`, and
+        // those profiles.
+        #expect(internet.counters.fetched == counters.ownPackets + internetOnly.count)
         #expect(counters.sourceUpgrades == 0)
         #expect(counters.decryptFailures == 0)
         // Even if a copy reached the engine, a worse transport would not change the source.
@@ -207,17 +213,18 @@ private let northOf25Meters = 25.0 / 111_195.0
         #expect(afterPause.count == 5)
         #expect(afterPause.last?.position.state == .paused)
 
-        // Profiles: with the 20th position, and on a name change.
+        // Profiles: at start, when the internet became reachable, with the 20th position, and
+        // on a name change.
         await h.advanceAsync(10)
         let profiles = storedPackets(h, client: "a", key: key).filter { $0.frame.header.type == .profile }
-        #expect(profiles.count == 1)
+        #expect(profiles.count == 3)
         a.engine.setDisplayName("Ana Maria")
         await h.settleAsync()
         let names = storedPackets(h, client: "a", key: key).compactMap { entry -> String? in
             if case .profile(let profile) = entry.packet { return profile.name }
             return nil
         }
-        #expect(names == ["Ana", "Ana Maria"])
+        #expect(names == ["Ana", "Ana", "Ana", "Ana Maria"])
     }
 
     // MARK: One way

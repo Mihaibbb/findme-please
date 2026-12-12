@@ -52,7 +52,9 @@ public struct FriendFinderStatus: Sendable, Equatable {
     public var crowdAvailable: Bool
     /// Crowd feature: roughly how many other phones running the app are around: the distinct
     /// Bluetooth mesh sessions this device heard a frame from in the last 60 seconds, any
-    /// group or none. A local estimate; nothing leaves the device for it. 0 when not running.
+    /// group or none (a running phone in no group repeats its link greeting every 30 seconds,
+    /// so it stays counted). A local estimate; nothing leaves the device for it. Phones out of
+    /// Bluetooth range, or not running the finder, are not counted. 0 when not running.
     public var nearbyPhoneCount: Int
     /// Organizer mode: whether `FriendFinder.unlockOrganizer(code:)` succeeded and
     /// `lockOrganizer()` was not called since; remembered across launches.

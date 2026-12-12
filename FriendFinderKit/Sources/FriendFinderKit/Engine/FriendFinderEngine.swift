@@ -113,6 +113,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var pingsForOthers = 0
         /// `pingReceived` events emitted.
         var pingEvents = 0
+        /// Pings sent more than `maxPingAge` before they arrived: ignored.
+        var stalePings = 0
     }
 
     /// The fate of the announcement parts that reached the engine. For tests and diagnostics.
@@ -165,6 +167,15 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private static let pingSendersTracked = 64
     /// A repeated crowd failure line is logged at most this often.
     private static let crowdFailureLogInterval: TimeInterval = 300
+    /// A ping sent longer ago than this when it arrives is ignored (a ping held by a server
+    /// and delivered minutes later must not call anyone over).
+    static let maxPingAge: TimeInterval = 30
+    /// At most one profile per this many seconds is published because a member whose name
+    /// is unknown sent a packet.
+    static let unknownMemberProfileInterval: TimeInterval = 30
+    /// While in no group, `hello` is repeated on every open link this often, so neighbours
+    /// keep counting this phone in `nearbyPhoneCount` (their window is 60 s).
+    static let helloRepeatInterval: TimeInterval = 30
     /// Announcement re-send rounds: every 120 s plus up to 20 s of jitter, never two within
     /// 60 s, and only the newest 8 announcements.
     static let announcementResendInterval: TimeInterval = 120
@@ -264,6 +275,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// While stopped with a timed share or pause: the job that flips it on time.
     private var sharingFlipWork: MeshScheduledWork?
     private var sharingFlipGeneration: UInt64 = 0
+    /// Whether the courier was reachable at its last status change in this run.
+    private var courierReachableInRun = false
+    /// When a profile was last published because a member with no known name sent a packet.
+    private var lastUnknownMemberProfileAt: Date?
+    /// When `hello` was last repeated (in no group).
+    private var lastHelloRepeatAt: Date?
     /// The unlocked organizer credentials; nil while locked. Never logged.
     private var organizer: OrganizerCredentials?
     private var announcementStore = AnnouncementStore()
@@ -403,7 +420,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             restoreOrganizer()
             courier?.setGroup(group?.cipher.tag)
             applyCrowdSharing()
-            if persisted.wasRunning, group != nil {
+            if shouldResumeAfterRelaunch {
                 startTransports(logText: "restarted after relaunch")
             } else {
                 armSharingFlipJob()
@@ -773,6 +790,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         internetCadence.reset()
         sharingFlipWork?.cancel()
         sharingFlipWork = nil
+        courierReachableInRun = false
+        lastHelloRepeatAt = clock.now()
         location.start()
         mesh.start()
         courier?.start()
@@ -785,6 +804,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         scheduleAnnouncementRound()
         appendLog(logText)
         applySharingFlipIfDue()
+        publishProfileToInternet()
         pruneAnnouncements()
         publishStatus()
         refreshDiagnostics()
@@ -922,11 +942,34 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         removeSilentFriends()
         reportDecryptFailuresIfDue(now: clock.now(), force: false)
+        repeatHelloIfDue()
         pruneAnnouncements()
         publishStatus()
         refreshDiagnostics()
     }
 
+    /// In no group this phone sends nothing but `hello`, once per link: repeat it so the
+    /// neighbours' `nearbyPhoneCount` keeps counting this phone. A clock that went back
+    /// repeats at once.
+    private func repeatHelloIfDue() {
+        guard group == nil else { return }
+        let now = clock.now()
+        if let last = lastHelloRepeatAt {
+            let elapsed = now.timeIntervalSince(last)
+            if elapsed >= 0, elapsed < Self.helloRepeatInterval { return }
+        }
+        lastHelloRepeatAt = now
+        mesh.repeatHello()
+    }
+
+    /// Publishes this phone's profile to the internet now, so friends reached only over the
+    /// internet learn the name before the `profileEveryNthPosition`th position. Bluetooth
+    /// needs no such help: every new link gets a profile. Nothing without a courier, in no
+    /// group or when stopped.
+    private func publishProfileToInternet() {
+        guard isRunning, let courier, let profile = profilePacket(), let frame = seal(profile) else { return }
+        courier.publishOwn(frame)
+    }
 
     /// The one place that decides whether a position is due: running in a group, and the
     /// last position went out at least one interval ago (the timer gets a little slack, see
@@ -1128,6 +1171,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 groupCounters.pingsForOthers += 1
                 return
             }
+            if case .ping = packet, now.timeIntervalSince(frame.header.sentAt) > Self.maxPingAge {
+                // Held somewhere (a server, a relay) and delivered late: no longer a call.
+                groupCounters.stalePings += 1
+                return
+            }
             let result = friendTable.accept(
                 packet,
                 sentAtMillis: frame.header.sentAtMillis,
@@ -1156,9 +1204,25 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 // A new name, or a member evicted by the size cap.
                 persistKnownFriendsIfChanged()
                 publishFriends()
+                if source != .bluetooth, friendTable.entries[packet.memberID]?.name.isEmpty == true {
+                    publishProfileForUnknownMemberIfDue(now: now)
+                }
                 sendPositionIfDue(.groupFrame)
             }
         }
+    }
+
+    /// A member heard over the internet whose name this phone does not know probably does
+    /// not know this phone's either (it joined, or just came online): publish the profile,
+    /// at most once per `unknownMemberProfileInterval`.
+    private func publishProfileForUnknownMemberIfDue(now: Date) {
+        guard isRunning else { return }
+        if let last = lastUnknownMemberProfileAt {
+            let elapsed = now.timeIntervalSince(last)
+            if elapsed >= 0, elapsed < Self.unknownMemberProfileInterval { return }
+        }
+        lastUnknownMemberProfileAt = now
+        publishProfileToInternet()
     }
 
     private func reportDecryptFailuresIfDue(now: Date, force: Bool) {
@@ -1198,9 +1262,18 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         refreshDiagnostics()
     }
 
-    /// The courier's reachability changed: log it (no payload, no tag) and report it.
+    /// The courier's reachability changed: log it (no payload, no tag) and report it. Each
+    /// time the courier becomes reachable in a run, the profile is published at once, so
+    /// friends reached only over the internet learn this phone's name.
     private func handleInternetStatusChange() {
         let reachability = courier?.status().reachability ?? .unknown
+        let reachable = reachability == .reachable
+        if isRunning, reachable != courierReachableInRun {
+            courierReachableInRun = reachable
+            if reachable {
+                publishProfileToInternet()
+            }
+        }
         if reachability != loggedReachability {
             loggedReachability = reachability
             switch reachability {
@@ -1255,6 +1328,13 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         case .didBecomeActive:
             appendLog("app became active")
             reloadStoreIfUnavailable(trigger: "app became active")
+            if !isRunning {
+                // The flip job runs on the uptime clock, which stops while the phone sleeps:
+                // apply a flip that is due by the wall clock now.
+                applySharingFlipIfDue()
+                armSharingFlipJob()
+                publishStatus()
+            }
             pruneAnnouncements()
         case .didEnterBackground:
             appendLog("app entered background")
@@ -1263,7 +1343,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     /// Loads the store again after a load reported it unavailable. When the state is
     /// found, it replaces whatever is in memory and the engine resumes as `init` would
-    /// have: it restarts when the state says it was running in a group. `trigger` is fixed
+    /// have: it restarts as `shouldResumeAfterRelaunch` says. `trigger` is fixed
     /// English wording for the log. The tick retries quietly (`logsWhenStillUnavailable`
     /// false) so a long wait does not fill the log.
     private func reloadStoreIfUnavailable(trigger: String, logsWhenStillUnavailable: Bool = true) {
@@ -1295,7 +1375,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 if group != nil {
                     sendPosition(trigger: nil, withProfile: true)
                 }
-            } else if persisted.wasRunning, group != nil {
+            } else if shouldResumeAfterRelaunch {
                 startTransports(logText: "restarted after the stored state became readable")
             } else {
                 armSharingFlipJob()
@@ -1348,6 +1428,15 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         crowdFailureLoggedAt[line] = now
         appendLog(line)
+    }
+
+    // MARK: - Resuming (queue)
+
+    /// Whether the stored state asks for the transports to come back without `start()` (a
+    /// relaunch by iOS): it was running, and either there is a group or crowd reporting
+    /// needs no group (consent on, with a crowd service).
+    private var shouldResumeAfterRelaunch: Bool {
+        persisted.wasRunning && (group != nil || (crowdReporter != nil && persisted.crowdSharing))
     }
 
     // MARK: - Organizer (queue)

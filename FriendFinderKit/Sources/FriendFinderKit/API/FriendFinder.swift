@@ -48,7 +48,8 @@ public protocol FriendFinder: AnyObject, Sendable {
     ///
     /// `pingReceived` arrives when a friend pings this device, at most once per friend per
     /// 10 seconds, with the friend's name as known so far (empty when no profile has
-    /// arrived yet). `announcementReceived` arrives once per organizer announcement, when it becomes
+    /// arrived yet); a ping sent more than 30 seconds before it arrives is ignored.
+    /// `announcementReceived` arrives once per organizer announcement, when it becomes
     /// complete and verified on this device (never for one this device sent). Events are not
     /// replayed to a stream opened later.
     var events: AsyncStream<FriendFinderEvent> { get }
@@ -100,6 +101,11 @@ public protocol FriendFinder: AnyObject, Sendable {
     /// sharing with friends does not stop crowd reports, and turning crowd sharing off does
     /// not pause position sharing. Without a crowd service the choice is still remembered
     /// (`FriendFinderStatus.isCrowdSharing`) but nothing is sent.
+    ///
+    /// Turning it off stops the reports, not the counts: with a crowd service, the counts for
+    /// `crowd` are fetched around this device's current grid cell whatever this setting is,
+    /// so the crowd service sees that cell (without a token, from this device's IP address)
+    /// about every 30 seconds while the finder runs and location is permitted.
     func setCrowdSharing(_ on: Bool)
 
     /// Organizer announcements valid now, newest first. A new stream on each access; it yields

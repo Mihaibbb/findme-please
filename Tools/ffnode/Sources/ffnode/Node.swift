@@ -350,7 +350,8 @@ final class Node: @unchecked Sendable {
                 ("ownPackets", .int(counters.ownPackets)),
                 ("sourceUpgrades", .int(counters.sourceUpgrades)),
                 ("pingsForOthers", .int(counters.pingsForOthers)),
-                ("pingEvents", .int(counters.pingEvents))
+                ("pingEvents", .int(counters.pingEvents)),
+                ("stalePings", .int(counters.stalePings))
             ])),
             ("internet", engine.currentInternetStatus().map(Self.internetCounters) ?? .null),
             ("announcements", Self.announcementCounters(engine.currentAnnouncementCounters())),

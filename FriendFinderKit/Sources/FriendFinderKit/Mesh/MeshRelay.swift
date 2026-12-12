@@ -259,6 +259,19 @@ final class MeshRelay: @unchecked Sendable {
         }
     }
 
+    /// Sends `hello` again on every open link (ttl 0), so neighbours keep counting this
+    /// phone in `recentSenderCount()`. The engine calls it every 30 s while this phone is in
+    /// no group and so sends nothing else. A repeated `hello` with an unchanged session
+    /// changes nothing on the other side but the count.
+    func repeatHello() {
+        perform {
+            guard isRunning else { return }
+            for id in openLinks.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
+                sendHello(on: id)
+            }
+        }
+    }
+
     func counters() -> MeshCounters {
         perform { counterValues }
     }
