@@ -19,8 +19,9 @@ struct MapScreen: View {
     /// The radar distance the person pinched to; `nil` follows the friends.
     @State private var radarScaleIndex: Int?
     @State private var showsOfflineNote = false
+    /// The map turns with the phone's heading. Off by default.
+    @State private var headingUp = CameraButtons.initialHeadingUp
     @State private var screenHeight: CGFloat = 800
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var places: [FriendPlace] { FriendPlaces.make(friends: model.friends, me: model.me) }
     private var spots: [PlaceSpot] { model.placesAvailable ? PlaceSpot.make(model.venue, me: model.me) : [] }
@@ -86,6 +87,7 @@ struct MapScreen: View {
                     spots: spots,
                     crowdCells: crowdCells,
                     selection: model.selection,
+                    headingUp: headingUp,
                     onSelect: { model.select($0) },
                     position: $position,
                     onUserMovedCamera: { cameraTarget = nil },
@@ -225,33 +227,7 @@ struct MapScreen: View {
     }
 
     private var cameraButtons: some View {
-        HStack(spacing: 8) {
-            if model.mapView == .map {
-                floatingButton(Strings.centerMe, systemImage: "location.fill", label: Strings.centerMeLabel) {
-                    frame(.me)
-                }
-            }
-            floatingButton(Strings.fitAll, systemImage: "person.3.fill", label: Strings.fitAllLabel) {
-                frame(.all)
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-
-    private func floatingButton(_ title: String, systemImage: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            // With large text the words would cover the map; the icon stays, and VoiceOver
-            // still reads the label.
-            Label(title, systemImage: systemImage)
-                .labelStyle(AdaptiveLabelStyle(iconOnly: typeSize.isAccessibilitySize))
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, typeSize.isAccessibilitySize ? 10 : 14)
-                .padding(.vertical, 10)
-                .background(.regularMaterial, in: Capsule())
-                .shadow(color: .black.opacity(0.18), radius: 4, y: 1)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        CameraButtons(model: model, headingUp: $headingUp, onMe: { frame(.me) }, onAll: { frame(.all) })
     }
 
     // MARK: Toolbar
@@ -400,22 +376,6 @@ struct MapScreen: View {
         }
         if !MapFraming.isShowing(target, me: model.me, places: places, spots: spots, in: visibleRect) {
             frame(target)
-        }
-    }
-}
-
-/// The title and icon, or the icon alone.
-private struct AdaptiveLabelStyle: LabelStyle {
-    let iconOnly: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        if iconOnly {
-            configuration.icon
-        } else {
-            HStack(spacing: 6) {
-                configuration.icon
-                configuration.title
-            }
         }
     }
 }

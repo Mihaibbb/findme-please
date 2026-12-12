@@ -118,9 +118,11 @@ struct FriendNameLabel: View {
 }
 
 /// Me: a blue dot with a white ring, a cone toward where the phone points when there is a heading,
-/// and "Tu" under it. The dot's centre is the view's centre. North is up.
+/// and "Tu" under it. The dot's centre is the view's centre. North is up, unless the map is turned.
 struct MeMarker: View {
     let heading: HeadingState
+    /// How far the map is turned from north, so the cone still points where the phone points.
+    var mapRotation: Double = 0
 
     /// What the dot and "Tu" cover around the dot's centre, at the largest text size the label
     /// allows. Name labels are kept out of it (`LabelPlacement`).
@@ -130,7 +132,7 @@ struct MeMarker: View {
 
     var body: some View {
         ZStack {
-            HeadingConeView(heading: heading)
+            HeadingConeView(heading: heading, mapRotation: mapRotation)
             Circle()
                 .fill(.blue)
                 .frame(width: 20, height: 20)
@@ -153,6 +155,7 @@ struct MeMarker: View {
 /// The cone alone, the only part of my marker that redraws when the phone turns.
 private struct HeadingConeView: View {
     let heading: HeadingState
+    let mapRotation: Double
     @State private var unwrappedHeading: Double?
 
     var body: some View {
@@ -165,7 +168,7 @@ private struct HeadingConeView: View {
                             center: .center, startRadius: 6, endRadius: 58
                         )
                     )
-                    .rotationEffect(.degrees(unwrappedHeading))
+                    .rotationEffect(.degrees(unwrappedHeading - mapRotation))
                     .animation(.easeOut(duration: 0.3), value: unwrappedHeading)
             }
         }
