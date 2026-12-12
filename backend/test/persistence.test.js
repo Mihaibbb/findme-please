@@ -80,7 +80,7 @@ test('places and announcements survive a restart with the same file', async () =
   }
 });
 
-test('a corrupt data file starts empty with one log line', async () => {
+test('a corrupt data file starts empty with one log line (the file itself is kept: see review-fixes.test.js)', async () => {
   const tmp = tempFile();
   try {
     for (const content of ['{not json', '[]', '{"v":2,"places":[],"announcements":[]}', '{"v":1,"places":{}}', '']) {
@@ -94,8 +94,10 @@ test('a corrupt data file starts empty with one log line', async () => {
         },
         { log: (line) => logs.push(line) },
       );
-      assert.deepEqual(logs, ['data file corrupt, starting empty'], JSON.stringify(content));
+      assert.equal(logs.length, 1, JSON.stringify(content));
+      assert.match(logs[0], /^data file corrupt, kept as data\.json\.corrupt-\d+, starting empty$/);
       assert.equal(JSON.parse(fs.readFileSync(tmp.file, 'utf8')).places.length, 1);
+      for (const f of fs.readdirSync(tmp.dir)) if (f !== 'data.json') fs.unlinkSync(path.join(tmp.dir, f));
     }
     // Bad entries inside a well-formed file are skipped one by one.
     const [part] = announcement('0000000000000003', 60);

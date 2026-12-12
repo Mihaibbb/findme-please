@@ -1,5 +1,37 @@
 // Token bucket per client address. A rate of 0 disables limiting.
 
+import net from 'node:net';
+
+// The key a client address is limited under. IPv4-mapped IPv6 addresses
+// (::ffff:a.b.c.d) count as the IPv4 address; other IPv6 addresses count
+// as their /64 prefix, since one subscriber usually controls a whole /64.
+// Anything that does not parse is used as it is.
+export function rateKey(address) {
+  try {
+    if (typeof address !== 'string') return String(address);
+    const bare = address.split('%')[0];
+    if (!bare.includes(':') || !net.isIPv6(bare)) return address;
+    let text = bare;
+    if (text.includes('.')) {
+      // Dotted tail ("::ffff:1.2.3.4"): turn it into two hex groups.
+      const cut = text.lastIndexOf(':');
+      const [a, b, c, d] = text.slice(cut + 1).split('.').map(Number);
+      text = `${text.slice(0, cut + 1)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+    }
+    const halves = text.split('::');
+    const head = halves[0] ? halves[0].split(':') : [];
+    const tail = halves.length > 1 && halves[1] ? halves[1].split(':') : [];
+    const groups = [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail].map((g) => parseInt(g, 16));
+    if (groups.length !== 8 || groups.some((g) => !Number.isInteger(g))) return address;
+    if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+      return `${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`;
+    }
+    return `${groups.slice(0, 4).map((g) => g.toString(16)).join(':')}::/64`;
+  } catch {
+    return String(address);
+  }
+}
+
 export class RateLimiter {
   constructor({ now, ratePerSec = 20, burst = 60, maxClients = 100_000 } = {}) {
     this.now = now ?? Date.now;
@@ -10,8 +42,9 @@ export class RateLimiter {
   }
 
   // Returns { ok: true } or { ok: false, retryAfter: <whole seconds> }.
-  take(address) {
+  take(rawAddress) {
     if (!(this.rate > 0)) return { ok: true };
+    const address = rateKey(rawAddress);
     const t = this.now();
     let b = this.buckets.get(address);
     if (b) {
