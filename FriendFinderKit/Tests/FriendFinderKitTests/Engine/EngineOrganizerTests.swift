@@ -80,12 +80,14 @@ import Testing
         #expect(node.engine.currentStatus().isOrganizer == false)
     }
 
-    @Test func aStoredCodeForAnotherKeyIsForgotten() {
+    /// Organizer mode stays off, but the code is kept: only `lockOrganizer()` erases it.
+    @Test func aStoredCodeForAnotherKeyIsKeptButLocked() {
         let h = EngineHarness(configuration: Support.configuration)
         let store = InMemoryGroupStore(PersistedState(organizerCode: Support.otherCode))
         let node = h.makeNode("o", store: store)
         #expect(node.engine.currentStatus().isOrganizer == false)
-        #expect(store.stored?.organizerCode == nil)
+        #expect(store.stored?.organizerCode == Support.otherCode)
+        #expect(store.saveCount == 0)
     }
 
     @Test func theOrganizerCodeSurvivesTheKeychainEncoding() throws {
