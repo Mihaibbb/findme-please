@@ -8,6 +8,8 @@ struct FriendPlace: Identifiable, Equatable {
     let distance: Double?
     /// Degrees clockwise from north, from me to the friend; `nil` like `distance`.
     let bearing: Double?
+    /// `distance` comes from ultra-wideband ranging, not from the two GPS positions.
+    var isPrecise = false
 
     var id: FriendID { friend.id }
     var name: String { friend.name.isEmpty ? Strings.unnamedFriend : friend.name }
@@ -39,7 +41,9 @@ struct FriendPlace: Identifiable, Equatable {
     }
 
     /// Distance in words, if known.
-    var distanceText: String? { distance.map { Strings.distance(meters: $0) } }
+    var distanceText: String? {
+        distance.map { isPrecise ? Strings.preciseDistance(meters: $0) : Strings.distance(meters: $0) }
+    }
 
     /// Where the friend is, in words: relative to the way the phone points when it gives a heading,
     /// otherwise relative to north.
@@ -61,8 +65,16 @@ struct FriendPlace: Identifiable, Equatable {
 enum FriendPlaces {
     /// Every friend, nearest first, then those with a position but no distance (mine is unknown),
     /// then those with no position. Ties keep the name order, so the list does not shuffle.
-    static func make(friends: [FriendState], me: SelfState) -> [FriendPlace] {
+    static func make(friends: [FriendState], me: SelfState, precise: MapPrecise? = nil, now: Date = Date()) -> [FriendPlace] {
         let places = friends.map { friend -> FriendPlace in
+            // Ultra-wideband knows the distance far better than two GPS fixes a few metres apart.
+            if let precise, precise.friend == friend.id, !friend.isPaused, now.timeIntervalSince(precise.at) <= 5 {
+                var bearing: Double?
+                if let target = friend.coordinate, let mine = me.coordinate {
+                    bearing = RadarGeometry.polar(from: mine, to: target).bearing
+                }
+                return FriendPlace(friend: friend, distance: precise.meters, bearing: bearing, isPrecise: true)
+            }
             guard !friend.isPaused, let target = friend.coordinate, let mine = me.coordinate else {
                 return FriendPlace(friend: friend, distance: nil, bearing: nil)
             }
@@ -101,5 +113,28 @@ struct FreshnessTimeline<Content: View>: View {
         let limits = FreshnessThresholds.standard
         // A little after each limit, so the new value is already the one computed.
         return [limits.liveMaxAge, limits.recentMaxAge].map { updatedAt.addingTimeInterval($0 + 0.05) }
+    }
+}
+
+/// The ultra-wideband distance to one friend, rounded for the map so it does not redraw on
+/// every measurement.
+struct MapPrecise: Equatable {
+    let friend: FriendID
+    let meters: Double
+    let at: Date
+
+    static func == (a: MapPrecise, b: MapPrecise) -> Bool { a.friend == b.friend && a.meters == b.meters }
+}
+
+extension Strings {
+    /// After "Primită prin": the distance on screen comes from ultra-wideband ranging.
+    static let sourcePrecise = "căutare precisă (UWB)"
+    static var cardSourcePrecise: String { "\(sourceLabel) \(sourcePrecise)" }
+
+    /// "0,4 m", "3,2 m" under ten metres; whole metres above. For ultra-wideband distances.
+    static func preciseDistance(meters: Double) -> String {
+        guard meters < 10 else { return distance(meters: meters) }
+        let value = (max(0, meters) * 10).rounded() / 10
+        return value.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "ro_RO"))) + " m"
     }
 }

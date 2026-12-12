@@ -50,7 +50,7 @@ struct CompassScreen: View {
                 .accessibilityLabel(Strings.arrowLabel(target: name))
                 .accessibilityValue(Strings.direction(relativeAngle: relative))
         }
-        distanceText(Strings.distance(meters: range.distanceMeters))
+        distanceText(Strings.preciseDistance(meters: range.distanceMeters))
     }
 
     /// One quiet line about ultra-wideband ranging: searching, measuring, or why it cannot.
@@ -80,6 +80,12 @@ struct CompassScreen: View {
                 Text(text).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
         }
+    }
+
+    /// Ultra-wideband is measuring the distance to this friend right now.
+    private var isRangingPrecisely: Bool {
+        guard let precise = model.mapPrecise, precise.friend == friendID else { return false }
+        return Date().timeIntervalSince(precise.at) <= 5
     }
 
     private var goneContent: some View {
@@ -154,17 +160,17 @@ struct CompassScreen: View {
                     .accessibilityElement()
                     .accessibilityLabel(Strings.arrowLabel(target: name))
                     .accessibilityValue(Strings.direction(relativeAngle: relative))
-                distanceText(Strings.distance(meters: precise.distanceMeters))
+                distanceText(Strings.preciseDistance(meters: precise.distanceMeters))
             } else if !reading.isClose {
                 // Precise distance, no precise direction: the GPS arrow still says which way.
                 DirectionDial(heading: model.heading, bearing: reading.bearing, targetName: name, opacity: opacity)
-                distanceText(Strings.distance(meters: precise.distanceMeters))
+                distanceText(Strings.preciseDistance(meters: precise.distanceMeters))
             } else {
                 // Too close for a GPS arrow and no precise direction yet: the ring, with the
                 // precise distance, and how to get the direction.
                 ProximityView(
                     title: Strings.closeByTitle(name: name),
-                    distanceLine: Strings.distance(meters: precise.distanceMeters),
+                    distanceLine: Strings.preciseDistance(meters: precise.distanceMeters),
                     explanation: "Ține telefonul vertical și mișcă-l încet ca să apară direcția.",
                     nearness: min(1, precise.distanceMeters / max(1, reading.closeLimit)),
                     opacity: opacity
@@ -238,7 +244,7 @@ struct CompassScreen: View {
                 if let updatedAt = friend.updatedAt {
                     row(Strings.ageLabel, Strings.age(seconds: now.timeIntervalSince(updatedAt)))
                 }
-                row(Strings.sourceLabel, Strings.source(friend.source))
+                row(Strings.sourceLabel, isRangingPrecisely ? Strings.sourcePrecise : Strings.source(friend.source))
                 if let accuracy = friend.accuracyMeters {
                     row(Strings.accuracyLabel, Strings.accuracy(accuracy))
                 }

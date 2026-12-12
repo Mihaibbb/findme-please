@@ -23,7 +23,7 @@ struct MapScreen: View {
     @State private var headingUp = CameraButtons.initialHeadingUp
     @State private var screenHeight: CGFloat = 800
 
-    private var places: [FriendPlace] { FriendPlaces.make(friends: model.friends, me: model.me) }
+    private var places: [FriendPlace] { FriendPlaces.make(friends: model.friends, me: model.me, precise: model.mapPrecise) }
     private var spots: [PlaceSpot] { model.placesAvailable ? PlaceSpot.make(model.venue, me: model.me) : [] }
     private var crowdCells: [CrowdCellState] { model.drawsCrowdLayer ? CrowdStyle.drawnCells(model.crowd) : [] }
 

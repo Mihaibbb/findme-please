@@ -91,6 +91,8 @@ final class AppModel {
     @ObservationIgnored private var precisionBackoff = 4.0
     /// The latest ultra-wideband measurement, smoothed, with the time it arrived.
     private(set) var preciseSample: PreciseSample?
+    /// The same distance, rounded, for the map, the list and the card.
+    private(set) var mapPrecise: MapPrecise?
     /// The crowd layer around me.
     private(set) var crowd = CrowdSnapshot.empty
     /// The organizer's places, busiest first.
@@ -614,7 +616,7 @@ final class AppModel {
         precision = value
         guard value.availability == .ranging, let friend = value.friend, let reading = value.reading,
               let distance = reading.distanceMeters, distance.isFinite, distance >= 0 else {
-            if value.availability != .ranging { preciseSample = nil }
+            if value.availability != .ranging { preciseSample = nil; mapPrecise = nil }
             return
         }
         let now = Date()
@@ -632,6 +634,10 @@ final class AppModel {
             friend: friend, range: PreciseRange(distanceMeters: smoothed, relativeDirectionDegrees: direction), at: now
         )
         precisionBackoff = 4
+        // Half-metre steps close by, whole metres farther: the map redraws only on a real change.
+        let step = smoothed < 10 ? 0.5 : 1.0
+        let rounded = MapPrecise(friend: friend, meters: (smoothed / step).rounded() * step, at: now)
+        if mapPrecise != rounded || now.timeIntervalSince(mapPrecise?.at ?? .distantPast) > 2 { mapPrecise = rounded }
     }
 
     /// Who to range toward, and when. GPS is always there underneath; ultra-wideband is added
@@ -645,7 +651,7 @@ final class AppModel {
         guard finder.isPrecisionSupported else { return }
         let target = compassFriend ?? selectedFriend
         guard let target, let friend = friends.first(where: { $0.id == target }), !friend.isPaused else {
-            if precisionTarget != nil { precisionTarget = nil; preciseSample = nil; stopPrecision() }
+            if precisionTarget != nil { precisionTarget = nil; preciseSample = nil; mapPrecise = nil; stopPrecision() }
             return
         }
         let now = Date()

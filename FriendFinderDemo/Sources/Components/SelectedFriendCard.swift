@@ -120,7 +120,7 @@ struct SelectedFriendCard: View {
                             .foregroundStyle(freshness == .live ? .primary : .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(Strings.cardSource(friend.source))
+                    Text(place.isPrecise ? Strings.cardSourcePrecise : Strings.cardSource(friend.source))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     VenueLine(friend: friend)
