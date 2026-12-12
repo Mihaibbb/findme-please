@@ -11,7 +11,11 @@ import Foundation
 public struct MeetingPoint: Sendable, Equatable, Identifiable {
     /// Identifies this point: the same member setting the point at the same instant gives the
     /// same ID on every phone. A new point, even in the same place, has a new ID.
-    public var id: String { "\(setBy)-\(Int64((setAt.timeIntervalSince1970 * 1000).rounded()))" }
+    public var id: String {
+        // `Int64(exactly:)`: a date that is NaN or out of range must not crash a view that reads `id`.
+        let millis = Int64(exactly: (setAt.timeIntervalSince1970 * 1000).rounded()) ?? 0
+        return "\(setBy)-\(millis)"
+    }
 
     /// Where the group meets.
     public let coordinate: Coordinate

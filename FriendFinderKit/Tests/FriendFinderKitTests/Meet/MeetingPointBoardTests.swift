@@ -635,6 +635,117 @@ private func receive(_ board: MeetingPointBoard, _ packet: MeetingPointPacket, f
     }
 }
 
+/// Behaviour found by review: what a heard record cancels, and what storage may hold.
+@Suite struct MeetingPointBoardReviewTests {
+    private func storage(
+        setAtMillis: UInt64, latitudeE7: Int32 = 444_267_674, longitudeE7: Int32 = 261_025_384
+    ) -> Data {
+        Data("""
+        {"record":{"isCleared":false,"label":"x","latitudeE7":\(latitudeE7),"longitudeE7":\(longitudeE7),\
+        "setAtMillis":\(setAtMillis),"setBy":161},"version":1}
+        """.utf8)
+    }
+
+    @Test func hearingTheRecordCancelsASendAskedByMemberAppeared() {
+        let board = makeBoard(idC, random: FixedGenerator(value: FixedGenerator.low))
+        _ = receive(board, point(idA, at: 0))
+        #expect(board.memberAppeared(now: at(300)))
+        // Someone else sends the same record before this phone's turn: it covered the newcomer.
+        #expect(receive(board, point(idA, at: 0), from: idB, at: 300.5) == .duplicate)
+        #expect(board.tick(now: at(302)).isEmpty)
+        #expect(board.tick(now: at(303.5)).isEmpty)
+    }
+
+    @Test func hearingANewerRecordAlsoCancelsASendAskedByMemberAppeared() {
+        let board = makeBoard(idC, random: FixedGenerator(value: FixedGenerator.low))
+        _ = receive(board, point(idA, at: 0))
+        #expect(board.memberAppeared(now: at(300)))
+        #expect(receive(board, point(idB, at: 299), at: 300.5) == .accepted(changed: true))
+        #expect(board.tick(now: at(302)).isEmpty)
+    }
+
+    @Test func aStaleCopyDoesNotCancelASendAskedByMemberAppeared() {
+        let board = makeBoard(idC, random: FixedGenerator(value: FixedGenerator.low))
+        _ = receive(board, point(idA, at: 10))
+        #expect(board.memberAppeared(now: at(300)))
+        #expect(receive(board, point(idA, at: 0), at: 300.5) == .stale)
+        #expect(board.tick(now: at(302)).count == 1)
+    }
+
+    @Test func aCrowdThatHearsEachOtherSendsOneCopyAfterANewLink() {
+        let boards = (0..<10).map { index in
+            makeBoard(FriendID(rawValue: UInt64(0x100 + index)), random: SplitMix64(seed: UInt64(index + 1)))
+        }
+        for board in boards { _ = receive(board, point(idA, at: 0)) }
+        for board in boards { board.memberAppeared(now: at(300)) }
+        var sent = 0
+        var step = 0.0
+        while step <= 5 {
+            let now = at(300 + step)
+            for (index, board) in boards.enumerated() {
+                for packet in board.tick(now: now) {
+                    sent += 1
+                    // Heard by the others one second later.
+                    for (other, receiver) in boards.enumerated() where other != index {
+                        _ = receiver.handle(packet, sender: idA, now: now.addingTimeInterval(1))
+                    }
+                }
+            }
+            step += 0.25
+        }
+        #expect(sent <= 2)
+    }
+
+    @Test func aRestoredRecordFarInTheFutureIsDroppedAndDoesNotBlockNewerPoints() {
+        let board = MeetingPointBoard(me: idC, restoring: storage(setAtMillis: t0Millis + UInt64(5 * hour * 1000)))
+        #expect(board.current(now: t0) == nil)
+        #expect(receive(board, point(idA, at: 0)) == .accepted(changed: true))
+        #expect(board.current(now: t0)?.setBy == idA)
+    }
+
+    @Test func aHeldRecordThatTheClockLeftBehindIsDropped() {
+        let board = makeBoard(idC)
+        _ = receive(board, point(idA, at: 100)) // 100 s ahead of a phone at t0: allowed
+        #expect(board.current(now: t0) != nil)
+        // The clock is corrected by hours: the record is now far ahead of it.
+        let earlier = at(-3 * hour)
+        #expect(board.current(now: earlier) == nil)
+        #expect(board.tick(now: earlier).isEmpty)
+        #expect(board.persisted == nil)
+    }
+
+    @Test func extremeStoredCoordinatesAreRefused() {
+        for (lat, lon) in [(Int32.min, Int32(0)), (Int32(0), Int32.min), (Int32.max, 0), (0, Int32.max)] {
+            let board = MeetingPointBoard(me: idC, restoring: storage(setAtMillis: t0Millis, latitudeE7: lat, longitudeE7: lon))
+            #expect(board.current(now: t0) == nil)
+            #expect(board.persisted == nil)
+        }
+        let edge = MeetingPointBoard(
+            me: idC, restoring: storage(setAtMillis: t0Millis, latitudeE7: -900_000_000, longitudeE7: -1_800_000_000)
+        )
+        #expect(edge.current(now: t0) != nil)
+    }
+
+    @Test func aStoredSetAtBeyondAnyDateDoesNotCrash() {
+        let board = MeetingPointBoard(me: idC, restoring: storage(setAtMillis: UInt64.max))
+        #expect(board.current(now: t0)?.id == nil)
+        #expect(board.persisted == nil)
+    }
+
+    @Test func aMeetingPointIdSurvivesDatesThatAreNotReal() {
+        let coordinate = Coordinate(latitude: 1, longitude: 1)
+        for seconds in [Double.nan, .infinity, -.infinity, 1e300, -1e300] {
+            let point = MeetingPoint(
+                coordinate: coordinate, label: nil, setBy: idA, isMine: false,
+                setAt: Date(timeIntervalSince1970: seconds), expiresAt: t0
+            )
+            #expect(!point.id.isEmpty)
+        }
+        let normal = MeetingPoint(coordinate: coordinate, label: nil, setBy: idA, isMine: false, setAt: t0, expiresAt: t0)
+        #expect(normal.id.hasSuffix("-\(t0Millis)"))
+    }
+}
+
 /// All orderings of `items`.
 private func permutations<T>(_ items: [T]) -> [[T]] {
     guard items.count > 1 else { return [items] }

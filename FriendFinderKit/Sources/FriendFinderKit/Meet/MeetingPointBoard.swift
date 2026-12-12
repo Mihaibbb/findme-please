@@ -174,7 +174,8 @@ final class MeetingPointBoard {
     /// The meeting point as the app shows it, or `nil` when there is none (nothing set, cleared,
     /// or expired at `now`).
     func current(now: Date) -> MeetingPoint? {
-        guard let record, !record.isCleared, !isExpired(record, nowMillis: Self.millis(now)) else { return nil }
+        let nowMillis = Self.millis(now)
+        guard let record, !record.isCleared, !isUnusable(record, nowMillis: nowMillis) else { return nil }
         return MeetingPoint(
             coordinate: Coordinate(
                 latitude: MeetingPointPacket.degrees(e7: record.latitudeE7),
@@ -236,9 +237,7 @@ final class MeetingPointBoard {
         let nowMillis = Self.millis(now)
         dropExpired(nowMillis: nowMillis)
 
-        let skewMillis = UInt64(max(0, config.maxFutureSkew) * 1000)
-        let latestAllowed = nowMillis.addingReportingOverflow(skewMillis)
-        guard packet.setAtMillis <= (latestAllowed.overflow ? UInt64.max : latestAllowed.partialValue) else {
+        guard packet.setAtMillis <= latestAllowedSetAtMillis(nowMillis: nowMillis) else {
             return reject(.fromTheFuture)
         }
         guard nowMillis < expiresAtMillis(packet.setAtMillis) else { return reject(.expired) }
@@ -359,9 +358,12 @@ final class MeetingPointBoard {
 
             /// `nil` when the stored values break a rule of the wire format.
             var validRecord: Record? {
-                let maxLatitude = Int32(90 * 10_000_000)
-                let maxLongitude = Int32(180 * 10_000_000)
-                guard abs(latitudeE7) <= maxLatitude, abs(longitudeE7) <= maxLongitude else { return nil }
+                // Range checks, not `abs`: `abs(Int32.min)` does not trap here, it stays negative.
+                let latitudes = Int32(-90 * 10_000_000)...Int32(90 * 10_000_000)
+                let longitudes = Int32(-180 * 10_000_000)...Int32(180 * 10_000_000)
+                guard latitudes.contains(latitudeE7), longitudes.contains(longitudeE7) else { return nil }
+                // A date that `Date` and `MeetingPoint.id` can carry; a real one is far below it.
+                guard setAtMillis <= UInt64(Int64.max) else { return nil }
                 if isCleared, latitudeE7 != 0 || longitudeE7 != 0 || !label.isEmpty { return nil }
                 guard MeetingPointPacket.normalisedLabel(label) == label else { return nil }
                 return Record(
@@ -394,9 +396,13 @@ final class MeetingPointBoard {
     }
 
     /// Hearing the held record, from anyone, counts as sending it: the next round is a full
-    /// interval away, so a group in range does not send one copy per phone a minute.
+    /// interval away, so a group in range does not send one copy per phone a minute. It also
+    /// cancels a send that `memberAppeared` asked for and that has not happened yet: the phone
+    /// that sent covered the newcomer, so a crowd that hears each other sends one copy for a
+    /// new link, not one per phone.
     private func heardHeldRecord(now: Date) {
         nextAnnounceAt = now.addingTimeInterval(jitteredInterval())
+        soonAt = nil
     }
 
     private func reject(_ reason: Rejection) -> Outcome {
@@ -415,15 +421,24 @@ final class MeetingPointBoard {
         return max(nowMillis, min(held.setAtMillis, UInt64.max - 1) + 1)
     }
 
+    /// Drops the held record when it has expired, or when it is more than `maxFutureSkew` ahead
+    /// of the clock (restored from storage, or the clock was set back): `handle` would refuse
+    /// such a record, and it would otherwise make every real newer point `.stale`.
     private func dropExpired(nowMillis: UInt64) {
-        guard let held = record, isExpired(held, nowMillis: nowMillis) else { return }
+        guard let held = record, isUnusable(held, nowMillis: nowMillis) else { return }
         record = nil
         nextAnnounceAt = nil
         soonAt = nil
     }
 
-    private func isExpired(_ record: Record, nowMillis: UInt64) -> Bool {
-        nowMillis >= expiresAtMillis(record)
+    private func isUnusable(_ record: Record, nowMillis: UInt64) -> Bool {
+        nowMillis >= expiresAtMillis(record) || record.setAtMillis > latestAllowedSetAtMillis(nowMillis: nowMillis)
+    }
+
+    private func latestAllowedSetAtMillis(nowMillis: UInt64) -> UInt64 {
+        let skewMillis = UInt64(max(0, config.maxFutureSkew) * 1000)
+        let (sum, overflow) = nowMillis.addingReportingOverflow(skewMillis)
+        return overflow ? UInt64.max : sum
     }
 
     private func expiresAtMillis(_ record: Record) -> UInt64 {
