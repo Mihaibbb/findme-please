@@ -35,10 +35,15 @@ private struct Fixture {
     let layer: CoreBluetoothLinkLayer
     let log = EventLog()
 
-    init(start: Bool = true) {
+    init(start: Bool = true, refreshInterval: DispatchTimeInterval = .seconds(3600)) {
         central = FakeBLERole(role: .central, queue: queue)
         peripheral = FakeBLERole(role: .peripheral, queue: queue)
-        layer = CoreBluetoothLinkLayer(roles: [central, peripheral], queue: queue, environment: environment)
+        layer = CoreBluetoothLinkLayer(
+            roles: [central, peripheral],
+            queue: queue,
+            environment: environment,
+            refreshInterval: refreshInterval
+        )
         let log = log
         layer.setEventHandler { log.append($0) }
         if start { layer.start() }
@@ -318,6 +323,98 @@ struct CoreBluetoothLinkLayerTests {
         }
         #expect(f.log.events == ["availability ready", "availability poweredOff", "availability unauthorized"])
         #expect(f.layer.availability == .unauthorized)
+    }
+
+    @Test
+    func availabilitySetBeforeAClosedEventIsStillEmitted() {
+        // The order a role uses when the radio turns off: property, then the
+        // `.closed` events, then its own report.
+        let f = Fixture()
+        f.onQueue {
+            f.central.setAvailability(.ready)
+            f.peripheral.setAvailability(.ready)
+            f.central.open(c1)
+            f.central.availability = .poweredOff
+            f.central.close(c1)
+            f.central.emit(.availabilityChanged(.poweredOff))
+        }
+        #expect(f.log.events == [
+            "availability ready",
+            "opened c:1",
+            "availability poweredOff",
+            "closed c:1"
+        ])
+        #expect(f.layer.availability == .poweredOff)
+    }
+
+    @Test
+    func availabilitySetBeforeAnOpenedEventIsEmittedBeforeIt() {
+        let f = Fixture()
+        f.onQueue {
+            f.central.availability = .ready
+            f.peripheral.availability = .ready
+            f.central.open(c1)
+            f.central.emit(.availabilityChanged(.ready))
+            f.peripheral.emit(.availabilityChanged(.ready))
+        }
+        #expect(f.log.events == ["availability ready", "opened c:1"])
+    }
+
+    @Test
+    func readyThenPoweredOffThenReadyEmitsThreeEvents() {
+        let f = Fixture()
+        f.onQueue {
+            f.central.setAvailability(.ready)
+            f.peripheral.setAvailability(.ready)
+            f.central.setAvailability(.poweredOff)
+            f.central.setAvailability(.ready)
+        }
+        #expect(f.log.events == ["availability ready", "availability poweredOff", "availability ready"])
+        #expect(f.layer.availability == .ready)
+    }
+
+    @Test
+    func twoRolesReportingTheSameChangeEmitItOnce() {
+        let f = Fixture()
+        f.onQueue {
+            f.central.setAvailability(.ready)
+            f.peripheral.setAvailability(.ready)
+            // Both roles see the radio go off; each updates its property first.
+            f.central.availability = .poweredOff
+            f.peripheral.availability = .poweredOff
+            f.central.emit(.availabilityChanged(.poweredOff))
+            f.peripheral.emit(.availabilityChanged(.poweredOff))
+        }
+        #expect(f.log.events == ["availability ready", "availability poweredOff"])
+    }
+
+    @Test
+    func refreshTimerAlonePicksUpAChangedRoleAvailability() {
+        let f = Fixture(refreshInterval: .milliseconds(10))
+        f.onQueue {
+            // Changed silently: no role event.
+            f.central.availability = .ready
+            f.peripheral.availability = .ready
+        }
+        let deadline = Date().addingTimeInterval(10)
+        while f.log.events.isEmpty, Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        f.layer.stop() // Stops the timer, so the log cannot grow further.
+        #expect(f.log.events == ["availability ready"])
+        #expect(f.layer.availability == .ready)
+    }
+
+    @Test
+    func stopReportsAvailabilityTheRolesChangedWhileStopping() {
+        let f = Fixture()
+        f.onQueue {
+            f.central.setAvailability(.ready)
+            f.peripheral.setAvailability(.ready)
+            f.central.availability = .poweredOff
+        }
+        f.layer.stop()
+        #expect(f.log.events == ["availability ready", "availability poweredOff"])
     }
 
     @Test

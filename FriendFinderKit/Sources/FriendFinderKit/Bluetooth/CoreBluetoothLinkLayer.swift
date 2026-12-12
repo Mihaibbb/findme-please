@@ -12,11 +12,17 @@ import Foundation
 ///   on `queue`; they never wait on `queue`.
 /// - The event handler is called on `queue`, never while the lock is held. The
 ///   Bluetooth queue never waits on any other queue.
+///
+/// Availability: every time the merged availability is recomputed (any role event,
+/// the refresh timer, `start()`, `stop()`), `.availabilityChanged` is emitted if the
+/// value differs from the last one emitted, so each change is reported exactly once
+/// however the roles order their property update, link events and own report.
 final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
     // @unchecked: `roles` and the "Bluetooth queue" state are touched only on
     // `queue`; the "Snapshot" state only under `lock`.
 
-    private static let refreshInterval: DispatchTimeInterval = .seconds(2)
+    static let defaultRefreshInterval: DispatchTimeInterval = .seconds(2)
+    private let refreshInterval: DispatchTimeInterval
 
     private let queue: DispatchQueue
     private let queueKey = DispatchSpecificKey<UInt8>()
@@ -28,7 +34,8 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
     private var openLinks: [LinkID: Int] = [:]
     /// Links whose dropped `.received` was already logged since they were last open.
     private var loggedDrops: Set<LinkID> = []
-    private var mergedAvailability: LinkLayerAvailability = .unknown
+    /// The availability last passed to the event handler.
+    private var emittedAvailability: LinkLayerAvailability = .unknown
     private var refreshTimer: DispatchSourceTimer?
     private let environment: AppEnvironment
 
@@ -39,10 +46,17 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
     private var availabilitySnapshot: LinkLayerAvailability = .unknown
 
     /// `roles` are created by the caller on any thread but used only on `queue` from here on.
-    init(roles: [BLERole], queue: DispatchQueue, environment: AppEnvironment) {
+    /// `refreshInterval` is how often the roles are re-read while started.
+    init(
+        roles: [BLERole],
+        queue: DispatchQueue,
+        environment: AppEnvironment,
+        refreshInterval: DispatchTimeInterval = CoreBluetoothLinkLayer.defaultRefreshInterval
+    ) {
         self.roles = roles
         self.queue = queue
         self.environment = environment
+        self.refreshInterval = refreshInterval
         queue.setSpecific(key: queueKey, value: 1)
 
         onQueue {
@@ -51,6 +65,8 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
                     self?.handle(event, fromRoleAt: index)
                 }
             }
+            // No handler can be set yet: only the snapshot is filled. The first
+            // recomputation after this reports the value if it is not `.unknown`.
             refreshSnapshot(emitAvailabilityChange: false)
         }
 
@@ -86,7 +102,7 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
                     role.appDidEnterBackground()
                 }
             }
-            refreshSnapshot(emitAvailabilityChange: true)
+            refreshSnapshot()
             startRefreshTimer()
         }
     }
@@ -105,7 +121,7 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
                 // Roles promise a `.closed` for each link on stop; nothing is synthesized.
                 Log.bluetooth.error("\(self.openLinks.count, privacy: .public) links still open after stop")
             }
-            refreshSnapshot(emitAvailabilityChange: true)
+            refreshSnapshot()
         }
     }
 
@@ -159,12 +175,12 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
         case .opened(let link):
             openLinks[link] = index
             loggedDrops.remove(link)
-            refreshSnapshot(emitAvailabilityChange: false)
+            refreshSnapshot()
             emit(.opened(link))
 
         case .closed(let link):
             openLinks[link] = nil
-            refreshSnapshot(emitAvailabilityChange: false)
+            refreshSnapshot()
             emit(.closed(link))
 
         case .received(let frame, let link):
@@ -177,7 +193,7 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
             emit(.received(frame, from: link))
 
         case .availabilityChanged(let value):
-            refreshSnapshot(emitAvailabilityChange: true, override: (index, value))
+            refreshSnapshot(override: (index, value))
         }
     }
 
@@ -190,10 +206,14 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
         }
     }
 
-    /// Re-reads the roles into the snapshot. `override` is the availability a role just
-    /// reported, used instead of its property in case the role updates that afterwards.
+    /// Re-reads the roles into the snapshot, then emits `.availabilityChanged` when the
+    /// merged value differs from the last one emitted (unless `emitAvailabilityChange`
+    /// is false, which only `init` uses). The snapshot is stored first, so the handler
+    /// sees it, and the availability event goes out before the link event that caused
+    /// the recomputation. `override` is the availability a role just reported, used
+    /// instead of its property in case the role updates that afterwards.
     private func refreshSnapshot(
-        emitAvailabilityChange: Bool,
+        emitAvailabilityChange: Bool = true,
         override: (index: Int, value: LinkLayerAvailability)? = nil
     ) {
         var infos: [LinkID: LinkInfo] = [:]
@@ -212,27 +232,24 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
             override?.index == index ? override!.value : roles[index].availability
         }
         let merged = Self.merge(values)
-        let changed = merged != mergedAvailability
-        mergedAvailability = merged
 
         lock.lock()
         linkSnapshot = snapshot
         availabilitySnapshot = merged
         lock.unlock()
 
-        if changed {
+        if emitAvailabilityChange, merged != emittedAvailability {
+            emittedAvailability = merged
             Log.bluetooth.info("Availability \(String(describing: merged), privacy: .public)")
-            if emitAvailabilityChange {
-                emit(.availabilityChanged(merged))
-            }
+            emit(.availabilityChanged(merged))
         }
     }
 
     private func startRefreshTimer() {
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + Self.refreshInterval, repeating: Self.refreshInterval)
+        timer.schedule(deadline: .now() + refreshInterval, repeating: refreshInterval)
         timer.setEventHandler { [weak self] in
-            self?.refreshSnapshot(emitAvailabilityChange: true)
+            self?.refreshSnapshot()
         }
         timer.resume()
         refreshTimer = timer

@@ -42,6 +42,97 @@ struct LocationDecisionTests {
     }
 }
 
+struct LocationAuthorizationSequenceTests {
+    typealias Step = CoreLocationSource.AuthorizationStep
+
+    @Test(arguments: [
+        (LocationAuthorization.notDetermined, Step(request: .whenInUse, wantsAlways: true)),
+        (.whenInUse, Step(request: .always, wantsAlways: false)),
+        (.always, Step(request: nil, wantsAlways: false)),
+        (.denied, Step(request: nil, wantsAlways: false)),
+        (.restricted, Step(request: nil, wantsAlways: false))
+    ])
+    func whileRequested(_ current: LocationAuthorization, _ expected: Step) {
+        #expect(CoreLocationSource.nextAuthorizationStep(current: current, wantsAlways: true) == expected)
+    }
+
+    @Test(arguments: [
+        LocationAuthorization.notDetermined, .whenInUse, .always, .denied, .restricted
+    ])
+    func nothingIsRequestedUnlessAsked(_ current: LocationAuthorization) {
+        #expect(CoreLocationSource.nextAuthorizationStep(current: current, wantsAlways: false)
+                == Step(request: nil, wantsAlways: false))
+    }
+
+    @Test func fullSequenceAsksWhenInUseThenAlwaysOnce() {
+        var wantsAlways = true
+        var requests: [CoreLocationSource.AuthorizationRequest] = []
+        // Status as the delegate would see it after each answer from the user.
+        for status in [LocationAuthorization.notDetermined, .notDetermined, .whenInUse, .always] {
+            let step = CoreLocationSource.nextAuthorizationStep(current: status, wantsAlways: wantsAlways)
+            wantsAlways = step.wantsAlways
+            if let request = step.request { requests.append(request) }
+        }
+        #expect(requests == [.whenInUse, .whenInUse, .always])
+        #expect(!wantsAlways)
+    }
+}
+
+struct LocationControlTests {
+    typealias Control = CoreLocationSource.Control
+
+    @Test func startBeforeTheManagerExistsIsAppliedWhenItIsReady() {
+        var control = Control()
+        #expect(control.start() == [])
+        #expect(control.managerReady() == [.startUpdates])
+        #expect(control.isRunning)
+    }
+
+    @Test func requestAuthorizationBeforeTheManagerExistsIsAppliedWhenItIsReady() {
+        var control = Control()
+        #expect(control.requestAuthorization() == [])
+        #expect(control.wantsAlways)
+        #expect(control.managerReady() == [.advanceAuthorization])
+    }
+
+    @Test func startAndRequestBeforeReadyAreBothApplied() {
+        var control = Control()
+        _ = control.requestAuthorization()
+        _ = control.start()
+        #expect(control.managerReady() == [.startUpdates, .advanceAuthorization])
+    }
+
+    @Test func theLastOfStartAndStopBeforeReadyWins() {
+        var stopped = Control()
+        _ = stopped.start()
+        _ = stopped.stop()
+        #expect(stopped.managerReady() == [])
+        #expect(!stopped.isRunning)
+
+        var started = Control()
+        _ = started.stop()
+        _ = started.start()
+        #expect(started.managerReady() == [.startUpdates])
+    }
+
+    @Test func nothingPendingMeansNothingOnReady() {
+        var control = Control()
+        #expect(control.managerReady() == [])
+        #expect(control.managerReady() == [])
+    }
+
+    @Test func afterReadyCallsActAtOnceAndAreIdempotent() {
+        var control = Control()
+        _ = control.managerReady()
+        #expect(control.start() == [.startUpdates])
+        #expect(control.start() == [])
+        #expect(control.stop() == [.stopUpdates])
+        #expect(control.stop() == [])
+        #expect(control.requestAuthorization() == [.advanceAuthorization])
+        #expect(control.managerReady() == [])
+    }
+}
+
 struct FakeLocationSourceTests {
     private final class Box: @unchecked Sendable {
         private let lock = NSLock()

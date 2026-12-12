@@ -4,6 +4,10 @@ import Foundation
 /// `LocationSource` backed by `CLLocationManager`, configured to keep delivering
 /// fixes while the phone is locked and still. Safe to create and call from any thread;
 /// every use of the manager happens on the main thread.
+///
+/// When created off the main thread, the manager is set up by a block queued on main.
+/// Calls that arrive before that block runs are not lost: `Control` records them and
+/// they take effect once the manager exists.
 final class CoreLocationSource: NSObject, LocationSource, CLLocationManagerDelegate, @unchecked Sendable {
     /// Fixes older than this when they arrive are cached ones and are dropped.
     static let maxFixAge: TimeInterval = 30
@@ -18,8 +22,7 @@ final class CoreLocationSource: NSObject, LocationSource, CLLocationManagerDeleg
 
     // Touched on the main thread only.
     private var manager: CLLocationManager?
-    private var isRunning = false
-    private var wantsAlways = false
+    private var control = Control()
     private var warnedAboutBackgroundMode = false
 
     init(clock: WallClock = SystemWallClock()) {
@@ -30,6 +33,7 @@ final class CoreLocationSource: NSObject, LocationSource, CLLocationManagerDeleg
             manager.delegate = self
             self.manager = manager
             publishAuthorization(Self.authorization(for: manager.authorizationStatus), emit: false)
+            perform(control.managerReady())
         }
     }
 
@@ -54,36 +58,98 @@ final class CoreLocationSource: NSObject, LocationSource, CLLocationManagerDeleg
     }
 
     func requestAuthorization() {
-        onMain { [self] in
-            wantsAlways = true
-            advanceAuthorizationRequest()
-        }
+        onMain { [self] in perform(control.requestAuthorization()) }
     }
 
     func start() {
-        onMain { [self] in
-            guard !isRunning, let manager else { return }
-            isRunning = true
-            configure(manager)
-            manager.startUpdatingLocation()
-            #if os(iOS)
-            manager.startUpdatingHeading()
-            #endif
-        }
+        onMain { [self] in perform(control.start()) }
     }
 
     func stop() {
-        onMain { [self] in
-            guard isRunning, let manager else { return }
-            isRunning = false
-            manager.stopUpdatingLocation()
-            #if os(iOS)
-            manager.stopUpdatingHeading()
-            #endif
+        onMain { [self] in perform(control.stop()) }
+    }
+
+    // MARK: Pending intents
+
+    /// What the manager must do next.
+    enum Action: Equatable {
+        case startUpdates
+        case stopUpdates
+        /// Re-run the When-In-Use → Always sequence against the current status.
+        case advanceAuthorization
+    }
+
+    /// The start/stop/authorization intents, kept apart from `CLLocationManager` so
+    /// that calls made before the manager exists are remembered, not dropped. Main
+    /// thread only (it lives in the source's main-thread state).
+    struct Control: Equatable {
+        private(set) var hasManager = false
+        /// What the last `start()` / `stop()` asked for.
+        private(set) var wantsRunning = false
+        /// Whether location updates were started on the manager.
+        private(set) var isRunning = false
+        /// A `requestAuthorization()` whose When-In-Use → Always sequence is not done.
+        var wantsAlways = false
+
+        mutating func start() -> [Action] {
+            wantsRunning = true
+            return reconcileRunning()
+        }
+
+        mutating func stop() -> [Action] {
+            wantsRunning = false
+            return reconcileRunning()
+        }
+
+        mutating func requestAuthorization() -> [Action] {
+            wantsAlways = true
+            return hasManager ? [.advanceAuthorization] : []
+        }
+
+        /// The manager now exists: applies every intent recorded before.
+        mutating func managerReady() -> [Action] {
+            guard !hasManager else { return [] }
+            hasManager = true
+            var actions = reconcileRunning()
+            if wantsAlways { actions.append(.advanceAuthorization) }
+            return actions
+        }
+
+        private mutating func reconcileRunning() -> [Action] {
+            guard hasManager, wantsRunning != isRunning else { return [] }
+            isRunning = wantsRunning
+            return [isRunning ? .startUpdates : .stopUpdates]
         }
     }
 
     // MARK: Pure decisions
+
+    enum AuthorizationRequest: Equatable {
+        case whenInUse
+        case always
+    }
+
+    struct AuthorizationStep: Equatable {
+        /// What to ask the manager for now; nil means ask nothing.
+        let request: AuthorizationRequest?
+        /// Whether the sequence must continue at the next authorization change.
+        let wantsAlways: Bool
+    }
+
+    /// The When-In-Use → Always sequence: given the current authorization and whether
+    /// a `requestAuthorization()` is still in progress, what to request next.
+    /// Asks When-In-Use first; once that is granted, asks Always and is done.
+    static func nextAuthorizationStep(current: LocationAuthorization, wantsAlways: Bool) -> AuthorizationStep {
+        guard wantsAlways else { return AuthorizationStep(request: nil, wantsAlways: false) }
+        switch current {
+        case .notDetermined:
+            return AuthorizationStep(request: .whenInUse, wantsAlways: true)
+        case .whenInUse:
+            return AuthorizationStep(request: .always, wantsAlways: false)
+        case .always, .denied, .restricted:
+            return AuthorizationStep(request: nil, wantsAlways: false)
+        }
+    }
 
     static func authorization(for status: CLAuthorizationStatus) -> LocationAuthorization {
         switch status {
@@ -117,7 +183,7 @@ final class CoreLocationSource: NSObject, LocationSource, CLLocationManagerDeleg
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         publishAuthorization(Self.authorization(for: manager.authorizationStatus), emit: true)
-        advanceAuthorizationRequest()
+        advanceAuthorizationRequest(manager)
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
@@ -151,6 +217,28 @@ final class CoreLocationSource: NSObject, LocationSource, CLLocationManagerDeleg
 
     // MARK: Private
 
+    /// Main thread only.
+    private func perform(_ actions: [Action]) {
+        guard let manager else { return }
+        for action in actions {
+            switch action {
+            case .startUpdates:
+                configure(manager)
+                manager.startUpdatingLocation()
+                #if os(iOS)
+                manager.startUpdatingHeading()
+                #endif
+            case .stopUpdates:
+                manager.stopUpdatingLocation()
+                #if os(iOS)
+                manager.stopUpdatingHeading()
+                #endif
+            case .advanceAuthorization:
+                advanceAuthorizationRequest(manager)
+            }
+        }
+    }
+
     private func onMain(_ work: @escaping @Sendable () -> Void) {
         if Thread.isMainThread {
             work()
@@ -177,19 +265,23 @@ final class CoreLocationSource: NSObject, LocationSource, CLLocationManagerDeleg
         #endif
     }
 
-    /// Asks When-In-Use first; once granted, asks Always. Main thread only.
-    private func advanceAuthorizationRequest() {
-        guard wantsAlways, let manager else { return }
-        switch manager.authorizationStatus {
-        case .notDetermined:
+    /// Applies `nextAuthorizationStep` to the manager. Main thread only.
+    private func advanceAuthorizationRequest(_ manager: CLLocationManager) {
+        let step = Self.nextAuthorizationStep(
+            current: Self.authorization(for: manager.authorizationStatus),
+            wantsAlways: control.wantsAlways)
+        control.wantsAlways = step.wantsAlways
+        switch step.request {
+        case .whenInUse?:
             manager.requestWhenInUseAuthorization()
-        case .authorizedWhenInUse:
-            wantsAlways = false
+        case .always?:
             #if os(iOS)
             manager.requestAlwaysAuthorization()
+            #else
+            break
             #endif
-        default:
-            wantsAlways = false
+        case nil:
+            break
         }
     }
 
