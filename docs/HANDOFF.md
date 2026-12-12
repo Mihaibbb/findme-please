@@ -409,7 +409,7 @@ Dacă schimbați pragurile în `FriendFinderConfiguration.freshness`, dați-le e
 
 ### Pasul 11 · Ping („Vino la mine”)
 
-Aplicația demo nu mai trimite ping-uri din 12 dec 2026 (decizia 52, hotărârea proprietarului): butonul a fost scos, iar un ping primit se afișează în continuare. Pachetul păstrează `ping`; pasul acesta e pentru o aplicație gazdă care vrea funcția.
+Aplicația demo nu mai trimite ping-uri din 12 dec 2026 (decizia 53, hotărârea proprietarului): butonul a fost scos, iar un ping primit se afișează în continuare. Pachetul păstrează `ping`; pasul acesta e pentru o aplicație gazdă care vrea funcția.
 
 Trimiterea:
 

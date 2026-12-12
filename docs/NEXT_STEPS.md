@@ -41,7 +41,7 @@ Ce poți face imediat, fără să atingi codul la care se lucrează:
 
 Starea:
 
-- **Nivelul 2 (pe telefon, cu nodul de pe Mac):** găsirea prietenilor prin Bluetooth, prin internet și prin punte; „Vino la mine” (probat înainte ca butonul să fie scos din aplicație, decizia 52); pauza.
+- **Nivelul 2 (pe telefon, cu nodul de pe Mac):** găsirea prietenilor prin Bluetooth, prin internet și prin punte; „Vino la mine” (probat înainte ca butonul să fie scos din aplicație, decizia 53); pauza.
 - **Nivelul 1 (build și teste), în `main`, nevăzut pe telefon:** aglomerația, locurile, anunțurile semnate (mesh `0x30` și backend), modul de organizator, ecranele pentru utilizator (panoul „Persoane”, stratul de aglomerație, locuri, acord, anunțuri) și ecranele pentru organizator (deblocare, panou, locuri, trimiterea unui anunț). Harta și radarul au în plus capturi din simulator.
 - **Nivelul 3 (neverificat):** orice dintre cele de la nivelul 1 pe un telefon; aplicația de pe telefon vorbind cu backend-ul găzduit; un anunț care ajunge la un telefon aflat la două salturi de organizator; precizia de ultimii metri cu UWB (decizia 46, în lucru într-o altă sesiune, nu e în `main`).
 - **Nescris:** raportarea aglomerației prin Bluetooth, pentru locurile fără semnal ([LATER.md](LATER.md)); UWB.
@@ -60,7 +60,7 @@ Coloana „Dovadă” folosește cele trei niveluri de mai sus.
 | Criptare de grup, invitație prin QR | în cod | nivelul 1: teste, inclusiv vectori calculați independent |
 | Internet prin relee Nostr | în cod | nivelul 2: probat pe relee reale, cu iPhone-ul și nodul de pe Mac |
 | Punte Bluetooth → internet | în cod | nivelul 2: probat cu iPhone-ul ca punte |
-| „Vino la mine” (ping) | în pachet; butonul de trimitere a fost scos din aplicație pe 12 dec 2026 (decizia 52), primirea a rămas | nivelul 2: probat în ambele sensuri, înainte de scoaterea butonului |
+| „Vino la mine” (ping) | în pachet; butonul de trimitere a fost scos din aplicație pe 12 dec 2026 (decizia 53), primirea a rămas | nivelul 2: probat în ambele sensuri, înainte de scoaterea butonului |
 | Pauză de partajare | în cod | nivelul 2: probată |
 | Hartă ca ecran principal, radar fără internet | în cod | nivelul 1: se construiește; capturi din simulator; nivelul 3 pe telefon |
 | Backend: releu de pachete, aglomerație, locuri, anunțuri, statistici | în cod, în `backend/` | nivelul 1: 65 de teste; pornit local |
