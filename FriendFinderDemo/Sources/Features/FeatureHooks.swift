@@ -1,0 +1,80 @@
+import FriendFinderKit
+import SwiftUI
+
+extension View {
+    /// The one hook of the meeting point, seeking and precision features on the main screen:
+    /// the scene phase, the search trigger and, as they are added, the sheets.
+    func featureHooks(_ model: AppModel) -> some View {
+        modifier(FeatureHooks(model: model))
+    }
+}
+
+/// What starts and stops the search: a friend selected for 2 s, with the switch on and the app
+/// in front.
+private struct SeekTrigger: Hashable {
+    let friend: FriendID?
+    let enabled: Bool
+}
+
+private struct FeatureHooks: ViewModifier {
+    let model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// How long a friend must stay selected before they are told.
+    private static let seekDelay: Duration = .seconds(2)
+
+    private var seekTrigger: SeekTrigger {
+        let friend = model.selectedFriend
+        let inList = friend.map { id in model.friends.contains { $0.id == id } } ?? false
+        return SeekTrigger(friend: inList ? friend : nil, enabled: model.seeks.announces && scenePhase == .active)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                model.seeks.isAppActive = phase == .active
+            }
+            .task(id: seekTrigger) { await runSeek(seekTrigger) }
+    }
+
+    /// Tells the friend after the delay and keeps the notice up until this task is cancelled by a
+    /// change of selection, of the switch or of the scene phase.
+    private func runSeek(_ trigger: SeekTrigger) async {
+        guard trigger.enabled, let friend = trigger.friend else { return }
+        do { try await Task.sleep(for: Self.seekDelay) } catch { return }
+        await model.seeks.begin(friend)
+        // Returns at once when cancelled: the sleep is only a way to wait for that.
+        try? await Task.sleep(for: .seconds(1_000_000))
+        await model.seeks.end()
+    }
+}
+
+/// The rows of the "…" menu that belong to the new features.
+struct FeatureMenuRows: View {
+    let model: AppModel
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { model.seeks.announces }, set: { model.seeks.announces = $0 })) {
+                Label(Strings.seekToggle, systemImage: "bell.badge")
+            }
+        }
+    }
+}
+
+extension AppModel {
+    /// Connects the seek center to the rest of the app. Called once from `init`.
+    func wireSeeks() {
+        seeks.friendName = { [weak self] id in self?.friendName(id) }
+        seeks.showFriend = { [weak self] id in
+            guard let self else { return }
+            path = []
+            select(.friend(id))
+            panelExpanded = false
+        }
+        seeks.notify = { [weak self] title, body, friend in
+            self?.pings.deliver(title: title, body: body, friend: friend, extra: [SeekCenter.notificationKey: "1"])
+        }
+        pings.acknowledgeSeek = { [weak self] id in self?.seeks.acknowledge(id) }
+    }
+}

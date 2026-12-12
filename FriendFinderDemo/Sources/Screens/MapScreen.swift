@@ -65,6 +65,7 @@ struct MapScreen: View {
                     OrganizerEntryView(finder: model.finder)
                 }
                 .crowdConsentSheet(model)
+                .featureHooks(model)
                 .task { await model.requestNotificationsIfNeeded() }
                 .onChange(of: model.isAnnouncementBannerInFront, initial: true) { _, inFront in
                     model.pings.setAnnouncementBannerInFront(inFront)
@@ -327,6 +328,7 @@ struct MapScreen: View {
                     }
                 }
             }
+            FeatureMenuRows(model: model)
             Section {
                 Button { model.showsPermissions = true } label: {
                     Label(Strings.permissionsOpen, systemImage: "checkmark.shield")
