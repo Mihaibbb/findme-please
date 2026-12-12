@@ -20,48 +20,45 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>FFBackendKey</key>
+	<string>$(FF_BACKEND_KEY)</string>
+	<key>FFBackendURL</key>
+	<string>$(FF_BACKEND_URL)</string>
+	<key>FFOrganizerPublicKey</key>
+	<string>$(FF_ORGANIZER_PUBKEY)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>UILaunchScreen</key>
-	<dict/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Aplicația folosește Bluetooth ca să afle poziția prietenilor din grup, chiar și fără internet.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Aplicația folosește camera ca să scaneze codul QR al unui grup.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Aplicația folosește locația ta și când e în fundal, ca prietenii din grup să te poată găsi.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Aplicația folosește locația ta ca să le arate prietenilor din grup unde ești și să-ți indice direcția spre ei.</string>
+	<key>NSNearbyInteractionUsageDescription</key>
+	<string>Aplicația măsoară distanța până la telefonul unui prieten din grup, ca să te ducă la el pe ultimii metri.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
-	<key>UISupportedInterfaceOrientations</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
 		<string>bluetooth-peripheral</string>
 		<string>location</string>
 	</array>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Aplicația folosește Bluetooth ca să afle poziția prietenilor din grup, chiar și fără internet.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Aplicația folosește locația ta ca să le arate prietenilor din grup unde ești și să-ți indice direcția spre ei.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Aplicația folosește locația ta și când e în fundal, ca prietenii din grup să te poată găsi.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Aplicația folosește camera ca să scaneze codul QR al unui grup.</string>
-	<!-- Our own backend: base URL and optional API key, from the FF_BACKEND_URL and
-	     FF_BACKEND_KEY build settings (Config/Base.xcconfig, overridden in Local.xcconfig).
-	     An empty URL means no backend: the app uses public Nostr relays and has no crowd counts. -->
-	<key>FFBackendURL</key>
-	<string>$(FF_BACKEND_URL)</string>
-	<key>FFBackendKey</key>
-	<string>$(FF_BACKEND_KEY)</string>
-	<key>FFOrganizerPublicKey</key>
-	<string>$(FF_ORGANIZER_PUBKEY)</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<!-- Allows plain HTTP to local network and .local hosts only, so a backend running on
-		     the developer's Mac can be reached from a test phone. Internet hosts still need HTTPS. -->
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
 </dict>
 </plist>

@@ -28,6 +28,46 @@ struct CompassScreen: View {
         .connectionBanner(model)
         .navigationTitle(model.friendName(friendID) ?? Strings.unnamedFriend)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { model.startPrecision(friendID) }
+        .onDisappear { model.stopPrecision() }
+    }
+
+    /// The GPS reading with the ultra-wideband one on top, when ranging toward this friend runs.
+    private func withPrecision(_ reading: FriendCompassReading) -> FriendCompassReading {
+        var reading = reading
+        if model.precision.friend == friendID, let precise = model.precision.reading, let distance = precise.distanceMeters {
+            reading.precise = PreciseRange(distanceMeters: distance, relativeDirectionDegrees: precise.directionDegrees)
+        }
+        return reading
+    }
+
+    /// One quiet line about ultra-wideband ranging: searching, measuring, or why it cannot.
+    @ViewBuilder
+    private var precisionNote: some View {
+        if model.precision.friend == friendID {
+            let text: String? = {
+                switch model.precision.availability {
+                case .searching: return "Caut cu precizie… ține telefoanele aproape, cu aplicația deschisă."
+                case .ranging:
+                    let needsCamera = model.precision.reading?.directionNeedsCamera ?? false
+                    let hasDirection = model.precision.reading?.directionDegrees != nil
+                    if hasDirection { return "Măsurare precisă (UWB)." }
+                    return needsCamera ? "Măsurare precisă (UWB). Pentru direcție, ține telefonul vertical și mișcă-l încet." : "Măsurare precisă (UWB), doar distanță."
+                case .unavailable(let reason):
+                    switch reason {
+                    case .friendUnsupported: return "Telefonul celuilalt nu are măsurare precisă."
+                    case .friendNotReachable: return "Măsurare precisă: celălalt telefon nu răspunde încă."
+                    case .appInBackground: return nil
+                    case .friendAppInBackground: return "Măsurare precisă: celălalt trebuie să aibă aplicația deschisă."
+                    case .sessionFailed: return "Măsurarea precisă nu a pornit. Verifică permisiunea „Interacțiuni în apropiere”."
+                    }
+                case .unsupported: return nil
+                }
+            }()
+            if let text {
+                Text(text).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+        }
     }
 
     private var goneContent: some View {
@@ -53,11 +93,12 @@ struct CompassScreen: View {
         } else if let target = friend.coordinate, let mine = me.coordinate {
             // Redrawn when the freshness changes (at 60 s and 600 s), not every second.
             FreshnessTimeline(updatedAt: friend.updatedAt) { now in
-                let reading = FriendCompassReading.make(
+                let reading = withPrecision(FriendCompassReading.make(
                     friend: friend, target: target, me: me, mine: mine, wasClose: wasClose, now: now
-                )
+                ))
                 VStack(spacing: 24) {
                     direction(reading, name: name)
+                    precisionNote
                     pingButton(for: friend)
                     details(for: friend)
                 }

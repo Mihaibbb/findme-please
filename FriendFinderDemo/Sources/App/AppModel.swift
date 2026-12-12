@@ -82,6 +82,8 @@ final class AppModel {
     private(set) var me = SelfState()
     private(set) var status = FriendFinderStatus()
     private(set) var diagnostics = Diagnostics()
+    /// Ultra-wideband ranging toward the friend whose compass is open.
+    private(set) var precision: PrecisionState = .idle
     /// The crowd layer around me.
     private(set) var crowd = CrowdSnapshot.empty
     /// The organizer's places, busiest first.
@@ -193,6 +195,9 @@ final class AppModel {
             },
             Task { [weak self, finder] in
                 for await value in finder.diagnostics { self?.diagnostics = value }
+            },
+            Task { [weak self, finder] in
+                for await value in finder.precision { self?.precision = value }
             },
             Task { [weak self, finder] in
                 for await value in finder.crowd { self?.receive(crowd: value) }
@@ -539,5 +544,17 @@ final class AppModel {
     private func setGroupCreator(_ value: Bool) {
         isGroupCreator = value
         defaults.set(value, forKey: Self.groupCreatorKey)
+    }
+
+    // MARK: Precision finding
+
+    /// Starts ultra-wideband ranging toward a friend; a no-op on a phone without the hardware.
+    func startPrecision(_ friend: FriendID) {
+        guard finder.isPrecisionSupported else { return }
+        Task { [finder] in await finder.startPrecisionFinding(friend) }
+    }
+
+    func stopPrecision() {
+        Task { [finder] in await finder.stopPrecisionFinding() }
     }
 }

@@ -121,7 +121,7 @@ struct FriendTable: Equatable, Sendable {
         case .profile(let profile):
             nameChanged = entry.name != profile.name
             entry.name = profile.name
-        case .ping:
+        case .ping, .precision:
             // The engine turns a ping into an event; the table keeps only the replay
             // state, the source and the time heard.
             break

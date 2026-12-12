@@ -260,6 +260,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let diagnosticsOut: Broadcaster<Diagnostics>
     private let crowdOut: Broadcaster<CrowdSnapshot>
     private let announcementsOut: Broadcaster<[Announcement]>
+    private let precisionOut = Broadcaster<PrecisionState>(initial: .idle, replaysLatest: true, bufferSize: 1)
+    private let precisionRanging: any PrecisionRanging = makePrecisionRanging()
+    /// Made on first use for the current member ID; engine queue only.
+    private var precisionSession: PrecisionSession?
+    private var lastPrecisionState: PrecisionState = .idle
     private let placesOut: Broadcaster<PlacesSnapshot>
 
     // MARK: Queue-confined state
@@ -750,17 +755,78 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // WIRING: seeking
     var incomingSeeks: AsyncStream<[IncomingSeek]> { Self.replaying([]) }
 
-    // WIRING: precision
-    func startPrecisionFinding(_ friend: FriendID) async {}
+    func startPrecisionFinding(_ friend: FriendID) async {
+        queue.sync {
+            guard let session = precisionSessionOnQueue() else { return }
+            sendPrecision(session.start(friend: friend, now: clock.now()))
+            publishPrecision()
+        }
+    }
 
-    // WIRING: precision
-    func stopPrecisionFinding() async {}
+    func stopPrecisionFinding() async {
+        queue.sync {
+            guard let session = precisionSession else { return }
+            sendPrecision(session.stop(now: clock.now()))
+            publishPrecision()
+        }
+    }
 
-    // WIRING: precision
-    var precision: AsyncStream<PrecisionState> { Self.replaying(.idle) }
+    var precision: AsyncStream<PrecisionState> { precisionOut.stream() }
 
-    // WIRING: precision
-    var isPrecisionSupported: Bool { false }
+    var isPrecisionSupported: Bool { precisionRanging.capabilities.supportsDistance }
+
+    /// The session for the current member ID, made on first use. Engine queue only.
+    private func precisionSessionOnQueue() -> PrecisionSession? {
+        guard let group else { return nil }
+        if let session = precisionSession, session.me == group.memberID { return session }
+        precisionRanging.setHandler { [weak self] event, generation in
+            guard let self else { return }
+            self.queue.async {
+                guard let session = self.precisionSession else { return }
+                self.sendPrecision(session.handle(event, generation: generation, now: self.clock.now()))
+                self.publishPrecision()
+            }
+        }
+        let session = PrecisionSession(me: group.memberID, ranging: precisionRanging)
+        precisionSession = session
+        return session
+    }
+
+    /// Token parts and control messages go over Bluetooth only: a UWB token is useless
+    /// to a phone that is not nearby.
+    private func sendPrecision(_ packets: [PrecisionPacket]) {
+        for packet in packets {
+            guard let frame = seal(.precision(packet)) else { continue }
+            broadcast(frame, toInternet: false)
+        }
+    }
+
+    private func publishPrecision() {
+        let state = precisionSession?.state ?? .idle
+        guard state != lastPrecisionState else { return }
+        lastPrecisionState = state
+        precisionOut.update(state)
+    }
+
+    private func handlePrecisionPacket(_ packet: PrecisionPacket, fromBluetooth: Bool, now: Date) {
+        guard let group, fromBluetooth, packet.to == group.memberID, packet.from != group.memberID else { return }
+        guard let session = precisionSessionOnQueue() else { return }
+        sendPrecision(session.handle(packet, from: packet.from, now: now))
+        publishPrecision()
+    }
+
+    private func tickPrecision() {
+        guard let session = precisionSession else { return }
+        sendPrecision(session.tick(now: clock.now()))
+        publishPrecision()
+    }
+
+    private func precisionLifecycle(active: Bool) {
+        guard let session = precisionSession else { return }
+        let now = clock.now()
+        sendPrecision(active ? session.appDidBecomeActive(now: now) : session.appDidEnterBackground(now: now))
+        publishPrecision()
+    }
 
     /// A stream that yields `value` once and then stays open.
     private static func replaying<Value: Sendable>(_ value: Value) -> AsyncStream<Value> {
@@ -1057,6 +1123,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         reloadStoreIfUnavailable(trigger: "tick", logsWhenStillUnavailable: false)
         applySharingFlipIfDue()
         sendPositionIfDue(.timer)
+        tickPrecision()
         nearbyPhoneCount = mesh.recentSenderCount()
         if crowdHasFix, usableFix() == nil {
             // The fix went stale (or location was refused without an event): stop reporting it.
@@ -1296,6 +1363,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             if case .ping = packet, now.timeIntervalSince(frame.header.sentAt) > Self.maxPingAge {
                 // Held somewhere (a server, a relay) and delivered late: no longer a call.
                 groupCounters.stalePings += 1
+                return
+            }
+            if case .precision(let part) = packet {
+                handlePrecisionPacket(part, fromBluetooth: source == .bluetooth, now: now)
                 return
             }
             let result = friendTable.accept(
@@ -1544,6 +1615,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         case .didBecomeActive:
             appendLog("app became active")
             location.setHeadingActive(true)
+            precisionLifecycle(active: true)
             reloadStoreIfUnavailable(trigger: "app became active")
             if !isRunning {
                 // The flip job runs on the uptime clock, which stops while the phone sleeps:
@@ -1558,6 +1630,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         case .didEnterBackground:
             appendLog("app entered background")
             location.setHeadingActive(false)
+            precisionLifecycle(active: false)
         }
     }
 
