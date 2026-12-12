@@ -8,6 +8,7 @@ import Foundation
 enum ProgrammeSelfCheck {
     static func runIfRequested(_ defaults: UserDefaults = .standard) {
         guard defaults.bool(forKey: "FFProgrammeSelfCheck") else { return }
+        setvbuf(stdout, nil, _IOLBF, 0) // Lines reach a redirected console as they are printed.
         let failures = run()
         print("PROGRAMME SELF-CHECK \(failures == 0 ? "PASS" : "FAIL"): \(failures) failure(s)")
     }

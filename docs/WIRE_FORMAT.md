@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 56) section 14 the seek notice (DECISIONS 57) and section 15 the programme change line (DECISIONS 80). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 56) section 14 the seek notice (DECISIONS 57) and section 15 the programme change line (DECISIONS 80 and 81). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -396,4 +396,15 @@ The programme shown is derived, never stored: the built-in programme, plus the p
 - **Newest decides alone.** For each act only the change of the newest announcement counts (the later `issuedAt`; at the same second, the larger announcement ID). Older changes of the same act are ignored whole. A `-` in the newest one means "as in the built-in programme", not "as in the older change". This is why a writer must always put the whole state of the act in the line (see "Writing a change" below).
 - **Marks.** A changed act shows the new start with the old one struck through, "Anulat", "mutat de pe `<stage>`" and "Actualizat la HH:mm" (the `issuedAt` of the deciding announcement).
 - **Limits.** An announcement is valid for at most 24 hours, so a change lasts at most that long; a phone keeps at most 32 announcements; a phone that joins late gets only the 8 newest announcements over Bluetooth (section 2); a phone that was off while the change was valid never sees it.
+
+### Writing a change
+
+A writer (the organizer's composer) follows these rules; a phone does not check them, it only applies the newest line.
+
+- **Start from the programme as it stands, and write the whole result.** Because the newest announcement for an act decides alone, the line carries the whole state of the act, not the difference from the last change. The composer takes the programme the phones show now (the built-in one plus the changes in force), lets the organizer edit it, and writes: `x` for time and `-` for stage if the act is cancelled; otherwise the time as `HHmm` if it differs from the built-in start and `-` if it does not, and the stage id if it differs from the built-in stage and `-` if it does not. Example: `a03` was moved to 23:30 earlier; moving it to `s2` now is `@p1;a03;2330;s2`, not `@p1;a03;-;s2` (which would put it back at its built-in time).
+- **Back to the built-in programme** has no `-;-` line (the parser refuses it, "nothing changes"): the built-in start is written out, for example `@p1;a03;2115;-`.
+- **A cancelled act carries no stage.** To bring a cancelled act back, write a normal line for it.
+- **Say what is replaced.** If the act already has a change in force, the composer says so before the new line is written.
+- **The budget counts the whole text,** machine line and `\n` included (76-byte slices, 4 slices, section 11). A line is at most 15 bytes.
+- **The human text** says what changes from what people see now ("începe la 23:45, nu la 23:30"), not from the built-in programme.
 

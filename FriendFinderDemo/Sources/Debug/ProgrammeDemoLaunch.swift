@@ -5,6 +5,7 @@ import Foundation
 /// DEBUG only, with `-FFDemoData YES` (see `DemoLaunch`), for screenshots of the programme:
 ///
 /// - `-FFDemoProgramme YES`: opens the Anunțuri tab on its "Program" page.
+/// - `-FFDemoComposer YES`: opens the organizer's announcement composer (with `-FFDemoOrganizer YES`).
 /// - `-FFDemoProgrammeChanges YES`: 2 s after launch "the organizer" sends programme changes,
 ///   one after the other: one with an invalid machine line (shown whole, as plain text), the
 ///   four accepted vectors of the specification, and `@p1;a09;-;s1`, because `@p1;a04;-;s1`
@@ -27,6 +28,14 @@ enum ProgrammeDemoLaunch {
                 try? await Task.sleep(for: .seconds(1))
                 model?.announcementsPage = .programme
                 model?.selectedTab = .announcements
+            }
+        }
+        if defaults.bool(forKey: "FFDemoComposer") {
+            // The organizer's composer, as after Profil > Mod organizator > Trimite un anunț. Needs
+            // `-FFDemoOrganizer YES`; the `-FFOrg...` arguments of `OrganizerProgrammeDebugLaunch` fill it.
+            Task { @MainActor [weak model] in
+                try? await Task.sleep(for: .seconds(1))
+                model?.showsOrganizerComposer = true
             }
         }
         if defaults.bool(forKey: "FFDemoProgrammeChanges"), let demo = model.finder as? DemoFriendFinder {

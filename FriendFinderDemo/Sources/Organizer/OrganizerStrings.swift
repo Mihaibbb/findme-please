@@ -199,8 +199,9 @@ enum OrganizerStrings {
     static let sendToEveryone = "Trimite tuturor"
     static let sending = "Se trimite…"
     static let sendConfirmTitle = "Trimiți anunțul tuturor?"
-    static func sendConfirmMessage(until: Date) -> String {
-        "Ajunge pe fiecare telefon cu aplicația și nu poate fi retras. Rămâne vizibil până la \(clock(until))."
+    /// The question shows the final text, as the phones will show it.
+    static func sendConfirmMessage(text: String, until: Date) -> String {
+        "„\(text)”\n\nAjunge pe fiecare telefon cu aplicația și nu poate fi retras. Rămâne vizibil până la \(clock(until))."
     }
     static let sent = "Trimis. Ajunge din telefon în telefon; poate dura câteva minute până la toți."
     static let sendNotOrganizer = "Modul organizator nu mai este deblocat, așa că anunțul nu a fost trimis."
@@ -216,6 +217,50 @@ enum OrganizerStrings {
     static func expiresIn(_ seconds: TimeInterval, at date: Date) -> String {
         "expiră \(duration(seconds)), la \(clock(date))"
     }
+
+    // Ready-made announcements
+    static let presetsSection = "Anunțuri gata făcute"
+    static let presetsFooter = "Un buton completează anunțul de mai jos cu un model; nu trimite nimic. Ce e între « și » trebuie înlocuit cu datele reale înainte de trimitere."
+    static let presetScheduleChange = "Schimbare de program"
+    static let presetWeather = "Vreme rea, adăpostiți-vă"
+    static let presetLostChild = "Copil pierdut"
+    static let presetInformation = "Informare generală"
+    static func presetHint(_ title: String) -> String { "Completează anunțul cu un model: \(title)" }
+    static let presetScheduleChangeHint = "Alegi concertul și ce se schimbă"
+    static let replaceDraftTitle = "Înlocuiești ce ai scris?"
+    static let replaceDraftMessage = "Textul din anunț se pierde."
+    static let replaceDraftConfirm = "Înlocuiește"
+    static let replaceDraftKeep = "Păstrează ce am scris"
+    static let blanksWarning = "Înlocuiește ce e între « și » cu datele reale, semnele de la capete incluse. Până atunci anunțul nu se poate trimite."
+    static let blanksSendNote = "Nu se poate trimite: mai sunt locuri goale între « și »."
+
+    // Programme change
+    static let programmeChangeTitle = "Schimbare de program"
+    static let programmeChooseAct = "Alege concertul care se schimbă."
+    static func programmeRowChanged(at date: Date) -> String { "schimbat la \(clock(date))" }
+    static func programmeRowCancelled(at date: Date) -> String { "anulat la \(clock(date))" }
+    static func programmeNow(stage: String, range: String) -> String { "Acum: \(stage), \(range)" }
+    static let programmeNowCancelled = "Acum: anulat"
+    /// The new announcement replaces the one of that time: only it counts on the phones.
+    static func programmeReplaces(at date: Date) -> String {
+        "Concertul a fost deja schimbat, la \(clock(date)). Anunțul nou înlocuiește acea schimbare: telefoanele arată doar starea de mai jos."
+    }
+    static let programmeChangeSection = "Ce se schimbă"
+    static let programmeStartLabel = "Ora de început"
+    static let programmeStageLabel = "Scena"
+    static let programmeCancelledToggle = "Anulat"
+    static let programmeNothingChanged = "Schimbă ora sau scena, sau alege „Anulat”."
+    static let programmeResultSection = "Așa intră în anunț"
+    static let programmeResultFooter = "Primul rând e pentru telefoane: din el își actualizează singure pagina „Program”. Textul de sub el îl vede omul și îl poți modifica în anunț."
+    static let programmeUse = "Pune în anunț"
+    static let machineLineLabel = "Rând pentru telefoane, nu se modifică"
+    static func machineLineAccessibility(_ line: String) -> String {
+        "Rând pentru telefoane, nu se modifică: \(line)"
+    }
+    static let humanTextPlaceholder = "Textul pe care îl citesc oamenii"
+    static let humanTextLabel = "Textul pentru oameni"
+    static let removeProgrammeChange = "Renunță la schimbarea de program"
+    static let kindLockedNote = "Tipul rămâne „Schimbare de program” cât timp anunțul are rândul pentru telefoane."
 
     static func kind(_ kind: AnnouncementKind) -> String {
         switch kind {

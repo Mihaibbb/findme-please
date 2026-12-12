@@ -23,6 +23,7 @@ struct OrganizerEntryView: View {
                 model.start()
                 #if DEBUG
                 debugLaunch?.apply(to: model)
+                OrganizerComposerSelfCheck.runIfRequested()
                 #endif
             }
             .onDisappear { model.stop() }

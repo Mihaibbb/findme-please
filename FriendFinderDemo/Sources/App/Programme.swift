@@ -207,6 +207,11 @@ struct ScheduledAct: Equatable, Sendable, Identifiable {
 
     var id: String { original.id }
     var isChanged: Bool { updatedAt != nil }
+
+    /// `act` as in the built-in programme, with no change applied.
+    static func builtIn(_ act: ProgrammeAct) -> ScheduledAct {
+        ScheduledAct(original: act, stageID: act.stageID, start: act.start, end: act.end, isCancelled: false, updatedAt: nil)
+    }
     var isTimeChanged: Bool { start != original.start }
     var isStageChanged: Bool { stageID != original.stageID }
 }
@@ -227,7 +232,7 @@ extension Programme {
         }
         return acts.map { act in
             guard let (change, announcement) = deciding[act.id] else {
-                return ScheduledAct(original: act, stageID: act.stageID, start: act.start, end: act.end, isCancelled: false, updatedAt: nil)
+                return .builtIn(act)
             }
             var start = act.start
             var cancelled = false
