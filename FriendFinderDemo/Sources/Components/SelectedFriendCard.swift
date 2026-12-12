@@ -114,6 +114,9 @@ struct SelectedFriendCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(headline(now: timeline.date))
                         .font(.headline)
+                    if let walking = place.walkingText {
+                        Text(walking).font(.subheadline).foregroundStyle(.secondary)
+                    }
                     if let freshness = friend.freshness(at: timeline.date) {
                         Text(Strings.cardFreshness(freshness))
                             .font(.subheadline)

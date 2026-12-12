@@ -213,7 +213,7 @@ struct SelectedPlaceCard: View {
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                         if let distance = spot.distanceText {
-                            Text(distance)
+                            Text(spot.walkingText.map { "\(distance) · \($0)" } ?? distance)
                                 .font(.subheadline)
                         }
                         if let countLine {
