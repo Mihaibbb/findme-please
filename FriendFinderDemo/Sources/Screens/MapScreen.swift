@@ -161,6 +161,8 @@ struct MapScreen: View {
             if showsOfflineNote {
                 Text(Strings.radarOfflineNote)
                     .font(.subheadline)
+                    // Larger text would fill the screen and squeeze the radar.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
