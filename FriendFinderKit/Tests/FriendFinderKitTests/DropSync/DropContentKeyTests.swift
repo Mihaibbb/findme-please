@@ -166,4 +166,70 @@ import Testing
         #expect(phone.sender.held.map(\.type) == [.drop])
         #expect(phone.sender.held.first?.until == drop.endsAt)
     }
+
+    /// A (DJ, raw frames) - B - C. B verified the DJ pass; C links to B 10 s later. B offers the
+    /// pass to C when the link comes up, so C lights on the DJ's next drop even though B holds
+    /// the pass's content key and never relays it again (rule 4a).
+    @Test func aPhoneThatLinksLaterGetsAVerifiedPassFromItsRelay() throws {
+        let h = MeshHarness()
+        let b = h.makeRelay("b")
+        let c = h.makeRelay("c")
+        let a = h.makeRawNode("a")
+        let aToB = h.network.connect(a, b.link).onA
+        let key = DropSyncTests.organizer.verifyingKey
+        let hubB = DropSyncHub(sender: b.relay, clock: h.clock, scheduler: h.scheduler, organizerKey: key, store: InMemoryDropAccessStore())
+        let hubC = DropSyncHub(sender: c.relay, clock: h.clock, scheduler: h.scheduler, organizerKey: key, store: InMemoryDropAccessStore())
+        for (node, hub) in [(b, hubB), (c, hubC)] {
+            let recorder = node.recorder
+            node.relay.setFrameHandler { received in
+                recorder.record(received)
+                hub.receive(received.frame, at: received.receivedAt, link: received.link)
+            }
+            node.relay.setNeighbourHandler { change in
+                if case .ready(let link, _) = change { hub.neighbourReady(link) }
+            }
+        }
+        h.settle()
+
+        let dj = Curve25519.Signing.PrivateKey()
+        let pass = try DropCodec.makePass(
+            publicKey: dj.publicKey.rawRepresentation, validFrom: h.clock.now(),
+            validUntil: h.clock.now().addingTimeInterval(2 * 3600), artistName: "DJ", credentials: DropSyncTests.organizer
+        )
+        func send(_ payload: Data, _ type: MeshFrameType) {
+            let header = MeshFrameHeader(
+                type: type, ttl: 7, sentAtMillis: h.nowMillis,
+                payloadLength: UInt16(payload.count), senderID: SessionID.random()
+            )
+            a.send(MeshFrame(header: header, payload: payload).encoded(), to: .only(aToB))
+            h.settle()
+            hubB.waitUntilIdle()
+            hubC.waitUntilIdle()
+        }
+        send(pass, .dropPass)
+        #expect(hubB.counters.passesAccepted == 1)
+
+        h.clock.advance(by: 10)
+        h.scheduler.runDue(advancing: 10)
+        h.network.connect(c.link, b.link)
+        h.settle()
+        hubB.waitUntilIdle()
+        h.settle()
+        hubC.waitUntilIdle()
+        #expect(hubC.counters.passesAccepted == 1)
+
+        // The DJ's next drop (a fresh frame) lights C.
+        let now = h.nowMillis
+        let raw = try DropCodec.makeDrop(
+            id: 99, sentAtMillis: now, fireAtMillis: now + 60_000, duration: 5,
+            color: DropColor(red: 1, green: 2, blue: 3), effect: .solid, message: "",
+            signer: .pass, keyID: DropCodec.keyID(of: dj.publicKey.rawRepresentation),
+            sign: { try dj.signature(for: $0) }
+        )
+        send(raw, .drop)
+        #expect(hubC.counters.waitingForPass == 0)
+        #expect(hubC.currentDrops().count == 1)
+        // The pass itself was offered once, not again with every later frame.
+        #expect(hubB.counters.framesSent <= 2)
+    }
 }

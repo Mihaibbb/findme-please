@@ -72,6 +72,11 @@ final class DropSyncHub: @unchecked Sendable {
     static let maxHeld = 16
     static let maxPasses = 32
     static let maxPending = 16
+    /// Per link, the most drops and passes this phone offers (or heard from it) in all: the
+    /// catch-up on link-up can never grow past this, however often a link comes and goes.
+    static let maxContentPerLink = 24
+    /// Links remembered for that; the oldest is forgotten first.
+    static let maxTrackedLinks = 64
 
     /// Clock rounds run only while wanted (see `clockSyncWanted`). The first starts 0.3 to 1 s
     /// after a drop was verified, or 1 to 3 s after other organizer activity or a start; then
@@ -99,6 +104,8 @@ final class DropSyncHub: @unchecked Sendable {
         let raw: Data
         /// The pass that signs it, sent along with it; nil for an organizer drop.
         let pass: Data?
+        /// Key ID of that pass; nil for an organizer drop.
+        let passKeyID: UInt64?
     }
 
     private let sender: DropFrameSender
@@ -123,6 +130,15 @@ final class DropSyncHub: @unchecked Sendable {
     private var pruneGeneration: UInt64 = 0
     private var copyWork: [MeshScheduledWork] = []
     private var counterValues = Counters()
+    /// Per link, the drops and passes it delivered or was sent (by ID), so each goes to a link at
+    /// most once; `linkOrder` bounds the number of links remembered.
+    private var linkContent: [LinkID: Set<ContentID>] = [:]
+    private var linkOrder: [LinkID] = []
+
+    private enum ContentID: Hashable {
+        case pass(UInt64)
+        case drop(UInt64)
+    }
 
     private var estimator = ClockSyncEstimator()
     /// The offset the published drops were last moved by.
@@ -215,17 +231,49 @@ final class DropSyncHub: @unchecked Sendable {
         queue.async { [self] in handle(frame, rawNow: now, link: link) }
     }
 
-    /// A new neighbour: send it every drop held that has not fired yet, with its pass; start the
-    /// clock rounds at the first one.
+    /// A new neighbour: send it every drop held that has not fired yet and every verified pass
+    /// that is still valid (the pass of a DJ whose drop has not come yet too), each at most once
+    /// per link and never what the link itself delivered; start the clock rounds at the first
+    /// one. The mesh sends a verified pass or drop only once (rule 4a), so a phone that links
+    /// after that gets it only here.
     func neighbourReady(_ link: LinkID) {
         queue.async { [self] in
             let now = meshNow()
-            for item in held.values where item.drop.fireAt > now {
-                transmit(item, to: .only(link))
+            for item in held.values.sorted(by: { $0.drop.fireAt < $1.drop.fireAt }) where item.drop.fireAt > now {
+                offer(item, to: link)
+            }
+            let valid = passes.values.filter { $0.validUntil > now }.sorted { $0.validUntil > $1.validUntil }
+            for pass in valid where markContent(.pass(pass.keyID), on: link) {
+                sendFrame(.dropPass, payload: pass.rawValue, to: .only(link))
             }
             // A neighbour does not start clock rounds by itself: they run only while wanted.
             startClockLoopIfWanted(first: Self.firstClockRoundDelay)
         }
+    }
+
+    /// Records `content` as known to `link`. False when it already was, or the link's budget is
+    /// spent; the caller then sends nothing.
+    private func markContent(_ content: ContentID, on link: LinkID) -> Bool {
+        var known = linkContent[link] ?? []
+        guard !known.contains(content), known.count < Self.maxContentPerLink else { return false }
+        known.insert(content)
+        if linkContent[link] == nil {
+            linkOrder.append(link)
+            if linkOrder.count > Self.maxTrackedLinks {
+                linkContent.removeValue(forKey: linkOrder.removeFirst())
+            }
+        }
+        linkContent[link] = known
+        return true
+    }
+
+    /// A held drop (with its pass) to one new link, unless that link has it.
+    private func offer(_ item: Held, to link: LinkID) {
+        guard markContent(.drop(item.drop.id), on: link) else { return }
+        if let pass = item.pass, let keyID = item.passKeyID, markContent(.pass(keyID), on: link) {
+            sendFrame(.dropPass, payload: pass, to: .only(link))
+        }
+        sendFrame(.drop, payload: item.raw, to: .only(link))
     }
 
     /// The person's switch. Off: no clock request and no answer, the loop stops.
@@ -380,6 +428,7 @@ final class DropSyncHub: @unchecked Sendable {
                 counterValues.malformed += 1
                 return
             }
+            if let link { _ = markContent(.pass(pass.keyID), on: link) }
             // Verified: this pass is not delivered or relayed again until it expires.
             holdContent(pass.rawValue, of: .dropPass, until: pass.validUntil)
             guard now < pass.validUntil else { return }
@@ -397,6 +446,7 @@ final class DropSyncHub: @unchecked Sendable {
                 counterValues.malformed += 1
                 return
             }
+            if let link { _ = markContent(.drop(envelope.id), on: link) }
             _ = accept(envelope, now: now)
         default:
             return
@@ -462,7 +512,10 @@ final class DropSyncHub: @unchecked Sendable {
         }
         guard held.count < Self.maxHeld else { return .full }
 
-        held[envelope.id] = Held(drop: envelope.drop(signer: signer), raw: envelope.rawValue, pass: passRaw)
+        held[envelope.id] = Held(
+            drop: envelope.drop(signer: signer), raw: envelope.rawValue, pass: passRaw,
+            passKeyID: passRaw == nil ? nil : envelope.keyID
+        )
         pending.removeValue(forKey: envelope.id)
         publishDrops(now: now)
         return .accepted

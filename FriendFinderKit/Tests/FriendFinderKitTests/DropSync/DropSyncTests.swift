@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import FriendFinderKit
@@ -304,5 +305,33 @@ final class InMemoryDropAccessStore: DropAccessStore, @unchecked Sendable {
         dj.hub.neighbourReady(link)
         dj.hub.waitUntilIdle()
         #expect(dj.sender.frames.last?.target == .only(link))
+    }
+
+    @Test func aPassIsOfferedToANewLinkOnceAndNeverBackToTheLinkThatSentIt() throws {
+        let phone = Phone()
+        let key = Curve25519.Signing.PrivateKey()
+        let pass = try DropCodec.makePass(
+            publicKey: key.publicKey.rawRepresentation, validFrom: Self.start,
+            validUntil: Self.start.addingTimeInterval(3600), artistName: "DJ", credentials: Self.organizer
+        )
+        let header = MeshFrameHeader(type: .dropPass, ttl: 5, sentAtMillis: 1, payloadLength: UInt16(pass.count), senderID: SessionID(rawValue: 7))
+        let from = LinkID(rawValue: "upstream")
+        phone.hub.receive(MeshFrame(header: header, payload: pass), at: Self.start, link: from)
+        phone.hub.waitUntilIdle()
+
+        let fresh = LinkID(rawValue: "fresh")
+        phone.hub.neighbourReady(fresh)
+        phone.hub.neighbourReady(fresh)
+        phone.hub.neighbourReady(from)
+        phone.hub.waitUntilIdle()
+        let offered = phone.sender.frames.filter { $0.frame.header.type == .dropPass }
+        #expect(offered.count == 1)
+        #expect(offered.first?.target == .only(fresh))
+
+        // Past its validity nothing is offered.
+        phone.clock.advance(by: 3700)
+        phone.hub.neighbourReady(LinkID(rawValue: "too late"))
+        phone.hub.waitUntilIdle()
+        #expect(phone.sender.frames.filter { $0.frame.header.type == .dropPass }.count == 1)
     }
 }
