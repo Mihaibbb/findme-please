@@ -5,6 +5,8 @@ import Foundation
 protocol DropFrameSender: AnyObject, Sendable {
     func makeHeader(type: MeshFrameType, payloadLength: Int) -> MeshFrameHeader
     func sendDropFrame(_ frame: MeshFrame, to target: LinkTarget)
+    /// Holds the content key of a verified drop or pass until `until` (WIRE_FORMAT §6 rule 4a).
+    func holdSignedContent(_ payload: Data, of type: MeshFrameType, until: Date)
 }
 
 extension MeshRelay: DropFrameSender {
@@ -250,6 +252,7 @@ final class DropSyncHub: @unchecked Sendable {
                     keyID: credentials.pass.keyID, sign: { try key.signature(for: $0) }
                 )
                 passes[credentials.pass.keyID] = credentials.pass
+                holdContent(credentials.pass.rawValue, of: .dropPass, until: credentials.pass.validUntil)
             } else {
                 throw DropError.notAllowed
             }
@@ -336,6 +339,8 @@ final class DropSyncHub: @unchecked Sendable {
                 counterValues.malformed += 1
                 return
             }
+            // Verified: this pass is not delivered or relayed again until it expires.
+            holdContent(pass.rawValue, of: .dropPass, until: pass.validUntil)
             guard now < pass.validUntil else { return }
             if let known = passes[pass.keyID], known.validUntil >= pass.validUntil { return }
             passes[pass.keyID] = pass
@@ -400,6 +405,10 @@ final class DropSyncHub: @unchecked Sendable {
             signer = .artist(name: pass.artistName)
             passRaw = pass.rawValue
         }
+        // The signature verified: this drop is not delivered or relayed again until it ends,
+        // however often it is sent to new neighbours (rule 4a). Held whatever the rest says
+        // (gap, room): the bytes are genuine.
+        holdContent(envelope.rawValue, of: .drop, until: envelope.endsAt)
 
         pruneHeld(now: now)
         let gap = DropRules.minimumGap
@@ -534,6 +543,11 @@ final class DropSyncHub: @unchecked Sendable {
     }
 
     // MARK: - Sending (queue)
+
+    /// Holds the content key of a verified drop or pass in the mesh until `until` (mesh time).
+    private func holdContent(_ payload: Data, of type: MeshFrameType, until: Date) {
+        sender.holdSignedContent(payload, of: type, until: until.addingTimeInterval(-estimator.offset))
+    }
 
     private func transmit(_ item: Held, to target: LinkTarget) {
         if let pass = item.pass {

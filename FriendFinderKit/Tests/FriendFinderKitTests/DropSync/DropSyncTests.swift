@@ -29,6 +29,21 @@ final class RecordingDropSender: DropFrameSender, @unchecked Sendable {
         sent.append((frame, target))
         lock.unlock()
     }
+
+    /// What the hub asked the mesh to hold as seen: type, payload, until.
+    var held: [(type: MeshFrameType, payload: Data, until: Date)] {
+        lock.lock()
+        defer { lock.unlock() }
+        return heldContent
+    }
+
+    private var heldContent: [(type: MeshFrameType, payload: Data, until: Date)] = []
+
+    func holdSignedContent(_ payload: Data, of type: MeshFrameType, until: Date) {
+        lock.lock()
+        heldContent.append((type, payload, until))
+        lock.unlock()
+    }
 }
 
 final class InMemoryDropAccessStore: DropAccessStore, @unchecked Sendable {
