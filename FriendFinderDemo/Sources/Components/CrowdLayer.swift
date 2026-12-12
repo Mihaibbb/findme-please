@@ -10,7 +10,13 @@ import SwiftUI
 enum CrowdStyle {
     static let moderate = Color(red: 0.96, green: 0.76, blue: 0.05)
     static let busy = Color(red: 0.92, green: 0.45, blue: 0.05)
-    static let packed = Color(red: 0.55, green: 0.15, blue: 0.55)
+    /// Lighter on a dark screen, where the deep plum would sink into the map (white on it still
+    /// reads on the place pins).
+    static let packed = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.70, green: 0.33, blue: 0.72, alpha: 1)
+            : UIColor(red: 0.55, green: 0.15, blue: 0.55, alpha: 1)
+    })
     /// A calm slate for quiet places, which have no crowd tint.
     static let quiet = Color(red: 0.38, green: 0.49, blue: 0.55)
 
@@ -63,7 +69,9 @@ struct CrowdBlob: Identifiable {
     static let fewestRingsAbove = 120
 
     /// The rings of every cell, widest first within a cell.
-    static func make(_ cells: [CrowdCellState]) -> [CrowdBlob] {
+    /// `strength` is 1 on a light screen and more on a dark one, where a tint needs more opacity to
+    /// show against the dark map.
+    static func make(_ cells: [CrowdCellState], strength: Double = 1) -> [CrowdBlob] {
         let radii: [Double]
         switch cells.count {
         case ...fewerRingsAbove: radii = [1, 0.8, 0.6, 0.4, 0.2]
@@ -72,7 +80,7 @@ struct CrowdBlob: Identifiable {
         }
         return cells.flatMap { state -> [CrowdBlob] in
             let centre = state.cell.center
-            let total = min(0.6, CrowdStyle.fillOpacity(state.level) * 1.3)
+            let total = min(0.7, CrowdStyle.fillOpacity(state.level) * 1.3 * strength)
             // n rings of opacity a stack to 1 - (1 - a)^n at the centre.
             let each = 1 - pow(1 - total, 1 / Double(radii.count))
             return radii.enumerated().map { index, scale in
@@ -134,8 +142,11 @@ struct RadarCrowdLayer: View {
     let radius: CGFloat
     let center: CGPoint
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        Canvas { context, _ in
+        let boost = colorScheme == .dark ? 1.35 : 1.0
+        return Canvas { context, _ in
             for state in cells {
                 func project(_ coordinate: Coordinate) -> CGPoint {
                     let polar = RadarGeometry.polar(from: me, to: coordinate)
@@ -151,7 +162,7 @@ struct RadarCrowdLayer: View {
                 // A little past the corners so neighbours merge; never a speck, never a flood.
                 let blob = min(max(reach * 1.5, 9), radius * 0.4)
                 let tint = CrowdStyle.color(state.level)
-                let strength = CrowdStyle.fillOpacity(state.level) + 0.2
+                let strength = min(0.9, (CrowdStyle.fillOpacity(state.level) + 0.2) * boost)
                 context.fill(
                     Path(ellipseIn: CGRect(x: middle.x - blob, y: middle.y - blob, width: blob * 2, height: blob * 2)),
                     with: .radialGradient(

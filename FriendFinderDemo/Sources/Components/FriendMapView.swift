@@ -130,6 +130,7 @@ struct FriendMapView: View {
     private static let accuracyCircleThreshold = 15.0
 
     /// The camera while it moves, read only by the overlays, so a pan redraws those alone.
+    @Environment(\.colorScheme) private var colorScheme
     @State private var liveCamera = LiveCamera()
     @State private var insets = EdgeInsets()
     @State private var innerHeight: CGFloat = 0
@@ -177,7 +178,7 @@ struct FriendMapView: View {
     private func map(proxy: MapProxy) -> some View {
         Map(position: $position, interactionModes: [.pan, .zoom], selection: Binding(get: { selection }, set: { onSelect($0) })) {
             VenueMapContent(level: VenueZoom.shared.level, avoiding: places.compactMap(\.mapCoordinate) + (me.coordinate.map { [$0] } ?? []))
-            ForEach(CrowdBlob.make(crowdCells)) { blob in
+            ForEach(CrowdBlob.make(crowdCells, strength: colorScheme == .dark ? 1.35 : 1)) { blob in
                 MapCircle(center: blob.center, radius: blob.radius)
                     .foregroundStyle(CrowdStyle.color(blob.level).opacity(blob.opacity))
             }

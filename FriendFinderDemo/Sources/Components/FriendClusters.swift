@@ -60,12 +60,15 @@ struct FriendCluster: Identifiable, Equatable {
 struct FriendClusterBubble: View {
     let count: Int
 
+    /// A deep indigo in both modes, so the white number keeps its contrast on a dark map too.
+    private static let fill = Color(red: 0.29, green: 0.27, blue: 0.78)
+
     var body: some View {
         Text("\(count)")
             .font(.system(size: 17, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
             .frame(width: FriendClusters.bubbleSize, height: FriendClusters.bubbleSize)
-            .background(Color.indigo, in: Circle())
+            .background(Self.fill, in: Circle())
             .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
             .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
             .dynamicTypeSize(...DynamicTypeSize.large)
