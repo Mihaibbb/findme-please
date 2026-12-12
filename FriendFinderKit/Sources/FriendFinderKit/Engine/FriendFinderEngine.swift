@@ -27,7 +27,10 @@ import Foundation
 /// last one went out at least one interval ago). The repeating timer calls it, and so do
 /// every location fix and every accepted group frame: when iOS throttles or suspends the
 /// process the timer runs late, and those wakes still drive a send. They never make
-/// positions go out more often than the interval.
+/// positions go out more often than the interval. Such a send is a round: it decides the
+/// internet publish and the profile cadence, and `bluetoothPositionIsDue` decides whether
+/// its position also goes over Bluetooth (a phone standing still sends there every
+/// `bluetoothStillSendInterval`, docs/DECISIONS.md 57).
 ///
 /// Crowd density: with a `CrowdService` the engine owns
 /// a `CrowdReporter`, started and stopped with the engine and fed every location fix (nil when
@@ -255,10 +258,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var isRunning = false
     /// Bumped on every start and stop, so a tick from an earlier run does nothing.
     private var runGeneration: UInt64 = 0
-    /// Positions broadcast in this run; every Nth one carries a profile too.
+    /// Position rounds in this run, with or without the Bluetooth send; every Nth one
+    /// carries a profile too.
     private var positionSends = 0
-    /// When the last position was broadcast, or when the run started (wall clock).
+    /// When the last position round ran, or when the run started (wall clock).
     private var lastPositionSendAt: Date?
+    /// When the last position went over Bluetooth to all neighbours, and its state; nil
+    /// before the first one of the run and group (wall clock).
+    private var lastBluetoothPosition: (at: Date, state: PositionPacket.State)?
     private var bluetooth: BluetoothStatus
     private var locationPermission: LocationPermission
     private var readyLinks: [LinkID: SessionID] = [:]
@@ -812,6 +819,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         // The start counts as a send: the first position goes out one interval later (the
         // `.ready` catch-up covers new neighbours before that).
         lastPositionSendAt = clock.now()
+        lastBluetoothPosition = nil
         internetCadence.reset()
         sharingFlipWork?.cancel()
         sharingFlipWork = nil
@@ -891,6 +899,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private func groupDidChange() {
         courier?.setGroup(group?.cipher.tag)
         internetCadence.reset()
+        lastBluetoothPosition = nil
         cancelPendingPingCopies()
         lastPingEventAt.removeAll()
     }
@@ -996,10 +1005,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         courier.publishOwn(frame)
     }
 
-    /// The one place that decides whether a position is due: running in a group, and the
-    /// last position went out at least one interval ago (the timer gets a little slack, see
-    /// `timerSlackFraction`). A wall clock that stepped back makes a send due.
-    /// Returns whether a position was sent.
+    /// The one place that decides whether a position round is due: running in a group, and
+    /// the last round ran at least one interval ago (the timer gets a little slack, see
+    /// `timerSlackFraction`). A wall clock that stepped back makes a round due. Whether the
+    /// round's position also goes over Bluetooth is `bluetoothPositionIsDue`'s call.
+    /// Returns whether a round ran.
     @discardableResult
     private func sendPositionIfDue(_ trigger: SendTrigger) -> Bool {
         guard isRunning, group != nil else { return false }
@@ -1013,9 +1023,36 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         return true
     }
 
-    /// A fix arrived between Bluetooth sends: when it moved at least the threshold from the
+    /// Whether a round's position goes over Bluetooth (docs/DECISIONS.md 57): yes when none
+    /// went yet in this run and group, when the last one is at least
+    /// `bluetoothStillSendInterval` old (less `timerSlackFraction` of it; a wall clock that
+    /// went back counts as old), when the state changed between fix, no fix and paused, or
+    /// when the fix moved at least `bluetoothMoveThresholdMeters` scaled by the time since
+    /// the last one over the still interval (2.5 m after 3 s with the defaults).
+    ///
+    /// The slack applies on every trigger: rounds are at least one interval less the same
+    /// fraction apart, so with a still interval of N rounds the Nth round after a Bluetooth
+    /// send always sends, and a still phone's Bluetooth gaps stay at N rounds.
+    private func bluetoothPositionIsDue(_ state: PositionPacket.State, now: Date) -> Bool {
+        guard let last = lastBluetoothPosition else { return true }
+        let stillInterval = configuration.bluetoothStillSendInterval
+        let elapsed = now.timeIntervalSince(last.at)
+        if elapsed < 0 || elapsed >= stillInterval * (1 - Self.timerSlackFraction) { return true }
+        switch (last.state, state) {
+        case (.fix(let previous), .fix(let current)):
+            let moved = Geo.distanceMeters(from: previous.coordinate, to: current.coordinate)
+            return moved >= configuration.bluetoothMoveThresholdMeters * elapsed / stillInterval
+        case (.noFix, .noFix), (.paused, .paused):
+            return false
+        default:
+            return true
+        }
+    }
+
+    /// A fix arrived between position rounds: when it moved at least the threshold from the
     /// last published fix (`InternetPositionCadence.isMove`), it goes to the internet now,
-    /// alone; Bluetooth gets it at its own next send. Anything else waits for that send.
+    /// alone; Bluetooth gets it at the next round (a move that large makes it due there).
+    /// Anything else waits for that round.
     private func publishMoveToInternetIfDue() {
         guard isRunning, group != nil, let courier, let position = positionPacket() else { return }
         let now = clock.now()
@@ -1026,20 +1063,40 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
     }
 
-    /// Broadcasts a position now and records the send. Every Nth position also carries a
-    /// profile (`withProfile` forces one). A send not made by the timer (`trigger` other
-    /// than `.timer`; nil for a state change) restarts the timer, so the next timer send
-    /// comes one full interval later.
+    /// Runs a position round now and records it. The position goes over Bluetooth when
+    /// `bluetoothPositionIsDue` says so, always when `trigger` is nil (a state change: pause,
+    /// resume, new group, stored state loaded), and whenever the courier took it for the
+    /// internet. Every Nth round also carries a profile
+    /// (`withProfile` forces one). A round not run by the timer (`trigger` other than
+    /// `.timer`; nil for a state change) restarts the timer, so the next timer round comes
+    /// one full interval later.
     ///
-    /// The position also goes to the internet when `internetCadence` says so; a profile
-    /// always does. The cadence counts a position as published only when the courier took
-    /// it, so a refused one (unreachable, too many in flight) is offered again next time.
+    /// The position also goes to the internet when `internetCadence` says so, whether it
+    /// went over Bluetooth or not; a profile always does. The cadence counts a position as
+    /// published only when the courier took it, so a refused one (unreachable, too many in
+    /// flight) is offered again next time.
     private func sendPosition(trigger: SendTrigger?, withProfile: Bool) {
-        guard let position = positionPacket(), let frame = seal(.position(position)) else { return }
+        guard let position = positionPacket() else { return }
         let now = clock.now()
+        let bluetoothDue = trigger == nil || bluetoothPositionIsDue(position.state, now: now)
         let toInternet = courier != nil && internetCadence.shouldPublish(position.state, now: now)
-        if broadcast(frame, toInternet: toInternet) {
-            internetCadence.recordPublished(position.state, at: now)
+        if bluetoothDue || toInternet {
+            guard let frame = seal(.position(position)) else { return }
+            if bluetoothDue {
+                mesh.send(frame, to: .all)
+                lastBluetoothPosition = (now, position.state)
+            }
+            if toInternet, let courier, courier.publishOwn(frame) {
+                internetCadence.recordPublished(position.state, at: now)
+                if !bluetoothDue {
+                    // Every published position also goes over Bluetooth: a neighbour then
+                    // drops the internet copy as a duplicate and keeps showing this phone as
+                    // heard over Bluetooth, instead of switching to internet until the next
+                    // Bluetooth send.
+                    mesh.send(frame, to: .all)
+                    lastBluetoothPosition = (now, position.state)
+                }
+            }
         }
         lastPositionSendAt = now
         positionSends += 1
@@ -1956,14 +2013,23 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     // MARK: - Mapping
 
-    /// The configuration with its intervals clamped: Bluetooth sends at least 0.5 s apart,
-    /// internet sends and fetches at least 1 s apart, a profile at least with every position,
-    /// a move threshold of at least 0 m. A value that is not finite takes the default.
+    /// The configuration with its intervals clamped: position rounds at least 0.5 s apart,
+    /// Bluetooth sends of a still phone at least one round apart, internet sends and fetches
+    /// at least 1 s apart, a profile at least with every position, move thresholds of at
+    /// least 0 m. A value that is not finite takes the default.
     static func effectiveConfiguration(_ requested: FriendFinderConfiguration) -> FriendFinderConfiguration {
         let defaults = FriendFinderConfiguration()
         var effective = requested
         effective.bluetoothSendInterval = clampedInterval(
             requested.bluetoothSendInterval, minimum: minimumBluetoothSendInterval, fallback: defaults.bluetoothSendInterval)
+        effective.bluetoothStillSendInterval = clampedInterval(
+            requested.bluetoothStillSendInterval,
+            minimum: effective.bluetoothSendInterval,
+            fallback: max(defaults.bluetoothStillSendInterval, effective.bluetoothSendInterval)
+        )
+        effective.bluetoothMoveThresholdMeters = requested.bluetoothMoveThresholdMeters.isFinite
+            ? max(0, requested.bluetoothMoveThresholdMeters)
+            : defaults.bluetoothMoveThresholdMeters
         effective.internetSendInterval = clampedInterval(
             requested.internetSendInterval, minimum: minimumInternetInterval, fallback: defaults.internetSendInterval)
         effective.internetFetchInterval = clampedInterval(

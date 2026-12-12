@@ -60,7 +60,8 @@ import Testing
         h.ticks(10)
 
         let after = b.engine.currentGroupCounters()
-        #expect(after.accepted - before.accepted == 10)
+        // Standing still, `a` sends over Bluetooth on every second round (docs/DECISIONS.md 57).
+        #expect(after.accepted - before.accepted == 5)
         #expect(after.replayed == 0)
         let friend = try #require(b.friend(a.memberID))
         #expect(friend.updatedAt == fix.timestamp)
@@ -117,7 +118,9 @@ import Testing
         h.ticks(40)
 
         let frames = a.link.sentGroupFrames(on: link).dropFirst(catchUp)
-        #expect(frames.filter { $0.header.type == .position }.count == 40)
+        // `a` stands still (no fix): its position goes over Bluetooth on every second round,
+        // while the profile still follows the rounds, every 20th (docs/DECISIONS.md 57).
+        #expect(frames.filter { $0.header.type == .position }.count == 20)
         #expect(frames.filter { $0.header.type == .profile }.count == 2)
     }
 
@@ -398,7 +401,7 @@ import Testing
         h.ticks(20)
 
         let frames = a.link.sentFrames(on: link.onA)
-        #expect(frames.count > 20)
+        #expect(frames.count > 10)
         #expect(b.friend(a.memberID)?.name == "Ana") // the frames do carry it, encrypted
         let secrets: [(String, Data)] = [
             ("latitude", wireDegrees(fix.coordinate.latitude)),
@@ -555,7 +558,9 @@ import Testing
 
     // 18
     @Test func stopThenStartWorksAndNothingIsSentWhileStopped() async throws {
-        let h = EngineHarness()
+        // A Bluetooth send on every round, as for a moving phone (docs/DECISIONS.md 57):
+        // this test is about when rounds run.
+        let h = EngineHarness(configuration: .everyRoundOverBluetooth)
         let (a, b) = try await h.makeGroupPair()
         h.emitFix(h.fix(), on: a)
         h.ticks(1)

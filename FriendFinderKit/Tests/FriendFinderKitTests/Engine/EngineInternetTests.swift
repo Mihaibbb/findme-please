@@ -193,7 +193,9 @@ private let northOf25Meters = 25.0 / 111_195.0
         }
         let link = try #require(a.link.linkIDs(to: listener.link).first)
         let bluetoothPositions = a.link.sentGroupFrames(on: link).filter { $0.header.type == .position }
-        #expect(bluetoothPositions.count >= 16)
+        // Standing still, Bluetooth gets every second round, plus every round that publishes
+        // (docs/DECISIONS.md 57): 2 rounds in 3.
+        #expect(bluetoothPositions.count >= 10 && bluetoothPositions.count <= 12)
 
         // A 25 m move goes out with the next position, not 9 s after the last publish.
         var waited: TimeInterval = 0
