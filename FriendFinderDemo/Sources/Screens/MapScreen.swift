@@ -181,6 +181,10 @@ struct MapScreen: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        // Under the banners, over the map, without moving anything.
+        .overlay(alignment: .bottom) {
+            StatusPill(model: model).alignmentGuide(.bottom) { $0[.top] - 6 }
+        }
     }
 
     private func bottom(places: [FriendPlace], spots: [PlaceSpot]) -> some View {
