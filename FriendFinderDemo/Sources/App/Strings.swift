@@ -78,7 +78,7 @@ enum Strings {
     static let compassNoMyPosition = "Încă nu îți știm poziția. Ieși într-un loc deschis și verifică permisiunea de locație."
     static let compassNoHeadingHint = "Busola telefonului nu e disponibilă. Ține telefonul drept și mișcă-l în formă de 8."
     /// The selected-friend and place cards, where the full line does not fit.
-    static let cardNoHeading = "Busola telefonului nu e disponibilă. Săgeata arată față de nord."
+    static let cardNoHeading = "Busola telefonului nu e disponibilă. Săgeata arată direcția față de nord."
     /// The letters of the compass rose: north, east, south, west ("V" for vest).
     static let northMarker = "N"
     static let eastMarker = "E"
@@ -101,6 +101,8 @@ enum Strings {
 
     // Close by
     static func closeByTitle(name: String) -> String { "\(name) e aproape." }
+    /// The title of a place's compass when I am inside the place's area.
+    static func closeByInsidePlaceTitle(name: String) -> String { "Ești la \(name)." }
     static func closeByApproximately(meters: Int) -> String { "aproximativ \(meters) m" }
     /// "aproximativ 6 m, cu o marjă de 8 m".
     static func closeByDistance(meters: Int, margin: Int?) -> String {

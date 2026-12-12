@@ -31,10 +31,6 @@ struct RadarView: View {
     /// The radar never gets smaller than this, even when the card and the panel leave less room:
     /// it then runs under them rather than shrink to nothing.
     static let minimumRadius: CGFloat = 100
-    /// Markers are kept at least this far from my dot, along their bearing, so a friend next to
-    /// me is never hidden under me.
-    static let minimumMarkerDistance: CGFloat = 30
-
     private var plotted: [FriendPlace] { places.filter { $0.distance != nil } }
     private var autoScaleIndex: Int {
         let farthestFriend = plotted.compactMap(\.distance).max()
@@ -131,14 +127,14 @@ struct RadarView: View {
         .allowsHitTesting(false)
     }
 
-    /// Where a marker at `distance` and `bearing` is drawn: on the radar, kept off my dot.
-    private func spot(distance: Double, bearing: Double, radius: CGFloat, center: CGPoint) -> (point: CGPoint, isBeyond: Bool) {
+    /// Where a marker at `distance` and `bearing` is drawn: on the radar, kept clear of my dot and
+    /// my "Tu" (`NearMe`). `trueCenter` is where it really is, for the leader of a moved marker.
+    private func spot(
+        distance: Double, bearing: Double, radius: CGFloat, center: CGPoint, discRadius: CGFloat = FriendMarker.footprint / 2
+    ) -> (point: CGPoint, isBeyond: Bool, clearance: NearMe.Clearance, trueCenter: CGPoint) {
         let raw = RadarGeometry.point(distance: distance, bearing: bearing, scale: scale, radius: radius, center: center)
-        let dx = raw.point.x - center.x
-        let dy = raw.point.y - center.y
-        guard (dx * dx + dy * dy).squareRoot() < Self.minimumMarkerDistance else { return raw }
-        let pushed = RadarGeometry.point(distance: 1, bearing: bearing, scale: 1, radius: Self.minimumMarkerDistance, center: center)
-        return (pushed.point, raw.isBeyond)
+        let clearance = NearMe.cleared(marker: raw.point, me: center, radius: discRadius, fallbackBearing: bearing)
+        return (clearance.point, raw.isBeyond, clearance, raw.point)
     }
 
     private func friend(_ place: FriendPlace, radius: CGFloat, center: CGPoint) -> some View {
@@ -155,6 +151,12 @@ struct RadarView: View {
                     ).point)
                     .accessibilityHidden(true)
             }
+            if spot.clearance.isDisplaced {
+                NearMeLeader(
+                    from: spot.trueCenter, clearance: spot.clearance,
+                    color: place.currentColor(at: Date()), discRadius: FriendMarker.discSize / 2
+                )
+            }
             Button {
                 onSelect(.friend(place.id))
             } label: {
@@ -167,7 +169,10 @@ struct RadarView: View {
     }
 
     private func placePin(_ placeSpot: PlaceSpot, radius: CGFloat, center: CGPoint) -> some View {
-        let spot = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center)
+        let spot = spot(
+            distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center,
+            discRadius: PlacePin.footprint / 2
+        )
         return Button {
             onSelect(.place(placeSpot.id))
         } label: {
@@ -185,7 +190,7 @@ struct RadarView: View {
         let markers = plotted.map { place in
             square(spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point, FriendMarker.footprint)
         } + visibleSpots.map { placeSpot in
-            square(spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point, PlacePin.footprint)
+            square(spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center, discRadius: PlacePin.footprint / 2).point, PlacePin.footprint)
         }
         return NameLabelLayout(me: center, markers: markers) {
             ForEach(ordered) { place in
@@ -194,7 +199,7 @@ struct RadarView: View {
                     .labelAnchor(point, gap: FriendMarker.labelOffset, isPriority: selection == .friend(place.id))
             }
             if case let .place(id) = selection, let placeSpot = visibleSpots.first(where: { $0.id == id }) {
-                let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point
+                let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center, discRadius: PlacePin.footprint / 2).point
                 PlaceNameLabel(spot: placeSpot)
                     .labelAnchor(point, gap: PlacePin.labelOffset, isPriority: true)
             }
@@ -210,7 +215,7 @@ struct RadarView: View {
     @ViewBuilder
     private func selectedLine(radius: CGFloat, center: CGPoint) -> some View {
         if let target = selectedTarget {
-            let end = spot(distance: target.distance, bearing: target.bearing, radius: radius, center: center).point
+            let end = spot(distance: target.distance, bearing: target.bearing, radius: radius, center: center, discRadius: target.discRadius).point
             let line = Path { path in
                 path.move(to: center)
                 path.addLine(to: end)
@@ -224,14 +229,14 @@ struct RadarView: View {
         }
     }
 
-    private var selectedTarget: (distance: Double, bearing: Double, color: Color)? {
+    private var selectedTarget: (distance: Double, bearing: Double, color: Color, discRadius: CGFloat)? {
         switch selection {
         case let .friend(id):
             guard let place = plotted.first(where: { $0.id == id }), let distance = place.distance else { return nil }
-            return (distance, place.bearing ?? 0, place.currentColor(at: Date()))
+            return (distance, place.bearing ?? 0, place.currentColor(at: Date()), FriendMarker.footprint / 2)
         case let .place(id):
             guard let spot = spots.first(where: { $0.id == id }), let distance = spot.distance else { return nil }
-            return (distance, spot.bearing ?? 0, spot.color)
+            return (distance, spot.bearing ?? 0, spot.color, PlacePin.footprint / 2)
         case nil:
             return nil
         }

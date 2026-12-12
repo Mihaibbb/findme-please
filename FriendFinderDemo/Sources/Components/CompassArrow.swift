@@ -19,14 +19,18 @@ struct CompassArrow: View {
     let heading: Double?
     /// 1 for a fresh position, lower for a stale one. Dims the arrow, not the rose.
     var opacity = 1.0
+    /// False for a reading that is relative to the phone (ultra-wideband): north is unknown there,
+    /// so no rose, and no "N", may be drawn.
+    var showsRose = true
 
     @State private var arrowAngle: Double
     @State private var roseAngle: Double
 
-    init(bearing: Double, heading: Double?, opacity: Double = 1) {
+    init(bearing: Double, heading: Double?, opacity: Double = 1, showsRose: Bool = true) {
         self.bearing = bearing
         self.heading = heading
         self.opacity = opacity
+        self.showsRose = showsRose
         _arrowAngle = State(initialValue: Self.arrowTarget(bearing: bearing, heading: heading))
         _roseAngle = State(initialValue: Self.roseTarget(heading: heading))
     }
@@ -46,7 +50,9 @@ struct CompassArrow: View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
             ZStack {
-                CompassRose(side: side, angle: roseAngle)
+                if showsRose {
+                    CompassRose(side: side, angle: roseAngle)
+                }
                 Image(systemName: "location.north.fill")
                     .resizable()
                     .scaledToFit()
@@ -89,22 +95,27 @@ private struct CompassRose: View {
 
     private var showsAllLetters: Bool { side >= 120 }
 
+    private static let ringColor = Color.gray.opacity(0.6)
+    private static let tickColor = Color.gray.opacity(0.85)
+
     var body: some View {
         ZStack {
-            Circle().stroke(.secondary.opacity(0.45), lineWidth: max(1.5, side / 80))
+            // Plain greys, not `.secondary`: that hierarchical style disappears on the cards'
+            // material while the dial turns, leaving only the red "N".
+            Circle().stroke(Self.ringColor, lineWidth: max(1.5, side / 80))
             ForEach(0..<12, id: \.self) { index in
                 let cardinal = index % 3 == 0
                 Capsule()
-                    .fill(index == 0 ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .fill(index == 0 ? Color.red : Self.tickColor)
                     .frame(width: max(1.5, side / (cardinal ? 80 : 140)), height: side * (cardinal ? 0.07 : 0.04))
                     .offset(y: -side / 2 + side * (cardinal ? 0.035 : 0.02) + max(1.5, side / 80))
                     .rotationEffect(.degrees(Double(index) * 30))
             }
             letter(Strings.northMarker, at: 0, color: .red)
             if showsAllLetters {
-                letter(Strings.eastMarker, at: 90, color: .secondary)
-                letter(Strings.southMarker, at: 180, color: .secondary)
-                letter(Strings.westMarker, at: 270, color: .secondary)
+                letter(Strings.eastMarker, at: 90, color: Self.tickColor)
+                letter(Strings.southMarker, at: 180, color: Self.tickColor)
+                letter(Strings.westMarker, at: 270, color: Self.tickColor)
             }
         }
         .frame(width: side, height: side)

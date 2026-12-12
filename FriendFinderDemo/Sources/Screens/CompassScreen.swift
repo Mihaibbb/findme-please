@@ -87,7 +87,8 @@ struct CompassScreen: View {
         if let precise = reading.precise {
             // Ultra-wideband ranging, once the package provides it (decision 46).
             if let relative = precise.relativeDirectionDegrees {
-                CompassArrow(bearing: relative, heading: 0)
+                // A reading relative to the phone: the rose would claim a north that is not there.
+                CompassArrow(bearing: relative, heading: 0, showsRose: false)
                     .frame(width: 240, height: 240)
                     .accessibilityElement()
                     .accessibilityLabel(Strings.arrowLabel(target: name))
@@ -231,7 +232,7 @@ struct PlaceCompassScreen: View {
             Group {
                 if spot.isHere {
                     ProximityView(
-                        title: Strings.closeByTitle(name: spot.place.name),
+                        title: Strings.closeByInsidePlaceTitle(name: spot.place.name),
                         distanceLine: Strings.placeHere,
                         explanation: nil,
                         nearness: 0

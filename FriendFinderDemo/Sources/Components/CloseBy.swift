@@ -155,10 +155,21 @@ struct ProximityView: View {
                 .overlay { Circle().stroke(.tint, lineWidth: 6) }
                 .scaleEffect(fraction)
                 .animation(.spring(duration: 0.6), value: fraction)
+            // Me, named, so the dot is not read as the friend: the ring is where she is.
             Circle()
                 .fill(.blue)
                 .frame(width: 18, height: 18)
                 .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
+                .overlay {
+                    Text(Strings.meMarker)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.regularMaterial, in: Capsule())
+                        .fixedSize()
+                        .offset(y: 20)
+                }
         }
         .frame(width: Self.side, height: Self.side)
         .opacity(opacity)

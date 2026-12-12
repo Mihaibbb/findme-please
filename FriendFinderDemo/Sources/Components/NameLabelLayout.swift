@@ -35,6 +35,9 @@ enum LabelPlacement {
             let item = items[index]
             let own = CGRect(x: item.anchor.x - 1, y: item.anchor.y - 1, width: 2, height: 2)
             let others = markers.filter { !$0.intersects(own) }
+            // A label pulled back on screen by `clamp` may land on its own marker: that hides the
+            // very person it names, so it costs more than any other overlap.
+            let ownMarkers = markers.filter { $0.intersects(own) }
             let options = candidates(for: item, me: me)
             var best = (center: item.anchor, cost: CGFloat.infinity)
             for (rank, candidate) in options.enumerated() {
@@ -46,6 +49,7 @@ enum LabelPlacement {
                 if let me { cost += overlap(frame, me) * 10_000 }
                 cost += placed.reduce(0) { $0 + overlap(frame, $1) } * 20
                 cost += others.reduce(0) { $0 + overlap(frame, $1) } * 2
+                cost += ownMarkers.reduce(0) { $0 + overlap(frame, $1) } * 50
                 if cost < best.cost { best = (center, cost) }
             }
             let center = best.center
