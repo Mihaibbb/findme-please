@@ -11,6 +11,9 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         /// For the map: me at Piața Universității in Bucharest with a slowly turning heading;
         /// friends live at 40 m (moving) and 180 m, recent at 450 m, old at 900 m, and one paused.
         case downtown
+        /// Downtown, with five friends within 20 m of me and of one another (DEBUG
+        /// `-FFDemoScene crowded`), to check that markers and names stay readable.
+        case crowded
     }
 
     private struct State {
@@ -503,6 +506,9 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     // MARK: Canned data
 
     private func selfState(at now: Date) -> SelfState {
+        if scene == .crowded {
+            return SelfState(coordinate: Self.downtownMe, accuracyMeters: 5, headingDegrees: 40, updatedAt: now)
+        }
         if scene == .downtown {
             // A slow turn, one lap every two minutes.
             let heading = (now.timeIntervalSinceReferenceDate * 3).truncatingRemainder(dividingBy: 360)
@@ -518,6 +524,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     }
 
     private func friendStates(at now: Date) -> [FriendState] {
+        if scene == .crowded { return crowdedFriends(at: now) }
         if scene == .downtown { return downtownFriends(at: now) }
         // One lap every 10 minutes.
         let angle = (now.timeIntervalSinceReferenceDate / 600) * 2 * .pi
@@ -582,6 +589,28 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
             FriendState(
                 id: pausedID, name: "Maria", coordinate: nil,
                 updatedAt: nil, source: .bluetooth,
+                battery: nil, accuracyMeters: nil, isPaused: true
+            ),
+        ]
+    }
+
+    private func crowdedFriends(at now: Date) -> [FriendState] {
+        let me = Self.downtownMe
+        func friend(_ id: FriendID, _ name: String, meters: Double, bearing: Double, age: TimeInterval) -> FriendState {
+            FriendState(
+                id: id, name: name, coordinate: Self.offset(me, meters: meters, bearing: bearing),
+                updatedAt: now.addingTimeInterval(-age), source: .bluetooth,
+                battery: 70, accuracyMeters: 6, isPaused: false
+            )
+        }
+        return [
+            friend(walkerID, "Ana", meters: 5, bearing: 150, age: 4),
+            friend(parkID, "Ioana", meters: 14, bearing: 30, age: 8),
+            friend(farID, "Cristi", meters: 16, bearing: 55, age: 6),
+            friend(staleID, "Radu", meters: 15, bearing: 200, age: 25 * 60),
+            friend(closeID, "Vlad", meters: 18, bearing: 215, age: 5),
+            FriendState(
+                id: pausedID, name: "Maria", coordinate: nil, updatedAt: nil, source: .bluetooth,
                 battery: nil, accuracyMeters: nil, isPaused: true
             ),
         ]

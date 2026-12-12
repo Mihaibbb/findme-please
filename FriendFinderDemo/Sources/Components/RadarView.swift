@@ -122,7 +122,8 @@ struct RadarView: View {
                 .foregroundStyle(.red)
                 .position(x: center.x, y: center.y - radius - 16)
         }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // The ring distances sit close together on a small radar, so they stay small.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
@@ -174,21 +175,34 @@ struct RadarView: View {
         .position(spot.point)
     }
 
-    /// Every friend's name, and the selected place's, above all markers. The selected one last.
+    /// Every friend's name, and the selected place's, above all markers, kept by
+    /// `MarkerLabelLayout` off one another, off my dot, off the ring distances (the names win) and
+    /// off the place pins, and inside the radar's view.
     private func labels(radius: CGFloat, center: CGPoint) -> some View {
         let ordered = plotted.sorted { (selection == .friend($0.id) ? 1 : 0) < (selection == .friend($1.id) ? 1 : 0) }
-        return ZStack {
+        let ringSpots = RadarGeometry.rings(scale: scale).map { ring -> CGRect in
+            let spot = RadarGeometry.point(distance: ring, bearing: 160, scale: scale, radius: radius, center: center).point
+            let width = CGFloat(Strings.ringLabel(meters: ring).count) * 7 + 12
+            return CGRect(x: spot.x - width / 2, y: spot.y - 10, width: width, height: 20)
+        }
+        let pinRects = visibleSpots.compactMap { placeSpot -> CGRect? in
+            let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point
+            return CGRect(x: point.x - PlacePin.size / 2, y: point.y - PlacePin.size / 2, width: PlacePin.size, height: PlacePin.size)
+        }
+        return MarkerLabelLayout(
+            obstacles: [MarkerLabelLayout.meObstacle(at: center)] + ringSpots, softObstacles: pinRects
+        ) {
             ForEach(ordered) { place in
                 let point = spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point
                 FriendNameLabel(place: place, isSelected: selection == .friend(place.id))
-                    .frame(width: 260, height: 80, alignment: .top)
-                    .position(x: point.x, y: point.y + FriendMarker.labelOffset + 40)
+                    .fixedSize()
+                    .labelAnchor(point, radius: FriendMarker.labelOffset + 3, isSelected: selection == .friend(place.id))
             }
             if case let .place(id) = selection, let placeSpot = visibleSpots.first(where: { $0.id == id }) {
                 let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point
                 PlaceNameLabel(spot: placeSpot)
-                    .frame(width: 260, height: 80, alignment: .top)
-                    .position(x: point.x, y: point.y + PlacePin.size * 0.6 + 4 + 40)
+                    .fixedSize()
+                    .labelAnchor(point, radius: PlacePin.size * 0.6, isSelected: true)
             }
         }
         .allowsHitTesting(false)
