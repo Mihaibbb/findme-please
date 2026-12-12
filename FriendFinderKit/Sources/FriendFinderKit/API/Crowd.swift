@@ -180,7 +180,9 @@ public struct CrowdCellState: Sendable, Equatable, Identifiable {
 public struct CrowdSnapshot: Sendable, Equatable {
     /// Busiest first: by count descending, then by row and column ascending.
     public let cells: [CrowdCellState]
-    /// Distinct phones counted in the whole area.
+    /// Phones counted in the cells the backend returned for the area: the sum of the
+    /// counts in `cells`. Cells the backend hides for being below its minimum count are
+    /// not included.
     public let total: Int
     /// When the counts were fetched (phone time); `nil` for `empty`.
     public let updatedAt: Date?
