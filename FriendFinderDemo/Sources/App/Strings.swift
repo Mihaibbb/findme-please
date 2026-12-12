@@ -340,7 +340,7 @@ enum Strings {
 
     // Crowd layer
     static let crowdLayerToggle = "Aglomerație"
-    static let crowdLegendLabel = "Culorile aglomerației: galben înseamnă moderat, portocaliu înseamnă aglomerat, mov înseamnă foarte aglomerat."
+    static let crowdLegendLabel = "Aglomerația: două persoane galbene înseamnă moderat, trei persoane portocalii înseamnă aglomerat, trei persoane roșii, mai mari, înseamnă foarte aglomerat."
 
     // Crowd consent
     static let consentTitle = "Ajuți la harta aglomerației?"

@@ -101,10 +101,11 @@ enum MapFraming {
 /// what is selected. North stays up (no rotation, no tilt), like the radar, so the heading cone and
 /// directions read the same in both.
 ///
-/// Layers, bottom to top: crowd cells, the line, friends' discs and place pins (MapKit
-/// annotations), every name label, then my dot and "Tu". The labels are drawn over the map, not as
-/// annotations, so no disc can cover a name; they are laid out around my dot (`NameLabelLayout`),
-/// and my marker is drawn last, so I can always find myself.
+/// Layers, bottom to top: the line, friends' discs and place pins (MapKit annotations), the crowd
+/// badges (drawn over the map, so they leave out any spot a disc or a pin covers), every name
+/// label, then my dot and "Tu". The labels are drawn over the map, not as annotations, so no disc
+/// can cover a name; they are laid out around my dot (`NameLabelLayout`), and my marker is drawn
+/// last, so I can always find myself.
 ///
 /// Privacy: the map only draws. It never asks MapKit for directions, addresses, search or
 /// Look Around, and never shows MapKit's own location dot, because each of those sends a position
@@ -138,6 +139,12 @@ struct FriendMapView: View {
         MapReader { proxy in
             map(proxy: proxy)
                 .overlay {
+                    // Under the names and the discs that are drawn over the map.
+                    if !crowdCells.isEmpty {
+                        CrowdMapOverlay(proxy: proxy, camera: liveCamera, cells: crowdCells, obstacles: crowdObstacles)
+                    }
+                }
+                .overlay {
                     LabelOverlay(
                         proxy: proxy, camera: liveCamera, labels: labels,
                         me: me.coordinate.map(Self.location), markers: markers
@@ -164,15 +171,30 @@ struct FriendMapView: View {
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { innerHeight = $0 }
+        #if DEBUG
+        .task { await applyDemoZoom() }
+        #endif
     }
+
+    #if DEBUG
+    /// DEBUG only, for screenshots: `-FFDemoData YES -FFDemoMapMeters <n>` puts the camera on me,
+    /// `n` metres from the ground, a moment after launch (the framing of the screen has run by then).
+    private func applyDemoZoom() async {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: "FFDemoData"), defaults.double(forKey: "FFDemoMapMeters") > 0 else { return }
+        try? await Task.sleep(for: .seconds(2))
+        guard let mine = me.coordinate else { return }
+        position = .camera(MapCamera(
+            centerCoordinate: Self.location(mine), distance: defaults.double(forKey: "FFDemoMapMeters"), heading: 0, pitch: 0
+        ))
+        // The screen keeps re-fitting everyone until it hears that the person moved the map.
+        onUserMovedCamera()
+    }
+    #endif
 
     private func map(proxy: MapProxy) -> some View {
         Map(position: $position, interactionModes: [.pan, .zoom], selection: Binding(get: { selection }, set: { onSelect($0) })) {
             VenueMapContent(level: VenueZoom.shared.level, avoiding: places.compactMap(\.mapCoordinate) + (me.coordinate.map { [$0] } ?? []))
-            ForEach(CrowdBlob.make(crowdCells)) { blob in
-                MapCircle(center: blob.center, radius: blob.radius)
-                    .foregroundStyle(CrowdStyle.color(blob.level).opacity(blob.opacity))
-            }
             if let line = selectedLine {
                 // A straight line, not a walking route: a route would have to be asked from
                 // Apple's servers with both positions, and no position leaves the phone in the clear.
@@ -255,6 +277,13 @@ struct FriendMapView: View {
         } + spots.map { LabelMarker(coordinate: Self.location($0.place.coordinate), size: PlacePin.footprint, clearsMe: false) }
     }
 
+    /// The discs and pins the crowd badges keep clear of.
+    private var crowdObstacles: [CrowdObstacle] {
+        places.compactMap { place in
+            place.mapCoordinate.map { CrowdObstacle(coordinate: Self.location($0), size: FriendMarker.discSize) }
+        } + spots.map { CrowdObstacle(coordinate: Self.location($0.place.coordinate), size: PlacePin.size) }
+    }
+
     private var nearMeFriends: [NearMeFriend] {
         places.compactMap { place in
             place.mapCoordinate.map { NearMeFriend(place: place, coordinate: Self.location($0)) }
@@ -280,7 +309,7 @@ struct FriendMapView: View {
 
 /// The latest camera, observed only by the overlays.
 @MainActor @Observable
-private final class LiveCamera {
+final class LiveCamera {
     var camera: MapCamera?
 }
 
