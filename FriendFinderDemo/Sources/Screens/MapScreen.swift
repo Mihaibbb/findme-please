@@ -283,7 +283,7 @@ struct MapScreen: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.circle)
-            .accessibilityLabel(Strings.showGroupCode)
+            .accessibilityLabel(Strings.qrButtonLabel)
         }
     }
 

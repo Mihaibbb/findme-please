@@ -53,6 +53,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// - `-FFDemoCompassPlace <n>`: opens the compass toward the n-th place.
 /// - `-FFDemoGroupCode YES`: shows the group code at launch, as right after creating a group, and
 ///   closes it 5 s later, as the person would; the consent card must wait for it.
+/// - `-FFDemoQR scan|code`: opens the QR screen on that half and leaves it open.
+/// - `-FFDemoNoGroup YES`: the demo phone is named but in no group, as before pairing.
 struct DemoLaunch {
     var view: MapViewKind?
     var selectIndex: Int?
@@ -69,6 +71,8 @@ struct DemoLaunch {
     var compassIndex: Int?
     var compassPlaceIndex: Int?
     var showsGroupCode = false
+    var qrMode: QRMode?
+    var noGroup = false
 
     static func fromArguments(_ defaults: UserDefaults = .standard) -> DemoLaunch? {
         guard defaults.bool(forKey: "FFDemoData") else { return nil }
@@ -104,6 +108,12 @@ struct DemoLaunch {
             launch.compassPlaceIndex = defaults.integer(forKey: "FFDemoCompassPlace")
         }
         launch.showsGroupCode = defaults.bool(forKey: "FFDemoGroupCode")
+        switch defaults.string(forKey: "FFDemoQR") {
+        case "scan": launch.qrMode = .scan
+        case "code": launch.qrMode = .myCode
+        default: break
+        }
+        launch.noGroup = defaults.bool(forKey: "FFDemoNoGroup")
         return launch
     }
 
@@ -115,9 +125,10 @@ struct DemoLaunch {
         defaults.set(true, forKey: "ff.permissionsCompleted")
         defaults.set(!consent, forKey: "ff.crowdConsentAsked")
         let noVenue = noVenue
+        let inGroup = !noGroup
         // The third canned announcement would put a banner on every screenshot after 20 s.
         let finder = DemoFriendFinder(
-            name: "Mihai", inGroup: true, scene: .downtown,
+            name: "Mihai", inGroup: inGroup, scene: .downtown,
             hasHeading: hasHeading, friendIsNear: friendIsNear, announcesAfter: nil
         ) {
             $0.internetReachable = true
@@ -160,12 +171,13 @@ struct DemoLaunch {
         }
         if showsGroupCode {
             // Set before the first status arrives, as `createGroup()` does.
-            model.showGroupCode()
+            model.shownQR = .myCode
             Task { @MainActor [weak model] in
                 try? await Task.sleep(for: .seconds(5))
-                model?.shownInvitePayload = nil
+                model?.shownQR = nil
             }
         }
+        if let qrMode { model.shownQR = qrMode }
         if compassIndex != nil || compassPlaceIndex != nil {
             let compassIndex = compassIndex, compassPlaceIndex = compassPlaceIndex
             Task { @MainActor [weak model] in

@@ -1,7 +1,7 @@
 import AVFoundation
 
-/// Camera permission, resolved before the scanner sheet is presented so a refusal never
-/// leaves a black sheet behind.
+/// Camera permission, resolved before the scanner view is shown so a refusal never leaves a black
+/// view behind. Asked only when the QR screen's "Scanează" half is first shown.
 enum CameraAccess {
     enum Outcome { case granted, denied }
 

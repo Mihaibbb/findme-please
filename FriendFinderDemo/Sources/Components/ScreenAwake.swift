@@ -1,9 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// Keeps the screen on and at full brightness while the view is shown, then restores both. Used
-/// for the group QR code, which a friend has to be able to scan.
+/// Keeps the screen on while the view is shown and, while `bright` is true, at full brightness.
+/// Everything is restored when the view goes away, `bright` turns false or the app leaves the
+/// foreground. Used by the QR screen: the screen stays on for the camera too, but only the code
+/// a friend has to scan needs the brightness.
 private struct KeepScreenAwake: ViewModifier {
+    let bright: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var savedBrightness: CGFloat?
 
@@ -11,6 +14,7 @@ private struct KeepScreenAwake: ViewModifier {
         content
             .onAppear(perform: apply)
             .onDisappear(perform: restore)
+            .onChange(of: bright) { _, _ in apply() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { apply() } else { restore() }
             }
@@ -22,23 +26,32 @@ private struct KeepScreenAwake: ViewModifier {
     }
 
     private func apply() {
+        UIApplication.shared.isIdleTimerDisabled = true
+        guard bright else {
+            restoreBrightness()
+            return
+        }
         guard let screen else { return }
         if savedBrightness == nil { savedBrightness = screen.brightness }
         screen.brightness = 1
-        UIApplication.shared.isIdleTimerDisabled = true
     }
 
     private func restore() {
+        restoreBrightness()
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    private func restoreBrightness() {
         if let saved = savedBrightness {
             screen?.brightness = saved
             savedBrightness = nil
         }
-        UIApplication.shared.isIdleTimerDisabled = false
     }
 }
 
 extension View {
-    func keepsScreenAwakeAndBright() -> some View {
-        modifier(KeepScreenAwake())
+    /// The screen stays on while this view is shown; with `bright` it is also at full brightness.
+    func keepsScreenAwakeAndBright(bright: Bool = true) -> some View {
+        modifier(KeepScreenAwake(bright: bright))
     }
 }

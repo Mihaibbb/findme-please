@@ -26,12 +26,10 @@ struct RootView: View {
         .animation(.default, value: model.pings.banner)
         .animation(.default, value: model.notice)
         .sheet(isPresented: Binding(
-            get: { model.shownInvitePayload != nil },
-            set: { if !$0 { model.shownInvitePayload = nil } }
+            get: { model.shownQR != nil },
+            set: { if !$0 { model.shownQR = nil } }
         )) {
-            GroupCodeSheet(payload: model.shownInvitePayload ?? "") {
-                model.shownInvitePayload = nil
-            }
+            QRScreen(model: model)
         }
         .alert(
             Strings.startFailed,

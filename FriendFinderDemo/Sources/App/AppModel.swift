@@ -97,8 +97,9 @@ final class AppModel {
     var startFailure: StartFailure?
     /// True while `start()` runs, including while the system permission prompts are up.
     private(set) var isStarting = false
-    /// QR text of the invite being shown, if any.
-    var shownInvitePayload: String? {
+    /// The QR screen is open, on this half; `nil` when it is closed. The invite text itself is
+    /// not kept here: the screen reads `currentInvitePayload` when it draws the code.
+    var shownQR: QRMode? {
         didSet { coversChanged() }
     }
     /// Compasses the main screen has pushed on its navigation stack; a ping opens one here.
@@ -374,7 +375,7 @@ final class AppModel {
     /// Closes whatever covers the main screen, so a compass or a list opened from a
     /// notification is in view.
     private func closeCovers() {
-        shownInvitePayload = nil
+        shownQR = nil
         showsPermissions = false
         showsDiagnostics = false
         showsAnnouncements = false
@@ -422,7 +423,7 @@ final class AppModel {
     /// announcements, organizer). The consent card waits for it to close: only one sheet can be
     /// presented at a time, and a second one asked for meanwhile is dropped.
     var hasCover: Bool {
-        shownInvitePayload != nil || showsPermissions || showsDiagnostics || showsAnnouncements || showsOrganizer
+        shownQR != nil || showsPermissions || showsDiagnostics || showsAnnouncements || showsOrganizer
     }
 
     /// The announcement banner of the main screen is what the person sees: the map is in front,
@@ -515,33 +516,52 @@ final class AppModel {
     }
 
     func createGroup() {
-        shownInvitePayload = finder.createGroup().qrPayload
+        _ = finder.createGroup()
+        shownQR = .myCode
         setGroupCreator(true)
         start()
     }
 
-    func join(qrText: String) {
+    /// Joins the group of a scanned code, replacing the current one if there is one (the QR
+    /// screen asks first). Returns whether it joined; when not, `errorMessage` says why.
+    @discardableResult
+    func join(qrText: String) -> Bool {
         do {
             let invite = try GroupInvite(qrPayload: qrText)
+            let replaced = status.group != nil
             try finder.join(invite)
             setGroupCreator(false)
+            if replaced {
+                selection = nil
+                panelExpanded = false
+                path = []
+            }
             showNotice(Strings.joinedGroup(inviter: invite.inviterName))
             start()
+            return true
         } catch FriendFinderError.invalidInvite {
             errorMessage = Strings.invalidInvite
         } catch {
             errorMessage = Strings.joinFailed
         }
+        return false
     }
 
+    /// The QR text of the current group's invite, `nil` in no group. For drawing the code only:
+    /// do not store it, log it or put it on the pasteboard.
+    var currentInvitePayload: String? {
+        status.group == nil ? nil : finder.currentInvite()?.qrPayload
+    }
+
+    /// Opens the QR screen on "Codul meu" in a group, on "Scanează" when this phone is in none.
     func showGroupCode() {
-        shownInvitePayload = finder.currentInvite()?.qrPayload
+        shownQR = status.group == nil ? .scan : .myCode
     }
 
     func leaveGroup() {
         finder.leaveGroup()
         setGroupCreator(false)
-        shownInvitePayload = nil
+        shownQR = nil
         showsPermissions = false
         showsDiagnostics = false
         showsAnnouncements = false

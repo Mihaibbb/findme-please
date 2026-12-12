@@ -7,6 +7,9 @@ import UIKit
 struct QRScannerView: UIViewControllerRepresentable {
     let onCode: (String) -> Void
     let onUnavailable: () -> Void
+    /// Changing this value makes the scanner report a code again; it reports only the first code
+    /// it sees until then. The screen uses it after an invalid code or a refused question.
+    var rearmToken = 0
 
     func makeUIViewController(context: Context) -> ScannerViewController {
         let controller = ScannerViewController()
@@ -18,6 +21,15 @@ struct QRScannerView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: ScannerViewController, context: Context) {
         controller.onCode = onCode
         controller.onUnavailable = onUnavailable
+        if controller.rearmToken != rearmToken {
+            controller.rearmToken = rearmToken
+            controller.rearm()
+        }
+    }
+
+    /// The session stops when the view leaves the hierarchy without a disappearance callback.
+    static func dismantleUIViewController(_ controller: ScannerViewController, coordinator: ()) {
+        controller.stopSession()
     }
 }
 
@@ -34,6 +46,8 @@ final class SessionBox: @unchecked Sendable {
 final class ScannerViewController: UIViewController, @preconcurrency AVCaptureMetadataOutputObjectsDelegate {
     var onCode: (String) -> Void = { _ in }
     var onUnavailable: () -> Void = {}
+
+    var rearmToken = 0
 
     private let box = SessionBox()
     private let previewLayer = AVCaptureVideoPreviewLayer()
@@ -71,6 +85,14 @@ final class ScannerViewController: UIViewController, @preconcurrency AVCaptureMe
         super.viewWillDisappear(animated)
         box.stop()
     }
+
+    /// Reports the next code it sees.
+    func rearm() {
+        didReport = false
+        if isConfigured { box.start() }
+    }
+
+    func stopSession() { box.stop() }
 
     private func requestAccess() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
