@@ -163,6 +163,7 @@ struct FriendMapView: View {
 
     private func map(proxy: MapProxy) -> some View {
         Map(position: $position, interactionModes: [.pan, .zoom], selection: Binding(get: { selection }, set: { onSelect($0) })) {
+            VenueMapContent(level: VenueZoom.shared.level, avoiding: places.compactMap(\.mapCoordinate) + (me.coordinate.map { [$0] } ?? []))
             ForEach(crowdCells) { state in
                 MapPolygon(coordinates: state.cell.corners.map(Self.location))
                     .foregroundStyle(CrowdStyle.color(state.level).opacity(CrowdStyle.fillOpacity(state.level)))
@@ -209,9 +210,10 @@ struct FriendMapView: View {
                 }
             }
         }
-        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapStyle(.standard(elevation: VenueZoom.shared.elevation, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls { MapScaleView() }
         .onMapCameraChange(frequency: .onEnd) { context in
+            VenueZoom.shared.update(context)
             onCameraSettled(MapFraming.uncovered(context.rect, top: insets.top, bottom: insets.bottom, innerHeight: innerHeight))
         }
         .onMapCameraChange(frequency: .continuous) { context in liveCamera.camera = context.camera }

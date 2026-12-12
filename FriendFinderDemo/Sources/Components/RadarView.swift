@@ -52,6 +52,7 @@ struct RadarView: View {
                     .accessibilityHidden(true)
                 dial(radius: radius, center: center)
                 if let mine = me.coordinate {
+                    VenueRadarLayer(me: mine, scale: scale, radius: radius, center: center)
                     if !crowdCells.isEmpty {
                         RadarCrowdLayer(cells: crowdCells, me: mine, scale: scale, radius: radius, center: center)
                     }

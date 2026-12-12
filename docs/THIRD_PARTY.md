@@ -60,3 +60,11 @@ Aceeași sursă și licență ca mai sus (Unlicense). Căile din coloana a doua 
 | `localPackages/BitSecp256k1/Tests/` | `Tests/FriendFinderNostrTests/BitSecp256k1Tests.swift` | Portate pe Swift Testing |
 
 Managerul de relee, Tor, mesajele directe și canalele pe geohash din Bitchat nu au fost preluate.
+
+## OpenStreetMap (conturul clădirii HALO Events Center)
+
+- Sursă: OpenStreetMap, way 202691012, © OpenStreetMap contributors
+- Licență: Open Database License (ODbL) 1.0, <https://www.openstreetmap.org/copyright>
+- Unde: `FriendFinderDemo/Sources/Venue/Resources/halo-events.json`, câmpurile `outline` și `outlineSource`; coordonatele sunt copiate ca atare, fără alte date OSM
+- Schimbări: conturul e păstrat întreg (9 puncte); amplasarea sălilor (`zones`) nu vine din OSM, e o estimare marcată `estimated`
+- Atribuire în aplicație: „© OpenStreetMap” în ecranul „Vedere 3D” și, cu textul complet, în ecranul de diagnosticare; nu pe harta principală

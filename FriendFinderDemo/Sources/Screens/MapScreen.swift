@@ -8,7 +8,7 @@ import SwiftUI
 struct MapScreen: View {
     @Bindable var model: AppModel
     @State private var confirmLeave = false
-    @State private var position: MapCameraPosition = .automatic
+    @State private var position: MapCameraPosition = VenueCatalog.initialPosition
     /// What the camera keeps in view. `nil` once the person moved the map, until they press
     /// "Toți" or "Eu" or select something: the app never fights their hand.
     @State private var cameraTarget: CameraTarget? = .all
@@ -103,6 +103,9 @@ struct MapScreen: View {
                     pinnedScaleIndex: $radarScaleIndex
                 )
             }
+        }
+        .overlay(alignment: .topTrailing) {
+            VenueCameraButton(model: model, position: $position, onFly: { cameraTarget = nil }).padding(12)
         }
         // The insets go on the map itself, so MapKit keeps its legal notice, scale and framing
         // in the part of the map that is not covered.
@@ -331,6 +334,7 @@ struct MapScreen: View {
                 Button { model.showsDiagnostics = true } label: {
                     Label(Strings.diagnosticsOpen, systemImage: "stethoscope")
                 }
+                VenueMenuRow()
                 Button { model.showsOrganizer = true } label: {
                     Label(Strings.organizerMenu, systemImage: "person.badge.key")
                 }

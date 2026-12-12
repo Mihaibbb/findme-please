@@ -1,0 +1,85 @@
+{
+  "id": "halo-events",
+  "name": "HALO Events Center",
+  "shortName": "HALO",
+  "subtitle": "Romexpo, București",
+  "address": "Bulevardul Expoziției, 011465 București (incinta Romexpo)",
+  "center": [44.476485, 26.062552],
+  "heightMeters": 7.3,
+  "outline": [
+    [44.476819, 26.062027],
+    [44.47693, 26.06247],
+    [44.476517, 26.062663],
+    [44.476568, 26.062872],
+    [44.476247, 26.063038],
+    [44.476171, 26.062748],
+    [44.476127, 26.062577],
+    [44.476517, 26.062384],
+    [44.476472, 26.062191]
+  ],
+  "outlineSource": "OpenStreetMap way 202691012, © OpenStreetMap contributors (ODbL)",
+  "zones": [
+    {
+      "id": "nexus",
+      "name": "Nexus Hall",
+      "areaSquareMeters": 1165,
+      "capacity": 2000,
+      "heightMeters": 7.3,
+      "polygon": [
+        [44.476819, 26.062027],
+        [44.47693, 26.06247],
+        [44.476517, 26.062663],
+        [44.476517, 26.062384],
+        [44.476472, 26.062191]
+      ],
+      "label": [44.476651, 26.062347],
+      "estimated": true
+    },
+    {
+      "id": "glow",
+      "name": "Glow LED 360",
+      "areaSquareMeters": 474,
+      "capacity": 800,
+      "heightMeters": 7.3,
+      "polygon": [
+        [44.476517, 26.062384],
+        [44.476517, 26.062663],
+        [44.476187, 26.062807],
+        [44.476171, 26.062748],
+        [44.476127, 26.062577]
+      ],
+      "label": [44.476337, 26.062608],
+      "estimated": true
+    },
+    {
+      "id": "aura",
+      "name": "Aura Lounge",
+      "areaSquareMeters": 440,
+      "capacity": 650,
+      "heightMeters": 7.3,
+      "polygon": [
+        [44.476517, 26.062663],
+        [44.476568, 26.062872],
+        [44.476247, 26.063038],
+        [44.476187, 26.062807]
+      ],
+      "label": [44.47638, 26.062845],
+      "estimated": true
+    }
+  ],
+  "points": [
+    {
+      "id": "car-access",
+      "kind": "carAccess",
+      "name": "Acces auto (Bd. Expoziției)",
+      "coordinate": [44.47688, 26.06115]
+    },
+    {
+      "id": "parking",
+      "kind": "parking",
+      "name": "Parcare",
+      "coordinate": [44.47633, 26.06182]
+    }
+  ],
+  "notes": "The outline is the real building footprint. Which hall sits in which part of the building is an estimate: no public floor plan exists. Edit zones[].polygon to correct."
+}
