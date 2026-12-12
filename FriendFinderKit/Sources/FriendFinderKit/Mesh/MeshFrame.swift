@@ -37,13 +37,15 @@ enum MeshFrameType: UInt8, Sendable, CaseIterable {
     case position = 0x10
     case profile = 0x11
     case ping = 0x12
+    /// The group's meeting point or its tombstone (WIRE_FORMAT §13). Sealed group payload.
+    case meetingPoint = 0x14
     /// One signed organizer announcement part (WIRE_FORMAT §2 and §11). No group tag.
     case announcement = 0x30
 
     /// Frames whose payload starts with a `GroupTag` followed by a sealed box.
     var isGroupFrame: Bool {
         switch self {
-        case .position, .profile, .ping: return true
+        case .position, .profile, .ping, .meetingPoint: return true
         case .hello, .announcement: return false
         }
     }

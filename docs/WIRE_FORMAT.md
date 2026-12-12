@@ -266,7 +266,7 @@ The announcement frame and announcements over the internet are implemented (sect
 | Item | Intended design |
 | --- | --- |
 | Crowd reports over Bluetooth | Not designed. Without it, a place with no signal is not counted. See LATER.md. |
-| Meeting point in the engine and the app | The packet, its codec and the state machine exist (section 13), but the engine does not send, receive or store it yet, and the app does not show it. The frame type `0x14` is not yet accepted by the mesh. |
+| Meeting point in the app | The engine sends, receives, relays and stores it (section 13); the screens are the app's part. |
 
 ## 13. Meeting point
 
@@ -313,3 +313,13 @@ The same member clearing it one millisecond later:
 ```
 01 0102030405060708 000001a26a1fd27c 01 00000000 00000000 00
 ```
+
+### Engine behaviour (frame type `0x14`)
+
+- **Group acceptance.** A `0x14` frame that opens with the group key passes rule 5 of section 6 (`sentAt` at most 120 s ahead) and, from the internet, rule 7. **Rule 6 does not apply to it.** Rule 6 compares `sentAt` with the last frame of the same `(memberID, type)`, but the frame's sender is not `setBy` (any member sends the record again), and a resend of an old point carries a newer `sentAt` than a newer point sent by another member earlier: rule 6 would drop a record that the board must take. Nothing replaces it but the board's own ordering by `(setAt, setBy)` and its duplicate handling, which are idempotent, so a frame replayed within the 120 s window or the 600 s internet window changes nothing. A `0x14` frame does not count as "heard from" a member and does not touch the friend table.
+- **Carriage.** Like a position: relayed by the mesh with `ttl` 7, published to the internet by the sender, uploaded by a bridge. A point set while the phone is stopped is held and shown, and is sent when neighbours are there.
+- **Sending.** The burst of a local set or clear is as above. The periodic resend and the resend for a new member or link are driven by the engine tick (every Bluetooth send interval, 3 s by default) and, after a new member or link, by a wake-up 3.05 s later, so the 1 to 3 s delay of the board is at most about 3 s. A resend goes to Bluetooth always, and to the internet unless a `0x14` frame came from the internet less than 90 s ago (another member is refreshing it there, and the backend keeps few packets per group).
+- **Hearing over the internet.** A copy that came from the internet or a bridge does not count as "sent" for the board's timer (the phones in Bluetooth range may not have heard it), and a record that is new to this phone from there schedules a resend over Bluetooth after 1 to 3 s. A frame fetched from the internet is never handed to Bluetooth as such: this phone sends its own fresh frame (decision 15).
+- **Storage.** The held record (`MeetingPointBoard.persisted`, a point or a tombstone) is stored with the group state and dropped with the group. State written before this field existed loads with no point.
+- **Logging.** The log says "meeting point set", "received" or "cleared", never a coordinate, a label or a member ID.
+

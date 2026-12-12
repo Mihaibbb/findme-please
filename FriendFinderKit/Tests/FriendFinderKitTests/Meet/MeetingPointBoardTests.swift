@@ -646,6 +646,24 @@ private func receive(_ board: MeetingPointBoard, _ packet: MeetingPointPacket, f
         """.utf8)
     }
 
+    @Test func aCopyHeardAwayFromBluetoothLeavesTheTimerAndAskedSendsAlone() {
+        let board = makeBoard(idC, random: FixedGenerator(value: FixedGenerator.low)) // 48 s
+        #expect(board.handle(overTheWire(point(idA, at: 0)), sender: idA, now: at(0), hearingCountsAsSending: false)
+            == .accepted(changed: true))
+        // Restored-style schedule: the first tick starts the interval; a copy heard on the
+        // internet at 40 s does not push it back.
+        #expect(board.tick(now: at(1)).isEmpty)
+        #expect(board.handle(overTheWire(point(idA, at: 0)), sender: idB, now: at(40), hearingCountsAsSending: false)
+            == .duplicate)
+        #expect(board.tick(now: at(48.5)).isEmpty)
+        #expect(board.tick(now: at(49.5)).count == 1) // 1 + 48, not 40 + 48
+        // A send asked for by memberAppeared survives such a copy, too.
+        #expect(board.memberAppeared(now: at(300)))
+        #expect(board.handle(overTheWire(point(idA, at: 0)), sender: idB, now: at(300.5), hearingCountsAsSending: false)
+            == .duplicate)
+        #expect(board.tick(now: at(303.1)).count == 1)
+    }
+
     @Test func hearingTheRecordCancelsASendAskedByMemberAppeared() {
         let board = makeBoard(idC, random: FixedGenerator(value: FixedGenerator.low))
         _ = receive(board, point(idA, at: 0))

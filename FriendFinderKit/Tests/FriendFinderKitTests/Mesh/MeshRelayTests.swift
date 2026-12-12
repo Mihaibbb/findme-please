@@ -78,7 +78,7 @@ import Testing
         h.settle()
 
         var unknownType = h.groupFrame(from: SessionID.random()).encoded()
-        unknownType[1] = 0x13
+        unknownType[1] = 0x7f
         var flagged = h.groupFrame(from: SessionID.random(), fill: 1).encoded()
         flagged[11] = 0x01
         r.send(unknownType, to: .only(onR))
