@@ -164,6 +164,8 @@ struct MapScreen: View {
                     // Larger text would fill the screen and squeeze the radar.
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .multilineTextAlignment(.center)
+                    // Always the whole sentence: wrap, never truncate.
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
