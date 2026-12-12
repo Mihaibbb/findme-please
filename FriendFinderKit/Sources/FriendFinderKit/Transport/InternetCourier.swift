@@ -200,7 +200,7 @@ final class InternetCourier: @unchecked Sendable {
     }
 
     private func handlePublishOwn(_ frame: MeshFrame) -> Bool {
-        guard isStarted, frame.header.type != .hello, let tag = frame.groupTag else {
+        guard isStarted, frame.header.type.isGroupFrame, let tag = frame.groupTag else {
             statusValue.counters.dropped += 1
             return false
         }
@@ -217,7 +217,8 @@ final class InternetCourier: @unchecked Sendable {
     }
 
     private func handleBridgeOffer(_ frame: MeshFrame) {
-        guard frame.header.type != .hello else { return }
+        // `hello` and announcement frames carry no group: they are never bridged.
+        guard frame.header.type.isGroupFrame else { return }
         guard isStarted, let tag = frame.groupTag else {
             statusValue.counters.dropped += 1
             return

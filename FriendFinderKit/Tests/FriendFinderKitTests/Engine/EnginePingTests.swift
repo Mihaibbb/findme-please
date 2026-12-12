@@ -28,6 +28,7 @@ final class PingEventReader {
 private func sender(_ event: FriendFinderEvent) -> FriendID {
     switch event {
     case .pingReceived(let from, _, _): return from
+    case .announcementReceived: preconditionFailure("not a ping")
     }
 }
 

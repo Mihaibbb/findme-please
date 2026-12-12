@@ -12,6 +12,10 @@ final class EngineNode {
     var internet: InMemoryInternet.Client?
     /// This node's crowd service; nil means no crowd counts.
     var crowd: InMemoryCrowdService?
+    /// This node's venue service; nil means no places and no backend announcements.
+    var venue: InMemoryVenueService?
+    /// Replaces the harness's configuration for this node when set.
+    var configuration: FriendFinderConfiguration?
     var engine: FriendFinderEngine!
 
     init(link: InMemoryLinkLayer, location: FakeLocationSource, store: InMemoryGroupStore, environment: FakeAppEnvironment) {
@@ -44,6 +48,8 @@ final class EngineHarness {
     let scheduler = ManualMeshScheduler()
     let clock = ManualWallClock()
     let configuration: FriendFinderConfiguration
+    /// The jitter every engine built from now on adds to its announcement re-send rounds.
+    var announcementJitter: TimeInterval = 0
     /// The internet the nodes built with `internet: true` share.
     let internet: InMemoryInternet
 
@@ -70,7 +76,9 @@ final class EngineHarness {
         battery: UInt8? = 80,
         store: InMemoryGroupStore = InMemoryGroupStore(),
         internet hasInternet: Bool = false,
-        crowd hasCrowd: Bool = false
+        crowd hasCrowd: Bool = false,
+        venue hasVenue: Bool = false,
+        configuration: FriendFinderConfiguration? = nil
     ) -> EngineNode {
         let node = EngineNode(
             link: network.makeNode(name: name),
@@ -84,6 +92,10 @@ final class EngineHarness {
         if hasCrowd {
             node.crowd = InMemoryCrowdService(clock: clock)
         }
+        if hasVenue {
+            node.venue = InMemoryVenueService(clock: clock)
+        }
+        node.configuration = configuration
         nodes.append(node)
         rebuildEngine(node)
         if let displayName {
@@ -94,18 +106,22 @@ final class EngineHarness {
 
     /// Builds a new engine on the node's fakes (the previous one must be released first).
     func rebuildEngine(_ node: EngineNode) {
+        var dependencies = FriendFinderEngine.Dependencies(
+            link: node.link,
+            location: node.location,
+            store: node.store,
+            environment: node.environment,
+            clock: clock,
+            scheduler: scheduler,
+            internet: node.internet,
+            crowd: node.crowd,
+            venue: node.venue
+        )
+        let jitter = announcementJitter
+        dependencies.announcementJitter = { jitter }
         let engine = FriendFinderEngine(
-            configuration: configuration,
-            dependencies: FriendFinderEngine.Dependencies(
-                link: node.link,
-                location: node.location,
-                store: node.store,
-                environment: node.environment,
-                clock: clock,
-                scheduler: scheduler,
-                internet: node.internet,
-                crowd: node.crowd
-            )
+            configuration: node.configuration ?? configuration,
+            dependencies: dependencies
         )
         network.addBarrier { [weak engine] in
             engine?.waitUntilIdle()
@@ -166,7 +182,7 @@ final class EngineHarness {
         }
     }
 
-    /// `settle()`, then waits for every engine's internet courier and crowd reporter to
+    /// `settle()`, then waits for every engine's internet courier, crowd reporter and venue sync to
     /// finish their calls, and
     /// again, until the hops that follow (a fetched frame ingested, a send it triggered,
     /// that send's upload) are done. Needed whenever a node has internet.
@@ -176,6 +192,7 @@ final class EngineHarness {
             for entry in engines {
                 await entry.engine?.waitUntilInternetIdle()
                 await entry.engine?.waitUntilCrowdIdle()
+                await entry.engine?.waitUntilVenueIdle()
             }
         }
         settle()

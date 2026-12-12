@@ -251,8 +251,24 @@ final class MeshRelay: @unchecked Sendable {
                 return
             }
             deduplicator.markProcessed(IngressLinkRegistry.messageID(for: frame))
+            if let contentID = IngressLinkRegistry.announcementContentID(for: frame) {
+                deduplicator.markProcessed(contentID)
+            }
             link.send(frame.encoded(), to: target)
             counterValues.sent += 1
+        }
+    }
+
+    /// Sends `hello` again on every open link (ttl 0), so neighbours keep counting this
+    /// phone in `recentSenderCount()`. The engine calls it every 30 s while this phone is in
+    /// no group and so sends nothing else. A repeated `hello` with an unchanged session
+    /// changes nothing on the other side but the count.
+    func repeatHello() {
+        perform {
+            guard isRunning else { return }
+            for id in openLinks.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
+                sendHello(on: id)
+            }
         }
     }
 
@@ -398,6 +414,14 @@ final class MeshRelay: @unchecked Sendable {
                scheduledRelays.cancel(messageID: messageID) {
                 Log.mesh.debug("relay cancelled (duplicate) type=\(frame.header.type.rawValue, privacy: .public) deg=\(degree, privacy: .public)")
             }
+            return
+        }
+        // Announcement parts are signed, so any phone may send the same part again in a fresh
+        // frame (WIRE_FORMAT §2). A part already seen, in whatever frame, is a duplicate:
+        // not delivered and not relayed, so re-sends never flood the mesh again.
+        if let contentID = IngressLinkRegistry.announcementContentID(for: frame),
+           deduplicator.isDuplicate(contentID) {
+            counterValues.duplicates += 1
             return
         }
 

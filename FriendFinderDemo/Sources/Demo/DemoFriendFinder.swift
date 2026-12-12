@@ -20,6 +20,18 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         var eventSubscribers: [UUID: AsyncStream<FriendFinderEvent>.Continuation] = [:]
         /// Flips sharing back when a pause or a resume was given an end.
         var sharingTimer: Task<Void, Never>?
+        /// Newest first; expired ones are filtered out when read.
+        var announcements: [Announcement] = []
+        var announcementSubscribers: [UUID: AsyncStream<[Announcement]>.Continuation] = [:]
+        var places: [DemoPlace] = []
+        var placeSubscribers: [UUID: AsyncStream<PlacesSnapshot>.Continuation] = [:]
+    }
+
+    /// A place as the fake keeps it; the count stays when the organizer edits the place.
+    private struct DemoPlace {
+        var id: String
+        var draft: PlaceDraft
+        var count: Int
     }
 
     private static let center = Coordinate(latitude: 44.4268, longitude: 26.1025)
@@ -35,6 +47,12 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     private static let downtownMe = Coordinate(latitude: 44.4355, longitude: 26.1025)
     /// How long after `ping` the demo reports a ping coming back, as a friend would.
     private static let pingEchoDelay: Duration = .seconds(4)
+    /// The organizer code that unlocks organizer mode in the demo.
+    static let organizerCode = "demo"
+    /// How long after launch the third announcement arrives.
+    static let announcementArrivalDelay: Duration = .seconds(20)
+    /// Anonymous phones in the whole demo venue; crowd cells and places count against it.
+    private static let venueTotal = 80
 
     /// A well-formed invite with a fixed, meaningless key. The demo never encrypts anything.
     static let demoInvitePayload = "ffk1:AUBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fBERlbW8"
@@ -55,12 +73,14 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     ///   - inGroup: Start already inside a group, running with every permission granted.
     ///   - hasFriends: Whether the canned friends are listed.
     ///   - scene: Which canned friends, and where I am.
+    ///   - announcesAfter: When "the organizer" sends the third announcement; `nil` never.
     ///   - preset: Adjusts the initial status last, for example to preview a banner state.
     init(
         name: String = "",
         inGroup: Bool = false,
         hasFriends: Bool = true,
         scene: Scene = .classic,
+        announcesAfter: Duration? = DemoFriendFinder.announcementArrivalDelay,
         preset: (inout FriendFinderStatus) -> Void = { _ in }
     ) {
         var status = FriendFinderStatus(displayName: name)
@@ -72,10 +92,26 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
             status.location = .whenInUse
             invite = Self.demoInvite
         }
+        status.crowdAvailable = true
+        status.venueAvailable = true
+        status.announcementsAvailable = true
         preset(&status)
         self.hasFriends = hasFriends
         self.scene = scene
-        state = State(status: status, invite: invite)
+        let now = Date()
+        state = State(
+            status: status,
+            invite: invite,
+            announcements: Self.initialAnnouncements(now: now),
+            places: Self.initialPlaces()
+        )
+        if let announcesAfter {
+            let arriving = Self.arrivingAnnouncement(now: now)
+            Task { [weak self] in
+                try? await Task.sleep(for: announcesAfter)
+                self?.receive(arriving)
+            }
+        }
     }
 
     // MARK: Lifecycle
@@ -165,11 +201,126 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         Self.ticking { now in Self.diagnostics(at: now) }
     }
 
-    /// The demo has no crowd service: one empty snapshot.
+    /// A fixed crowd layer around Piața Universității, refreshed every 30 s like the real one.
     var crowd: AsyncStream<CrowdSnapshot> {
         AsyncStream { continuation in
-            continuation.yield(.empty)
+            let task = Task {
+                while !Task.isCancelled {
+                    continuation.yield(Self.crowdSnapshot(at: Date()))
+                    try? await Task.sleep(for: .seconds(30))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    var announcements: AsyncStream<[Announcement]> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            lock.lock()
+            continuation.yield(Self.valid(state.announcements, at: Date()))
+            state.announcementSubscribers[id] = continuation
+            lock.unlock()
+            continuation.onTermination = { [weak self] _ in
+                guard let self else { return }
+                self.lock.lock()
+                self.state.announcementSubscribers[id] = nil
+                self.lock.unlock()
+            }
+        }
+    }
+
+    var places: AsyncStream<PlacesSnapshot> {
+        let id = UUID()
+        return AsyncStream { continuation in
+            lock.lock()
+            continuation.yield(Self.snapshot(of: state.places))
+            state.placeSubscribers[id] = continuation
+            lock.unlock()
+            continuation.onTermination = { [weak self] _ in
+                guard let self else { return }
+                self.lock.lock()
+                self.state.placeSubscribers[id] = nil
+                self.lock.unlock()
+            }
+        }
+    }
+
+    // MARK: Organizer mode
+
+    func unlockOrganizer(code: String) -> Bool {
+        guard code == Self.organizerCode else { return false }
+        update { $0.status.isOrganizer = true }
+        return true
+    }
+
+    func lockOrganizer() {
+        update { $0.status.isOrganizer = false }
+    }
+
+    /// Validates like the contract, then adds the announcement to the list; no event for it.
+    func sendAnnouncement(text: String, kind: AnnouncementKind, validMinutes: Int) async throws -> Announcement {
+        guard current({ $0.status.isOrganizer }) else { throw AnnouncementError.notOrganizer }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw AnnouncementError.emptyText }
+        guard trimmed.utf8.count <= Self.maximumAnnouncementBytes else { throw AnnouncementError.textTooLong }
+        guard (1...1440).contains(validMinutes) else { throw AnnouncementError.invalidDuration }
+        let issuedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        let announcement = Announcement(
+            id: UInt64.random(in: 1...UInt64.max),
+            kind: kind,
+            text: trimmed,
+            issuedAt: issuedAt,
+            expiresAt: issuedAt.addingTimeInterval(TimeInterval(validMinutes) * 60)
+        )
+        insert(announcement)
+        return announcement
+    }
+
+    func savePlace(_ draft: PlaceDraft, id: String?) async throws -> String {
+        guard current({ $0.status.isOrganizer }) else { throw VenueError.notOrganizer }
+        let valid = try draft.validated()
+        let placeID = id ?? String(format: "%016llx", UInt64.random(in: 1...UInt64.max))
+        changePlaces { places in
+            if let index = places.firstIndex(where: { $0.id == placeID }) {
+                places[index].draft = valid
+            } else {
+                places.append(DemoPlace(id: placeID, draft: valid, count: 0))
+            }
+        }
+        return placeID
+    }
+
+    func deletePlace(id: String) async throws {
+        guard current({ $0.status.isOrganizer }) else { throw VenueError.notOrganizer }
+        changePlaces { places in places.removeAll { $0.id == id } }
+    }
+
+    /// Plausible totals with an evening rise over the last hour.
+    func venueStats() async throws -> VenueStats {
+        let (isOrganizer, places, announcements) = current {
+            ($0.status.isOrganizer, $0.places.count, Self.valid($0.announcements, at: Date()).count)
+        }
+        guard isOrganizer else { throw VenueError.notOrganizer }
+        let now = Date()
+        let minute = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 60).rounded(.down) * 60)
+        let history = (0..<60).map { index -> VenueStats.Sample in
+            let minutesAgo = 59 - index
+            let rise = Double(index) / 59
+            let wobble = sin(Double(index) / 4) * 4
+            let tokens = Int((38 + rise * 42 + wobble).rounded())
+            return VenueStats.Sample(time: minute.addingTimeInterval(-Double(minutesAgo) * 60), activeTokens: max(0, tokens))
+        }
+        return VenueStats(
+            activeTokens: Self.venueTotal,
+            occupiedCells: Self.crowdCounts.count,
+            activeGroups: 23,
+            storedPackets: 1_412,
+            places: places,
+            announcements: announcements,
+            history: history,
+            fetchedAt: now
+        )
     }
 
     // MARK: Ping and sharing
@@ -203,15 +354,151 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         }
     }
 
-    /// Only remembered in the status: the demo has no crowd service.
+    /// Only remembered in the status: the demo sends nothing.
     func setCrowdSharing(_ on: Bool) {
         update { $0.status.isCrowdSharing = on }
+    }
+
+    // MARK: Demo controls
+
+    /// Changes what the status says about the internet, as a real phone losing signal would.
+    func setInternetReachable(_ reachable: Bool) {
+        update { $0.status.internetReachable = reachable }
+    }
+
+    /// "The organizer" sends an announcement of `kind` now: it joins the list and is reported
+    /// as received.
+    func announceNow(kind: AnnouncementKind) {
+        let now = Date().roundedDownToSecond
+        let text = kind == .urgent
+            ? "Intrarea de sud e închisă din cauza aglomerației. Folosește intrarea de nord, de pe Bulevardul Regina Elisabeta."
+            : "Apă gratuită la punctul medical, lângă intrarea de pe Bulevardul Regina Elisabeta."
+        receive(Announcement(
+            id: UInt64.random(in: 1...UInt64.max), kind: kind, text: text,
+            issuedAt: now, expiresAt: now.addingTimeInterval(45 * 60)
+        ))
     }
 
     // MARK: Unused in the demo
 
     func setMeetingPoint(_ point: Coordinate) {}
     func sendSOS() async {}
+
+    // MARK: Canned venue data
+
+    private static let maximumAnnouncementBytes = 304
+
+    private static func initialAnnouncements(now: Date) -> [Announcement] {
+        let schedule = Announcement(
+            id: 0x5C4E_D01E_0000_0001,
+            kind: .scheduleChange,
+            text: "Concertul de pe scena principală începe la 22:30, nu la 22:00.",
+            issuedAt: now.addingTimeInterval(-25 * 60).roundedDownToSecond,
+            expiresAt: now.addingTimeInterval(3 * 60 * 60).roundedDownToSecond
+        )
+        let weather = Announcement(
+            id: 0x5C4E_D01E_0000_0002,
+            kind: .weather,
+            text: "Ploaie puternică după ora 23:00. Corturile de lângă intrare rămân deschise.",
+            issuedAt: now.addingTimeInterval(-10 * 60).roundedDownToSecond,
+            expiresAt: now.addingTimeInterval(2 * 60 * 60).roundedDownToSecond
+        )
+        return [weather, schedule]
+    }
+
+    private static func arrivingAnnouncement(now: Date) -> Announcement {
+        let issuedAt = now.addingTimeInterval(20).roundedDownToSecond
+        return Announcement(
+            id: 0x5C4E_D01E_0000_0003,
+            kind: .information,
+            text: "Apă gratuită la punctul medical, lângă intrarea de pe Bulevardul Regina Elisabeta.",
+            issuedAt: issuedAt,
+            expiresAt: issuedAt.addingTimeInterval(60 * 60)
+        )
+    }
+
+    /// Six places within 400 m of Piața Universității, with every crowd level among them.
+    private static func initialPlaces() -> [DemoPlace] {
+        let me = downtownMe
+        func place(_ id: String, _ name: String, _ category: PlaceCategory, meters: Double, bearing: Double, radius: Int, count: Int) -> DemoPlace {
+            DemoPlace(
+                id: id,
+                draft: PlaceDraft(name: name, category: category, coordinate: offset(me, meters: meters, bearing: bearing), radiusMeters: radius),
+                count: count
+            )
+        }
+        return [
+            place("a000000000000001", "Scena principală", .stage, meters: 220, bearing: 20, radius: 60, count: 22),
+            place("a000000000000002", "Bar Universitate", .bar, meters: 120, bearing: 110, radius: 25, count: 12),
+            place("a000000000000003", "Food court", .restaurant, meters: 300, bearing: 200, radius: 40, count: 6),
+            place("a000000000000004", "Intrarea de nord", .entrance, meters: 380, bearing: 340, radius: 30, count: 4),
+            place("a000000000000005", "Toalete", .toilets, meters: 160, bearing: 260, radius: 15, count: 2),
+            place("a000000000000006", "Punct medical", .medical, meters: 250, bearing: 150, radius: 20, count: 0),
+        ]
+    }
+
+    private static func snapshot(of places: [DemoPlace]) -> PlacesSnapshot {
+        PlacesSnapshot(
+            places: places.map { place in
+                Place(
+                    id: place.id, name: place.draft.name, category: place.draft.category,
+                    coordinate: place.draft.coordinate, radiusMeters: place.draft.radiusMeters,
+                    count: place.count, total: venueTotal
+                )
+            },
+            total: venueTotal,
+            updatedAt: Date()
+        )
+    }
+
+    /// Fifteen cells, all four levels against a total of 80: offsets (rows, columns) from the
+    /// cell of Piața Universității, and counts.
+    private static let crowdCounts: [(row: Int, col: Int, count: Int)] = [
+        (4, 1, 22), (4, 2, 12), (-1, 2, 10), (3, 1, 6), (-5, -2, 5), (-3, 3, 5), (7, -2, 4),
+        (0, 0, 3), (1, -3, 2), (-2, -1, 2), (2, 3, 2), (5, 0, 1), (-4, 1, 1), (6, -3, 1), (0, 4, 1),
+    ]
+
+    private static func crowdSnapshot(at now: Date) -> CrowdSnapshot {
+        let origin = CrowdCell.containing(downtownMe)
+        let cells = crowdCounts.map { entry in
+            CrowdCellState(cell: CrowdCell(row: origin.row + entry.row, col: origin.col + entry.col), count: entry.count, total: venueTotal)
+        }
+        return CrowdSnapshot(cells: cells, total: venueTotal, updatedAt: now)
+    }
+
+    private static func valid(_ announcements: [Announcement], at date: Date) -> [Announcement] {
+        announcements.filter { $0.isValid(at: date) }
+    }
+
+    /// Adds an announcement from "the organizer" and reports it as received.
+    private func receive(_ announcement: Announcement) {
+        insert(announcement)
+        emit(.announcementReceived(announcement))
+    }
+
+    private func insert(_ announcement: Announcement) {
+        lock.lock()
+        state.announcements.removeAll { $0.id == announcement.id }
+        // Newest first; on a tie the later one goes first.
+        let index = state.announcements.firstIndex { $0.issuedAt <= announcement.issuedAt } ?? state.announcements.endIndex
+        state.announcements.insert(announcement, at: index)
+        let list = Self.valid(state.announcements, at: Date())
+        let subscribers = Array(state.announcementSubscribers.values)
+        lock.unlock()
+        for subscriber in subscribers { subscriber.yield(list) }
+    }
+
+    @discardableResult
+    private func changePlaces(_ change: (inout [DemoPlace]) -> Void) -> [DemoPlace] {
+        lock.lock()
+        change(&state.places)
+        let places = state.places
+        let subscribers = Array(state.placeSubscribers.values)
+        lock.unlock()
+        let snapshot = Self.snapshot(of: places)
+        for subscriber in subscribers { subscriber.yield(snapshot) }
+        return places
+    }
 
     // MARK: Canned data
 
@@ -379,5 +666,11 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         let subscribers = Array(state.statusSubscribers.values)
         lock.unlock()
         for subscriber in subscribers { subscriber.yield(status) }
+    }
+}
+
+private extension Date {
+    var roundedDownToSecond: Date {
+        Date(timeIntervalSince1970: timeIntervalSince1970.rounded(.down))
     }
 }

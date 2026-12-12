@@ -54,6 +54,8 @@
 	<string>$(FF_BACKEND_URL)</string>
 	<key>FFBackendKey</key>
 	<string>$(FF_BACKEND_KEY)</string>
+	<key>FFOrganizerPublicKey</key>
+	<string>$(FF_ORGANIZER_PUBKEY)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Allows plain HTTP to local network and .local hosts only, so a backend running on

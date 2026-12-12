@@ -10,6 +10,8 @@ enum CameraTarget: Equatable {
     case me
     /// Me and one friend.
     case friend(FriendID)
+    /// Me and one place.
+    case place(String)
 }
 
 /// Where to point the camera. Pure: map points in, map rectangle out.
@@ -27,7 +29,7 @@ enum MapFraming {
     }
 
     /// The coordinates a target is about.
-    static func coordinates(for target: CameraTarget, me: SelfState, places: [FriendPlace]) -> [Coordinate] {
+    static func coordinates(for target: CameraTarget, me: SelfState, places: [FriendPlace], spots: [PlaceSpot] = []) -> [Coordinate] {
         let mine = me.coordinate.map { [$0] } ?? []
         switch target {
         case .all:
@@ -36,13 +38,17 @@ enum MapFraming {
             return mine
         case let .friend(id):
             return mine + places.filter { $0.id == id }.compactMap(\.mapCoordinate)
+        case let .place(id):
+            return mine + spots.filter { $0.id == id }.map(\.place.coordinate)
         }
     }
 
     /// The rectangle that shows `target`; `nil` when there is nothing to show yet. `current` is the
     /// rectangle on screen now, whose size "Eu" keeps.
-    static func rect(for target: CameraTarget, me: SelfState, places: [FriendPlace], current: MKMapRect?) -> MKMapRect? {
-        let points = coordinates(for: target, me: me, places: places).map(point)
+    static func rect(
+        for target: CameraTarget, me: SelfState, places: [FriendPlace], spots: [PlaceSpot] = [], current: MKMapRect?
+    ) -> MKMapRect? {
+        let points = coordinates(for: target, me: me, places: places, spots: spots).map(point)
         guard let first = points.first else { return nil }
         if target == .me {
             let size = current.map { $0.size } ?? square(meters: defaultMeMeters, at: first).size
@@ -59,9 +65,30 @@ enum MapFraming {
         return centred.insetBy(dx: -width * padding, dy: -height * padding)
     }
 
+    /// True when `target` has a position to frame; a paused or position-less friend has none.
+    static func canFrame(_ target: CameraTarget, places: [FriendPlace], spots: [PlaceSpot]) -> Bool {
+        switch target {
+        case .all, .me: true
+        case let .friend(id): places.first { $0.id == id }?.mapCoordinate != nil
+        case let .place(id): spots.contains { $0.id == id }
+        }
+    }
+
     /// True when every coordinate of `target` lies inside `visible`.
-    static func isShowing(_ target: CameraTarget, me: SelfState, places: [FriendPlace], in visible: MKMapRect) -> Bool {
-        coordinates(for: target, me: me, places: places).allSatisfy { visible.contains(point($0)) }
+    static func isShowing(
+        _ target: CameraTarget, me: SelfState, places: [FriendPlace], spots: [PlaceSpot] = [], in visible: MKMapRect
+    ) -> Bool {
+        coordinates(for: target, me: me, places: places, spots: spots).allSatisfy { visible.contains(point($0)) }
+    }
+
+    /// The part of `rect` (the whole map view) that the bars, the card and the panel do not
+    /// cover, given the map's safe-area insets and its height inside them, in points.
+    static func uncovered(_ rect: MKMapRect, top: CGFloat, bottom: CGFloat, innerHeight: CGFloat) -> MKMapRect {
+        let full = Double(innerHeight + top + bottom)
+        guard full > 0, innerHeight > 0 else { return rect }
+        let topShare = Double(top) / full
+        let keptShare = Double(innerHeight) / full
+        return MKMapRect(x: rect.minX, y: rect.minY + rect.height * topShare, width: rect.width, height: rect.height * keptShare)
     }
 
     private static func square(meters: Double, at center: MKMapPoint) -> MKMapRect {
@@ -70,27 +97,39 @@ enum MapFraming {
     }
 }
 
-/// Apple Maps with me, my friends and a straight line to the selected one. North stays up (no
-/// rotation, no tilt), like the radar, so the heading cone and directions read the same in both.
+/// Apple Maps with the crowd layer, the organizer's places, my friends, me, and a straight line to
+/// what is selected. North stays up (no rotation, no tilt), like the radar, so the heading cone and
+/// directions read the same in both.
+///
+/// Layers, bottom to top: crowd cells, the line, friends' discs and place pins (MapKit
+/// annotations), my dot, then every name label. The labels are drawn over the map, not as
+/// annotations, so no disc and not my dot can ever cover a name.
 ///
 /// Privacy: the map only draws. It never asks MapKit for directions, addresses, search or
 /// Look Around, and never shows MapKit's own location dot, because each of those sends a position
 /// to a service or makes the app use location itself. Positions come from the package only.
 struct FriendMapView: View {
     let me: SelfState
+    let heading: HeadingState
     let places: [FriendPlace]
-    @Binding var selection: FriendID?
+    let spots: [PlaceSpot]
+    /// Cells to draw, already without the quiet ones; empty hides the layer.
+    let crowdCells: [CrowdCellState]
+    let selection: MapSelection?
+    let onSelect: (MapSelection?) -> Void
     @Binding var position: MapCameraPosition
     /// The person panned or zoomed.
     let onUserMovedCamera: () -> Void
-    /// The camera settled; gives the rectangle now on screen.
+    /// The camera settled; gives the rectangle on screen that nothing covers.
     let onCameraSettled: (MKMapRect) -> Void
 
     /// A position is drawn with its accuracy circle only when it is this vague, in metres.
     private static let accuracyCircleThreshold = 15.0
 
-    /// The camera while it moves, read only by the "me" overlay, so a pan redraws that alone.
+    /// The camera while it moves, read only by the overlays, so a pan redraws those alone.
     @State private var liveCamera = LiveCamera()
+    @State private var insets = EdgeInsets()
+    @State private var innerHeight: CGFloat = 0
 
     var body: some View {
         MapReader { proxy in
@@ -99,14 +138,23 @@ struct FriendMapView: View {
                     // Me is drawn over the map rather than as an annotation: MapKit stacks
                     // annotations by latitude, and a friend just south of me would hide my dot.
                     if let mine = me.coordinate {
-                        MeOverlay(proxy: proxy, camera: liveCamera, coordinate: Self.location(mine), heading: me.headingDegrees)
+                        MeOverlay(proxy: proxy, camera: liveCamera, coordinate: Self.location(mine), heading: heading)
                     }
                 }
+                .overlay {
+                    LabelOverlay(proxy: proxy, camera: liveCamera, labels: labels)
+                }
         }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { innerHeight = $0 }
     }
 
     private var map: some View {
-        Map(position: $position, interactionModes: [.pan, .zoom], selection: $selection) {
+        Map(position: $position, interactionModes: [.pan, .zoom], selection: Binding(get: { selection }, set: { onSelect($0) })) {
+            ForEach(crowdCells) { state in
+                MapPolygon(coordinates: state.cell.corners.map(Self.location))
+                    .foregroundStyle(CrowdStyle.color(state.level).opacity(CrowdStyle.fillOpacity(state.level)))
+            }
             if let line = selectedLine {
                 // A straight line, not a walking route: a route would have to be asked from
                 // Apple's servers with both positions, and no position leaves the phone in the clear.
@@ -114,6 +162,13 @@ struct FriendMapView: View {
                     .stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 8, lineCap: .round))
                 MapPolyline(coordinates: line.coordinates)
                     .stroke(line.color, style: StrokeStyle(lineWidth: 4, lineCap: .butt, dash: [10, 7]))
+            }
+            ForEach(spots) { spot in
+                Annotation(spot.place.name, coordinate: Self.location(spot.place.coordinate), anchor: .center) {
+                    PlacePin(spot: spot, isSelected: selection == .place(spot.id), heading: heading)
+                }
+                .annotationTitles(.hidden)
+                .tag(MapSelection.place(spot.id))
             }
             ForEach(places.filter { $0.mapCoordinate != nil }) { place in
                 if let coordinate = place.mapCoordinate {
@@ -123,10 +178,10 @@ struct FriendMapView: View {
                             .stroke(place.color.opacity(0.45), lineWidth: 1)
                     }
                     Annotation(place.name, coordinate: Self.location(coordinate), anchor: .center) {
-                        FriendMarker(place: place, isSelected: selection == place.id, heading: me.headingDegrees)
+                        FriendMarker(place: place, isSelected: selection == .friend(place.id), heading: heading)
                     }
                     .annotationTitles(.hidden)
-                    .tag(place.id)
+                    .tag(MapSelection.friend(place.id))
                 }
             }
             if let mine = me.coordinate {
@@ -139,25 +194,52 @@ struct FriendMapView: View {
         }
         .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls { MapScaleView() }
-        .onMapCameraChange(frequency: .onEnd) { context in onCameraSettled(context.rect) }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            onCameraSettled(MapFraming.uncovered(context.rect, top: insets.top, bottom: insets.bottom, innerHeight: innerHeight))
+        }
         .onMapCameraChange(frequency: .continuous) { context in liveCamera.camera = context.camera }
         .onChange(of: position.positionedByUser) { _, byUser in
             if byUser { onUserMovedCamera() }
         }
     }
 
-    private var selectedLine: (coordinates: [CLLocationCoordinate2D], color: Color)? {
-        guard let id = selection, let mine = me.coordinate,
-              let place = places.first(where: { $0.id == id }), let target = place.mapCoordinate else { return nil }
-        return ([Self.location(mine), Self.location(target)], place.color)
+    /// Every friend's name, and the selected place's, for the label layer.
+    private var labels: [MapLabel] {
+        var result = places.compactMap { place -> MapLabel? in
+            guard let coordinate = place.mapCoordinate else { return nil }
+            return MapLabel(
+                id: .friend(place.id), coordinate: Self.location(coordinate), offset: FriendMarker.labelOffset,
+                content: AnyView(FriendNameLabel(place: place, isSelected: selection == .friend(place.id)))
+            )
+        }
+        if case let .place(id) = selection, let spot = spots.first(where: { $0.id == id }) {
+            result.append(MapLabel(
+                id: .place(id), coordinate: Self.location(spot.place.coordinate), offset: PlacePin.size * 0.6 + 4,
+                content: AnyView(PlaceNameLabel(spot: spot))
+            ))
+        }
+        // The selected one last, so its name is on top of the others.
+        return result.sorted { ($0.id == selection ? 1 : 0) < ($1.id == selection ? 1 : 0) }
     }
 
-    private static func location(_ coordinate: Coordinate) -> CLLocationCoordinate2D {
+    private var selectedLine: (coordinates: [CLLocationCoordinate2D], color: Color)? {
+        guard let selection, let mine = me.coordinate else { return nil }
+        switch selection {
+        case let .friend(id):
+            guard let place = places.first(where: { $0.id == id }), let target = place.mapCoordinate else { return nil }
+            return ([Self.location(mine), Self.location(target)], place.currentColor(at: Date()))
+        case let .place(id):
+            guard let spot = spots.first(where: { $0.id == id }) else { return nil }
+            return ([Self.location(mine), Self.location(spot.place.coordinate)], spot.color)
+        }
+    }
+
+    fileprivate static func location(_ coordinate: Coordinate) -> CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
     }
 }
 
-/// The latest camera, observed only by `MeOverlay`.
+/// The latest camera, observed only by the overlays.
 @MainActor @Observable
 private final class LiveCamera {
     var camera: MapCamera?
@@ -168,7 +250,7 @@ private struct MeOverlay: View {
     let proxy: MapProxy
     let camera: LiveCamera
     let coordinate: CLLocationCoordinate2D
-    let heading: Double?
+    let heading: HeadingState
 
     var body: some View {
         // Reading the camera makes this view follow every move of the map.
@@ -183,6 +265,38 @@ private struct MeOverlay: View {
     }
 }
 
+/// A name drawn under a marker, in the label layer.
+private struct MapLabel: Identifiable {
+    let id: MapSelection
+    let coordinate: CLLocationCoordinate2D
+    /// From the marker's centre to the top of the label, in points.
+    let offset: CGFloat
+    let content: AnyView
+}
+
+/// The names, over the map and over my dot, each under its marker.
+private struct LabelOverlay: View {
+    let proxy: MapProxy
+    let camera: LiveCamera
+    let labels: [MapLabel]
+
+    var body: some View {
+        _ = camera.camera
+        return GeometryReader { _ in
+            ForEach(labels) { label in
+                if let point = proxy.convert(label.coordinate, to: .local) {
+                    label.content
+                        // The label's top edge sits `offset` below the marker's centre.
+                        .frame(width: 260, height: 80, alignment: .top)
+                        .position(x: point.x, y: point.y + label.offset + 40)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct FriendMapPreview: View {
     @State private var model = AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown))
     @State private var position = MapCameraPosition.region(MKCoordinateRegion(
@@ -193,8 +307,12 @@ private struct FriendMapPreview: View {
     var body: some View {
         FriendMapView(
             me: model.me,
+            heading: model.heading,
             places: FriendPlaces.make(friends: model.friends, me: model.me),
-            selection: $model.selectedFriend,
+            spots: PlaceSpot.make(model.venue, me: model.me),
+            crowdCells: CrowdStyle.drawnCells(model.crowd),
+            selection: model.selection,
+            onSelect: { model.select($0) },
             position: $position,
             onUserMovedCamera: {},
             onCameraSettled: { _ in }

@@ -37,9 +37,16 @@ enum MeshFrameType: UInt8, Sendable, CaseIterable {
     case position = 0x10
     case profile = 0x11
     case ping = 0x12
+    /// One signed organizer announcement part (WIRE_FORMAT §2 and §11). No group tag.
+    case announcement = 0x30
 
     /// Frames whose payload starts with a `GroupTag` followed by a sealed box.
-    var isGroupFrame: Bool { self != .hello }
+    var isGroupFrame: Bool {
+        switch self {
+        case .position, .profile, .ping: return true
+        case .hello, .announcement: return false
+        }
+    }
 }
 
 struct MeshFrameHeader: Equatable, Sendable {

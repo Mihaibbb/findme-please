@@ -29,6 +29,8 @@ final class Node: @unchecked Sendable {
     private var linksSeen: Set<String> = []
     private var pingsReceived = 0
     private var lastCrowd = CrowdSnapshot.empty
+    private var lastPlaces = PlacesSnapshot.empty
+    private var announcementsReceived = 0
     private var finished = false
 
     init(options: Options) {
@@ -53,6 +55,7 @@ final class Node: @unchecked Sendable {
         }
         let internet: (any InternetTransport)?
         var crowd: (any CrowdService)?
+        var venue: (any VenueService)?
         switch options.internet {
         case .none: internet = nil
         case .nostr: internet = NostrInternetTransport()
@@ -61,13 +64,18 @@ final class Node: @unchecked Sendable {
             let backend = BackendConfiguration(baseURL: url, apiKey: options.backendKey)
             internet = HTTPInternetTransport(configuration: backend)
             crowd = HTTPCrowdService(configuration: backend)
+            venue = HTTPVenueService(configuration: backend)
         }
+        var configuration = FriendFinderConfiguration()
+        // Without --organizer-pubkey, a node given the code trusts the code's own key.
+        configuration.organizerPublicKeyHex = options.organizerPublicKeyHex
+            ?? options.organizerCode.map { OrganizerCredentials(code: $0).publicKeyHex }
         let timerQueue = DispatchQueue(label: "app.findme.FriendFinderKit.timers", qos: .utility)
         let store: GroupStore = options.statePath.map {
             JSONFileGroupStore(url: URL(fileURLWithPath: $0))
         } ?? MemoryGroupStore()
         engine = FriendFinderEngine(
-            configuration: FriendFinderConfiguration(),
+            configuration: configuration,
             dependencies: FriendFinderEngine.Dependencies(
                 link: link,
                 location: FixedLocationSource(coordinate: here),
@@ -76,7 +84,8 @@ final class Node: @unchecked Sendable {
                 clock: SystemWallClock(),
                 scheduler: DispatchMeshScheduler(queue: timerQueue),
                 internet: internet,
-                crowd: crowd
+                crowd: crowd,
+                venue: venue
             )
         )
     }
@@ -122,6 +131,12 @@ final class Node: @unchecked Sendable {
         }
         // Like sharing, the crowd consent of an earlier run does not carry over.
         engine.setCrowdSharing(options.crowdShare)
+        // Nor does organizer mode: only --organizer-code unlocks it.
+        engine.lockOrganizer()
+        if let code = options.organizerCode, !engine.unlockOrganizer(code: code) {
+            Diagnostic.print("the organizer code does not match the organizer public key")
+            exit(64)
+        }
 
         let status = engine.currentStatus()
         emit("started", [
@@ -134,7 +149,10 @@ final class Node: @unchecked Sendable {
             ("bluetoothEnabled", .bool(options.bluetooth)),
             ("internet", .string(options.internet.rawValue)),
             ("crowdAvailable", .bool(status.crowdAvailable)),
-            ("crowdSharing", .bool(status.isCrowdSharing))
+            ("crowdSharing", .bool(status.isCrowdSharing)),
+            ("announcementsAvailable", .bool(status.announcementsAvailable)),
+            ("venueAvailable", .bool(status.venueAvailable)),
+            ("organizer", .bool(status.isOrganizer))
         ])
         if let invite {
             // Prints the group key: acceptable only because this is a throwaway test group.
@@ -156,6 +174,13 @@ final class Node: @unchecked Sendable {
                 self.queue.async { self.crowdChanged(snapshot) }
             }
         }
+        let places = engine.places
+        Task { [weak self] in
+            for await snapshot in places {
+                guard let self else { return }
+                self.queue.async { self.placesChanged(snapshot) }
+            }
+        }
         Task {
             do {
                 try await engine.start()
@@ -171,6 +196,9 @@ final class Node: @unchecked Sendable {
         }
         if let pauseAfter = options.pauseAfter {
             addTimer(once: pauseAfter) { $0.pause() }
+        }
+        if options.announceText != nil {
+            addTimer(once: options.announceAfter) { $0.announce() }
         }
         if let pingEvery = options.pingEvery {
             addTimer(every: pingEvery, initialDelay: pingEvery) { $0.pingFriends() }
@@ -322,9 +350,21 @@ final class Node: @unchecked Sendable {
                 ("ownPackets", .int(counters.ownPackets)),
                 ("sourceUpgrades", .int(counters.sourceUpgrades)),
                 ("pingsForOthers", .int(counters.pingsForOthers)),
-                ("pingEvents", .int(counters.pingEvents))
+                ("pingEvents", .int(counters.pingEvents)),
+                ("stalePings", .int(counters.stalePings))
             ])),
             ("internet", engine.currentInternetStatus().map(Self.internetCounters) ?? .null),
+            ("announcements", Self.announcementCounters(engine.currentAnnouncementCounters())),
+            ("venue", engine.currentVenueCounters().map { counters in
+                .object([
+                    ("placesFetches", .int(counters.placesFetches)),
+                    ("placesFailures", .int(counters.placesFailures)),
+                    ("announcementFetches", .int(counters.announcementFetches)),
+                    ("announcementFailures", .int(counters.announcementFailures)),
+                    ("uploadsDone", .int(counters.uploadsDone)),
+                    ("uploadFailures", .int(counters.uploadFailures))
+                ])
+            } ?? .null),
             ("nearbyPhoneCount", .int(engine.currentStatus().nearbyPhoneCount)),
             ("crowd", engine.currentCrowdCounters().map { counters in
                 .object([
@@ -352,6 +392,19 @@ final class Node: @unchecked Sendable {
                     ("level", .string(String(describing: state.level)))
                 ])
             }))
+        ])
+    }
+
+    private static func announcementCounters(_ counters: FriendFinderEngine.AnnouncementCounters) -> JSON {
+        .object([
+            ("completed", .int(counters.completed)),
+            ("stored", .int(counters.stored)),
+            ("duplicates", .int(counters.duplicates)),
+            ("invalid", .int(counters.invalid)),
+            ("ignoredWithoutKey", .int(counters.ignoredWithoutKey)),
+            ("rejected", .int(counters.rejected)),
+            ("rounds", .int(counters.rounds)),
+            ("framesSent", .int(counters.framesSent))
         ])
     }
 
@@ -396,7 +449,70 @@ final class Node: @unchecked Sendable {
                 ("from", .string(from.description)),
                 ("ageS", .number(Date().timeIntervalSince(at), decimals: 1))
             ])
+        case .announcementReceived(let announcement):
+            announcementsReceived += 1
+            emit("announcement", Self.announcementFields(announcement, showText: options.showText))
         }
+    }
+
+    /// No text unless `showText` (`--show-text`): the text is test data, but stays off by default.
+    private static func announcementFields(_ announcement: Announcement, showText: Bool) -> [(String, JSON)] {
+        var fields: [(String, JSON)] = [
+            ("id", .string(announcement.idHex)),
+            ("kind", .int(Int(announcement.kind.rawValue))),
+            ("ageS", .number(Date().timeIntervalSince(announcement.issuedAt), decimals: 1)),
+            ("textLength", .int(announcement.text.utf8.count))
+        ]
+        if showText {
+            fields.append(("text", .string(announcement.text)))
+        }
+        return fields
+    }
+
+    /// `--announce`: signs and sends the announcement. Never prints the code.
+    private func announce() {
+        guard let text = options.announceText else { return }
+        let kind = AnnouncementKind(rawValue: options.announceKind) ?? .information
+        let minutes = options.announceValidMinutes
+        let engine = self.engine
+        Task { [weak self] in
+            let fields: [(String, JSON)]
+            let event: String
+            do {
+                let sent = try await engine.sendAnnouncement(text: text, kind: kind, validMinutes: minutes)
+                event = "announcementSent"
+                fields = [
+                    ("id", .string(sent.idHex)),
+                    ("kind", .int(Int(sent.kind.rawValue))),
+                    ("validMinutes", .int(minutes)),
+                    ("textLength", .int(sent.text.utf8.count))
+                ]
+            } catch {
+                event = "announcementFailed"
+                fields = [("error", .string(String(describing: error)))]
+            }
+            guard let self else { return }
+            self.queue.async { self.emit(event, fields) }
+        }
+    }
+
+    /// The places changed. Never a place name: its length only (names are the organizer's
+    /// test data, but the output stays content-free like everything else).
+    private func placesChanged(_ snapshot: PlacesSnapshot) {
+        guard !finished, snapshot.places != lastPlaces.places || snapshot.total != lastPlaces.total else { return }
+        lastPlaces = snapshot
+        emit("places", [
+            ("count", .int(snapshot.places.count)),
+            ("total", .int(snapshot.total)),
+            ("top", .array(snapshot.places.prefix(5).map { place in
+                .object([
+                    ("nameLength", .int(place.name.count)),
+                    ("category", .string(place.category.rawValue)),
+                    ("count", .int(place.count)),
+                    ("level", .string(String(describing: place.level)))
+                ])
+            }))
+        ])
     }
 
     private func pause() {
@@ -436,6 +552,7 @@ final class Node: @unchecked Sendable {
             ("friendsSeen", .int(friendSnapshots.count)),
             ("decryptFailures", .int(counters.decryptFailures)),
             ("pingsReceived", .int(pingsReceived)),
+            ("announcementsReceived", .int(announcementsReceived)),
             ("bluetoothEverReady", .bool(bluetoothEverReady)),
             ("exitCode", .int(Int(exitCode)))
         ])

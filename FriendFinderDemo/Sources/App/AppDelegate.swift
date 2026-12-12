@@ -1,3 +1,4 @@
+import FriendFinderKit
 import UIKit
 
 /// Creates the engine synchronously at launch, so Bluetooth and location state restoration
@@ -36,13 +37,27 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   location or network is used, and the real app's settings are left alone.
 /// - `-FFDemoView map|radar`: preselects the view, as if the person had touched the switch.
 /// - `-FFDemoSelect <n>`: selects the n-th friend of the panel (0 is the nearest).
-/// - `-FFDemoPanel expanded`: opens the friends list.
-/// - `-FFDemoOffline YES`: reports no internet, so the app picks the radar by itself.
+/// - `-FFDemoSelectPlace <n>`: selects the n-th place (0 is the busiest).
+/// - `-FFDemoPanel expanded`: opens the panel's whole list.
+/// - `-FFDemoSegment places`: shows the "Locuri" list in the panel.
+/// - `-FFDemoOffline YES`: the internet works at launch and is lost 2 s later, so the app moves
+///   to the radar by itself and explains why.
+/// - `-FFDemoConsent YES`: shows the crowd consent card, as on the first visit; without it the
+///   card counts as already shown.
+/// - `-FFDemoBanner urgent|info`: an announcement of that kind arrives 2 s after launch.
+/// - `-FFDemoAnnouncements YES`: opens the announcements list.
+/// - `-FFDemoNoVenue YES`: no backend: no crowd layer, places or announcements.
 struct DemoLaunch {
     var view: MapViewKind?
     var selectIndex: Int?
+    var selectPlaceIndex: Int?
     var panelExpanded = false
+    var placesSegment = false
     var offline = false
+    var consent = false
+    var banner: AnnouncementKind?
+    var announcements = false
+    var noVenue = false
 
     static func fromArguments(_ defaults: UserDefaults = .standard) -> DemoLaunch? {
         guard defaults.bool(forKey: "FFDemoData") else { return nil }
@@ -55,8 +70,20 @@ struct DemoLaunch {
         if defaults.object(forKey: "FFDemoSelect") != nil {
             launch.selectIndex = defaults.integer(forKey: "FFDemoSelect")
         }
+        if defaults.object(forKey: "FFDemoSelectPlace") != nil {
+            launch.selectPlaceIndex = defaults.integer(forKey: "FFDemoSelectPlace")
+        }
         launch.panelExpanded = defaults.string(forKey: "FFDemoPanel") == "expanded"
+        launch.placesSegment = defaults.string(forKey: "FFDemoSegment") == "places"
         launch.offline = defaults.bool(forKey: "FFDemoOffline")
+        launch.consent = defaults.bool(forKey: "FFDemoConsent")
+        switch defaults.string(forKey: "FFDemoBanner") {
+        case "urgent": launch.banner = .urgent
+        case "info": launch.banner = .information
+        default: break
+        }
+        launch.announcements = defaults.bool(forKey: "FFDemoAnnouncements")
+        launch.noVenue = defaults.bool(forKey: "FFDemoNoVenue")
         return launch
     }
 
@@ -66,25 +93,61 @@ struct DemoLaunch {
         let defaults = UserDefaults(suiteName: "ff.demo") ?? .standard
         // The permissions screen and the notification prompt would cover the screenshots.
         defaults.set(true, forKey: "ff.permissionsCompleted")
-        let finder = DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown) {
-            $0.internetReachable = !offline
+        defaults.set(!consent, forKey: "ff.crowdConsentAsked")
+        let noVenue = noVenue
+        // The third canned announcement would put a banner on every screenshot after 20 s.
+        let finder = DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown, announcesAfter: nil) {
+            $0.internetReachable = true
             $0.location = .always
+            $0.nearbyPhoneCount = 14
+            if noVenue {
+                $0.crowdAvailable = false
+                $0.venueAvailable = false
+                $0.announcementsAvailable = false
+            }
         }
         return AppModel(finder: finder, defaults: defaults)
     }
 
-    /// Applies the view, panel and selection. The selection waits for the first friends and position.
+    /// Applies the view, panel, selection and the timed events. The selection waits for the
+    /// first friends, places and position.
     @MainActor
     func prepare(_ model: AppModel) {
         model.chosenView = view
-        model.friendsPanelExpanded = panelExpanded
-        guard let selectIndex else { return }
+        model.panelExpanded = panelExpanded
+        if placesSegment { model.panelSegment = .places }
+        let demo = model.finder as? DemoFriendFinder
+        if offline {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                demo?.setInternetReachable(false)
+            }
+        }
+        if let banner {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                demo?.announceNow(kind: banner)
+            }
+        }
+        if announcements {
+            Task { @MainActor [weak model] in
+                try? await Task.sleep(for: .seconds(1))
+                model?.showsAnnouncements = true
+            }
+        }
+        guard selectIndex != nil || selectPlaceIndex != nil else { return }
         Task { @MainActor [weak model] in
             for _ in 0..<50 {
                 guard let model else { return }
-                if !model.friends.isEmpty, model.me.coordinate != nil {
-                    let places = FriendPlaces.make(friends: model.friends, me: model.me)
-                    if places.indices.contains(selectIndex) { model.selectedFriend = places[selectIndex].id }
+                if !model.friends.isEmpty, model.me.coordinate != nil, selectPlaceIndex == nil || !model.venue.places.isEmpty {
+                    // A moment for the map to lay out, as when a person taps.
+                    try? await Task.sleep(for: .seconds(1.5))
+                    if let selectIndex {
+                        let places = FriendPlaces.make(friends: model.friends, me: model.me)
+                        if places.indices.contains(selectIndex) { model.select(.friend(places[selectIndex].id)) }
+                    } else if let selectPlaceIndex, model.venue.places.indices.contains(selectPlaceIndex) {
+                        model.select(.place(model.venue.places[selectPlaceIndex].id))
+                    }
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(100))

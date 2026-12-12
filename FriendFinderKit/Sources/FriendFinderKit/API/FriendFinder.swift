@@ -48,7 +48,10 @@ public protocol FriendFinder: AnyObject, Sendable {
     ///
     /// `pingReceived` arrives when a friend pings this device, at most once per friend per
     /// 10 seconds, with the friend's name as known so far (empty when no profile has
-    /// arrived yet). Events are not replayed to a stream opened later.
+    /// arrived yet); a ping sent more than 30 seconds before it arrives is ignored.
+    /// `announcementReceived` arrives once per organizer announcement, when it becomes
+    /// complete and verified on this device (never for one this device sent). Events are not
+    /// replayed to a stream opened later.
     var events: AsyncStream<FriendFinderEvent> { get }
 
     /// Permissions, connectivity and group status. A new stream on each access.
@@ -98,7 +101,73 @@ public protocol FriendFinder: AnyObject, Sendable {
     /// sharing with friends does not stop crowd reports, and turning crowd sharing off does
     /// not pause position sharing. Without a crowd service the choice is still remembered
     /// (`FriendFinderStatus.isCrowdSharing`) but nothing is sent.
+    ///
+    /// Turning it off stops the reports, not the counts: with a crowd service, the counts for
+    /// `crowd` are fetched around this device's current grid cell whatever this setting is,
+    /// so the crowd service sees that cell (without a token, from this device's IP address)
+    /// about every 30 seconds while the finder runs and location is permitted.
     func setCrowdSharing(_ on: Bool)
+
+    /// Organizer announcements valid now, newest first. A new stream on each access; it yields
+    /// the current list first, then each change.
+    ///
+    /// An announcement is shown only when it is complete and its signature verifies against
+    /// `FriendFinderConfiguration.organizerPublicKeyHex`; anything else is dropped. They arrive
+    /// over Bluetooth, phone to phone, and through the venue service when there is one. An
+    /// announcement leaves the list when it expires. Without an organizer public key it stays
+    /// empty (`FriendFinderStatus.announcementsAvailable` is false).
+    var announcements: AsyncStream<[Announcement]> { get }
+
+    /// The organizer's places with how crowded each is. A new stream on each access; it yields
+    /// the current snapshot first, then each change.
+    ///
+    /// Places come from the `VenueService` given to `FriendFinderFactory.make(venue:)`; they
+    /// need the backend. It yields `PlacesSnapshot.empty` until the first successful fetch,
+    /// and always without a venue service (`FriendFinderStatus.venueAvailable` is false).
+    var places: AsyncStream<PlacesSnapshot> { get }
+
+    /// Unlocks organizer mode with the organizer's secret code.
+    ///
+    /// Returns true when the public key derived from `code` equals
+    /// `FriendFinderConfiguration.organizerPublicKeyHex`; false otherwise, and always false
+    /// without a configured key. The unlocked state is remembered across launches until
+    /// `lockOrganizer()`, and shows as `FriendFinderStatus.isOrganizer`. The code is never
+    /// logged or sent anywhere.
+    func unlockOrganizer(code: String) -> Bool
+
+    /// Leaves organizer mode and forgets the stored organizer credentials on this phone.
+    func lockOrganizer()
+
+    /// Signs and sends an organizer announcement to every phone, over Bluetooth and, when there
+    /// is a venue service, through the backend.
+    ///
+    /// The returned announcement is not delivered as `FriendFinderEvent.announcementReceived`
+    /// on this phone, but it appears in `announcements`.
+    /// - Parameters:
+    ///   - text: Trimmed of surrounding whitespace; at most 304 UTF-8 bytes.
+    ///   - kind: What it is about.
+    ///   - validMinutes: How long it is shown, 1...1440 minutes.
+    /// - Throws: `AnnouncementError.notOrganizer` unless organizer mode is unlocked;
+    ///   `.emptyText`, `.textTooLong` (over 304 UTF-8 bytes), `.invalidDuration` (outside
+    ///   1...1440).
+    func sendAnnouncement(text: String, kind: AnnouncementKind, validMinutes: Int) async throws -> Announcement
+
+    /// Creates (`id == nil`) or replaces the place `id`. Organizer only; needs the backend.
+    /// - Returns: The place id, 16 lowercase hex characters.
+    /// - Throws: `VenueError.notOrganizer` unless organizer mode is unlocked;
+    ///   `.invalidPlace` when `PlaceDraft.validated()` refuses the draft; `.unavailable` with no
+    ///   venue service or when the backend cannot be reached.
+    func savePlace(_ draft: PlaceDraft, id: String?) async throws -> String
+
+    /// Deletes the place `id`. Organizer only; needs the backend.
+    /// - Throws: `VenueError.notOrganizer`, `.unavailable` as for `savePlace(_:id:)`.
+    func deletePlace(id: String) async throws
+
+    /// Anonymous totals for the organizer's dashboard: the organizer sees totals, never people.
+    /// Organizer only; needs the backend.
+    /// - Throws: `VenueError.notOrganizer` unless organizer mode is unlocked; `.unavailable`
+    ///   with no venue service or when the backend cannot be reached.
+    func venueStats() async throws -> VenueStats
 
     /// Sets a meeting point for the group.
     /// Out of scope for the demo: not implemented, and calling it does nothing.

@@ -1,35 +1,58 @@
 import FriendFinderKit
 import SwiftUI
 
-/// One friend in the expanded panel: freshness dot, name, and distance with age or the reason
-/// there is no position.
+/// One friend in the panel, as in Find My: the avatar, the name, the distance and "acum X", and
+/// the freshness in words when the position is not live.
 struct FriendRow: View {
-    let friend: FriendState
-    let me: SelfState
+    let place: FriendPlace
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            let now = timeline.date
+            let freshness = place.friend.isPaused ? nil : place.friend.freshness(at: now)
             HStack(spacing: 12) {
-                FreshnessDot(freshness: friend.isPaused ? nil : friend.freshness(at: timeline.date))
+                AvatarDisc(initials: place.initials, color: place.color, isOld: freshness == .old || freshness == nil, size: 44)
+                    .opacity(freshness == .recent ? 0.7 : 1)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(friend.name.isEmpty ? Strings.unnamedFriend : friend.name).font(.headline)
-                    Text(detail(now: timeline.date)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(place.name)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Text(detail(now: now))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if let words = freshnessWords(freshness) {
+                        Text(words)
+                            .font(.footnote)
+                            .foregroundStyle(freshness == .old ? Color.red : .secondary)
+                    }
                 }
+                Spacer(minLength: 0)
             }
+            .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
     }
 
+    /// "180 m · acum 20 s", or why there is no position.
     private func detail(now: Date) -> String {
         // A paused friend has no position worth showing, however old the last one is.
-        if friend.isPaused { return Strings.paused }
-        guard let coordinate = friend.coordinate, let updatedAt = friend.updatedAt else {
+        if place.friend.isPaused { return Strings.paused }
+        guard place.friend.coordinate != nil, let updatedAt = place.friend.updatedAt else {
             return Strings.noPosition
         }
         let age = Strings.age(seconds: now.timeIntervalSince(updatedAt))
-        guard let mine = me.coordinate else { return age }
-        let distance = Strings.distance(meters: Geo.distanceMeters(from: mine, to: coordinate))
+        guard let distance = place.distanceText else { return age }
         return Strings.distanceAndAge(distance: distance, age: age)
+    }
+
+    /// Only when it is not live: a live position needs no warning.
+    private func freshnessWords(_ freshness: Freshness?) -> String? {
+        switch freshness {
+        case .recent: Strings.freshRecent
+        case .old: Strings.freshOld
+        case .live, nil: nil
+        }
     }
 }
 
@@ -105,6 +128,18 @@ struct FriendsEmptyState: View {
             }
         }
     }
+}
+
+private struct RowsPreview: View {
+    @State private var model = AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown))
+
+    var body: some View {
+        List(FriendPlaces.make(friends: model.friends, me: model.me)) { FriendRow(place: $0) }
+    }
+}
+
+#Preview("Rânduri") {
+    RowsPreview()
 }
 
 #Preview("Nimeni încă") {

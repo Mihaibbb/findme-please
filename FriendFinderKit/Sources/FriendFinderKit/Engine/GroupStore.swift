@@ -2,7 +2,8 @@ import Foundation
 
 /// Everything the engine keeps across launches, stored as one small blob.
 ///
-/// Holds the group key: never log it, never print it.
+/// Holds the group key and, in organizer mode, the organizer code: never log them, never
+/// print them.
 ///
 /// Decoding tolerates missing fields (each takes its default), so a blob written by an
 /// older version still loads after an update that adds a field.
@@ -33,6 +34,10 @@ struct PersistedState: Codable, Equatable, Sendable {
     /// The user's crowd density consent (`FriendFinder.setCrowdSharing`). Off when missing,
     /// so a blob written before the crowd feature decodes with sharing off.
     var crowdSharing: Bool
+    /// The organizer code given to `FriendFinder.unlockOrganizer(code:)`, kept until
+    /// `lockOrganizer()`. Absent (nil) means organizer mode is locked, so a blob written
+    /// before organizer mode decodes as locked. A secret: never log it.
+    var organizerCode: String?
 
     init(
         displayName: String = "",
@@ -41,7 +46,8 @@ struct PersistedState: Codable, Equatable, Sendable {
         isSharing: Bool = true,
         sharingFlipsAt: Date? = nil,
         wasRunning: Bool = false,
-        crowdSharing: Bool = false
+        crowdSharing: Bool = false,
+        organizerCode: String? = nil
     ) {
         self.displayName = displayName
         self.group = group
@@ -50,6 +56,7 @@ struct PersistedState: Codable, Equatable, Sendable {
         self.sharingFlipsAt = sharingFlipsAt
         self.wasRunning = wasRunning
         self.crowdSharing = crowdSharing
+        self.organizerCode = organizerCode
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -60,6 +67,7 @@ struct PersistedState: Codable, Equatable, Sendable {
         case sharingFlipsAt = "sharingResumesAt"
         case wasRunning
         case crowdSharing
+        case organizerCode
     }
 
     init(from decoder: Decoder) throws {
@@ -72,6 +80,7 @@ struct PersistedState: Codable, Equatable, Sendable {
         sharingFlipsAt = try container.decodeIfPresent(Date.self, forKey: .sharingFlipsAt)
         wasRunning = try container.decodeIfPresent(Bool.self, forKey: .wasRunning) ?? defaults.wasRunning
         crowdSharing = try container.decodeIfPresent(Bool.self, forKey: .crowdSharing) ?? defaults.crowdSharing
+        organizerCode = try container.decodeIfPresent(String.self, forKey: .organizerCode)
     }
 }
 

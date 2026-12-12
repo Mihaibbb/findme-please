@@ -17,7 +17,7 @@ Demo pentru stațiunea-festival Nibiru. Toată logica stă într-un pachet Swift
 
 ## De ce ai nevoie
 
-- Un Mac cu **Xcode 26** (proiectul a fost construit cu Xcode 26.4.1) și platforma iOS instalată din Xcode > Settings > Components.
+- Un Mac cu **Xcode 26** sau mai nou (proiectul a fost construit cu Xcode 26.4.1 și verificat cu 27.2) și platforma iOS instalată din Xcode > Settings > Components. Pentru capturi de ecran fără telefon e nevoie și de un simulator iOS, din același loc.
 - **Node 20** sau mai nou, pentru backend.
 - Un iPhone cu **iOS 17** sau mai nou și un cablu de date. Bluetooth-ul nu merge în simulator.
 - Un Apple ID. Cel gratuit ajunge.
@@ -97,7 +97,9 @@ cd backend
 FF_MIN_COUNT=1 node server.js
 ```
 
-Ascultă pe portul 8787. `backend/README.md` descrie rutele, variabilele de mediu și rularea cu Docker.
+Ascultă pe portul 8787; `curl -s localhost:8787/healthz` răspunde `{"ok":true}`. `backend/README.md` descrie rutele, variabilele de mediu și rularea cu Docker.
+
+Pentru demo există un backend găzduit, descris în `docs/NEXT_STEPS.md`, pasul 6. Ca aplicația să-l folosească, pune adresa și cheia lui în `Local.xcconfig` (`FF_BACKEND_URL`, `FF_BACKEND_KEY`).
 
 ## De unde citești mai departe
 

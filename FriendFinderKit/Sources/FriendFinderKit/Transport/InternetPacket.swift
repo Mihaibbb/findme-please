@@ -16,6 +16,9 @@ enum InternetPacket {
         case malformedFrame(MeshFrameError)
         /// A `hello` frame, which is never published.
         case hello
+        /// An announcement frame, which never travels as a group packet (announcements
+        /// reach the backend through the venue service).
+        case notAGroupFrame
         /// A group frame whose payload is too short to carry a `GroupTag`.
         case missingGroupTag
     }
@@ -45,6 +48,7 @@ enum InternetPacket {
             throw DecodeError.malformedFrame(error)
         }
         guard frame.header.type != .hello else { throw DecodeError.hello }
+        guard frame.header.type.isGroupFrame else { throw DecodeError.notAGroupFrame }
         guard frame.groupTag != nil else { throw DecodeError.missingGroupTag }
         frame.header.ttl = 0
         return (frame, flags & bridgedFlag != 0)

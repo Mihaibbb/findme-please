@@ -11,13 +11,16 @@ Două sesiuni lucrează în paralel din 12 dec 2026 seara. Ca să nu se calce:
 | Pas din „Ce a rămas” | Cine | Stare |
 | --- | --- | --- |
 | 1. Aglomerația în motor, backend-ul în aplicație | sesiunea inițială | gata, în `main` |
-| 2. Anunțurile și locurile în motor și în interfața publică | sesiunea inițială | în lucru |
-| 3. Ecranele pentru utilizator | sesiunea inițială | în lucru |
-| 4. Ecranele pentru organizator | sesiunea inițială | în lucru |
-| 5. Problemele deschise | sesiunea inițială | în lucru, odată cu pașii 2 și 3 |
+| 2. Anunțurile și locurile în motor și în interfața publică | sesiunea inițială | în `main` din 12 dec 2026 seara: cadru mesh `0x30`, verificarea semnăturii, răspândire prin Bluetooth și prin backend, locuri, mod organizator; verificarea independentă e în curs. A doua sesiune: compară ramura `step2-announcements-places` cu `main` înainte de orice unire |
+| 3. Ecranele pentru utilizator | sesiunea inițială | în `main`: panoul „Persoane”, strat de aglomerație, locuri, acord, anunțuri; verificarea independentă e în curs; neprobat pe telefon |
+| 4. Ecranele pentru organizator | sesiunea inițială | în `main`: deblocare, panou, locuri, trimiterea unui anunț; neprobat pe telefon |
+| 5. Problemele deschise | sesiunea inițială; din 17:15 și a doua sesiune | în lucru; a doua sesiune are reparațiile hărții pe ramura `step5-map-fixes`, neunită |
+| 5b. Căutare de precizie cu UWB pentru ultimii metri (decizia 46) | sesiunea inițială | în lucru din 17:20, pe ramura locală `task/precision-core`; a doua sesiune să nu o înceapă |
 | 6. Găzduirea backend-ului | cine a preluat | gata: `https://findme-nibiru.duckdns.org`, pe mașina Oracle Cloud; verificat din afară pe 12 dec 2026 |
 | 7. Documente de adus la zi | cine a preluat | de început; `HANDOFF.md` și `TESTS_DEVICE.md` după ce pașii 2–4 ajung în `main` |
-| 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | de început: instalare pe al doilea și al treilea iPhone, apoi criteriile M1 și M2 |
+| 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | pașii de test se scriu acum în `TESTS_DEVICE.md`; testele le face proprietarul |
+
+**Atenție, suprapunere:** pe 12 dec 2026, la 17:12, proprietarul i-a cerut și sesiunii a doua („cine a preluat”) să lucreze la tot ce poate, inclusiv la pașii 2–5. A doua sesiune nu unește nimic din pașii 2–5 în `main` fără `git pull` și fără să verifice că sesiunea inițială nu a urcat deja același lucru; ce are gata stă pe ramurile din tabel, urcate pe GitHub. Sesiunea inițială: înainte să urci cod pentru pașii 2–5, uită-te la acele ramuri și întreabă proprietarul care variantă rămâne.
 
 Cine a preluat: nu începe pașii 2–5 cât timp tabelul îi arată „în lucru”. Fă `git pull` înainte de fiecare pas; tabelul se actualizează la fiecare push al sesiunii inițiale. Dacă un pas rămâne „în lucru” fără commit-uri noi în `main` mai mult de câteva ore, întreabă proprietarul înainte să-l preiei.
 
@@ -149,7 +152,11 @@ Făcut pe 12 dec 2026. Backend-ul rulează la `https://findme-nibiru.duckdns.org
 
 Verificat din afară, cu `curl`: `/healthz`; refuzul fără cheia API; rutele de organizator cu și fără jeton; un loc salvat rămâne după repornirea backend-ului; un anunț semnat cu alt cod e refuzat, iar unul semnat corect e primit; limita de ritm ține și când clientul trimite antete de proxy falsificate.
 
-Neverificat: aplicația de pe telefon vorbind cu această adresă; repornirea mașinii (Docker pornește la boot și containerele au `restart: unless-stopped`, dar mașina nu a fost repornită).
+Verificat cu două noduri `ffnode` pe același Mac, fără Bluetooth, cu `--backend` și `--crowd-share`: s-au văzut unul pe altul cu sursa „internet”, fără erori de decriptare, iar statisticile au arătat 2 telefoane, 2 celule și 1 grup.
+
+Verificat prin repornirea mașinii: backend-ul a răspuns din nou după circa 40 de secunde, fără nicio intervenție.
+
+Neverificat: aplicația de pe telefon vorbind cu această adresă.
 
 De știut:
 

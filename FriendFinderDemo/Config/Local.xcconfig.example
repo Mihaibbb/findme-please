@@ -14,3 +14,8 @@ DEVELOPMENT_TEAM = XXXXXXXXXX
 // only for local network hosts): FF_BACKEND_URL = http:/$()/my-mac.local:8787
 FF_BACKEND_URL =
 FF_BACKEND_KEY =
+
+// Optional: the organizer's public key, 64 hex characters, derived from the organizer code.
+// Announcements are shown only when signed by it, and only its code unlocks organizer mode.
+// Leave empty for no announcements. It is public: the secret code never goes here.
+FF_ORGANIZER_PUBKEY =

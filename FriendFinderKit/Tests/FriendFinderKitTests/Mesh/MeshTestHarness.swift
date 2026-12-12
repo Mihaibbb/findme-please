@@ -116,7 +116,11 @@ final class MeshHarness {
 extension InMemoryLinkLayer {
     /// Decoded frames this node sent on `link`, `hello` excluded.
     func sentGroupFrames(on link: LinkID) -> [MeshFrame] {
-        sentFrames(on: link).compactMap { try? MeshFrame(decoding: $0) }.filter { $0.header.type != .hello }
+        sentFrames(on: link).compactMap { try? MeshFrame(decoding: $0) }.filter { $0.header.type.isGroupFrame }
+    }
+
+    func sentAnnouncementFrames(on link: LinkID) -> [MeshFrame] {
+        sentFrames(on: link).compactMap { try? MeshFrame(decoding: $0) }.filter { $0.header.type == .announcement }
     }
 
     func sentHellos(on link: LinkID) -> [MeshFrame] {

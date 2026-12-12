@@ -21,10 +21,21 @@ struct FriendPlace: Identifiable, Equatable {
     }
 
     /// The friend's colour on the map, stable for the life of the group. Never blue (that is me),
-    /// never grey (that is an old position).
+    /// never grey (an old position), and none of the crowd layer's yellow, orange and plum.
     var color: Color {
-        let palette: [Color] = [.purple, .pink, .teal, .indigo, .brown, .mint, .cyan, .orange]
+        let palette: [Color] = [.purple, .pink, .indigo, .brown, .cyan, .teal, .mint]
         return palette[Int(friend.id.rawValue % UInt64(palette.count))]
+    }
+
+    /// The position is old or missing: the marker is grey, and so is everything drawn for it.
+    func isOld(at now: Date) -> Bool {
+        let freshness = friend.freshness(at: now)
+        return freshness == .old || freshness == nil
+    }
+
+    /// The colour of the line and highlights for this friend now: grey for an old position.
+    func currentColor(at now: Date) -> Color {
+        isOld(at: now) ? .gray : color
     }
 
     /// Distance in words, if known.
