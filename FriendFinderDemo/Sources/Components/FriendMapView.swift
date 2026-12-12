@@ -132,6 +132,9 @@ struct FriendMapView: View {
     /// The camera while it moves, read only by the overlays, so a pan redraws those alone.
     @Environment(\.colorScheme) private var colorScheme
     @State private var liveCamera = LiveCamera()
+    /// The crowd's rings, made when the cells or the colour scheme change and not at every
+    /// redraw of the map (a heading-up turn redraws it several times a second).
+    @State private var blobs: [CrowdBlob] = []
     @State private var insets = EdgeInsets()
     @State private var innerHeight: CGFloat = 0
     @Environment(\.meetingCenter) private var meeting
@@ -173,14 +176,18 @@ struct FriendMapView: View {
                     HeadingUpDriver(heading: heading, isOn: headingUp, camera: liveCamera) { position = .camera($0) }
                 }
         }
+        .onChange(of: crowdCells, initial: true) { blobs = CrowdBlob.make(crowdCells, strength: blobStrength) }
+        .onChange(of: colorScheme) { blobs = CrowdBlob.make(crowdCells, strength: blobStrength) }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { innerHeight = $0 }
     }
 
+    private var blobStrength: Double { colorScheme == .dark ? 1.35 : 1 }
+
     private func map(proxy: MapProxy) -> some View {
         Map(position: $position, interactionModes: [.pan, .zoom], selection: Binding(get: { selection }, set: { onSelect($0) })) {
             VenueMapContent(level: VenueZoom.shared.level, avoiding: places.compactMap(\.mapCoordinate) + (me.coordinate.map { [$0] } ?? []))
-            ForEach(CrowdBlob.make(crowdCells, strength: colorScheme == .dark ? 1.35 : 1)) { blob in
+            ForEach(blobs) { blob in
                 MapCircle(center: blob.center, radius: blob.radius)
                     .foregroundStyle(CrowdStyle.color(blob.level).opacity(blob.opacity))
             }
@@ -324,6 +331,10 @@ private final class LiveCamera {
 
 /// Turns the camera with the phone's heading while heading-up is on, and back to north when it is
 /// turned off. Reads the heading itself, so a turn redraws this view alone and not the map.
+///
+/// A turn moves the camera, which redraws the map, so turns are spaced `interval` apart (a
+/// turn that comes too soon is made when the time is up), and a camera that lost the heading
+/// (framing a friend sets a north-up rectangle) is turned back at once.
 private struct HeadingUpDriver: View {
     let heading: HeadingState
     let isOn: Bool
@@ -332,6 +343,11 @@ private struct HeadingUpDriver: View {
 
     /// Smaller turns than this are not worth a camera update.
     private static let tolerance = 2.0
+    /// The shortest time between two camera updates: the length of one turn's animation.
+    private static let interval: TimeInterval = 0.25
+
+    @State private var lastTurn = Date.distantPast
+    @State private var pending: Task<Void, Never>?
 
     var body: some View {
         let degrees = heading.degrees
@@ -340,6 +356,8 @@ private struct HeadingUpDriver: View {
             .accessibilityHidden(true)
             .onChange(of: degrees) { turn() }
             .onChange(of: isOn) { turn() }
+            .onChange(of: camera.camera?.heading) { turn() }
+            .onDisappear { pending?.cancel() }
     }
 
     private func turn() {
@@ -356,7 +374,19 @@ private struct HeadingUpDriver: View {
         if difference > 180 { difference -= 360 }
         if difference < -180 { difference += 360 }
         guard abs(difference) >= Self.tolerance else { return }
-        withAnimation(.linear(duration: 0.25)) {
+        let wait = Self.interval - Date().timeIntervalSince(lastTurn)
+        if wait > 0 {
+            guard pending == nil else { return }
+            pending = Task {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                pending = nil
+                turn()
+            }
+            return
+        }
+        lastTurn = Date()
+        withAnimation(.linear(duration: Self.interval)) {
             apply(MapCamera(centerCoordinate: current.centerCoordinate, distance: current.distance, heading: target, pitch: current.pitch))
         }
     }

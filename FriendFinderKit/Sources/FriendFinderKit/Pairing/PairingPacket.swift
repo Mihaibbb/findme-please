@@ -163,7 +163,10 @@ enum PairingPacket: Equatable, Sendable {
                 throw PacketCodingError.invalidField
             }
             let nameBytes = try reader.readBytes(nameLength)
-            guard let name = String(data: nameBytes, encoding: .utf8), Self.normalisedName(name) == name else {
+            // The bytes must be exactly what the name encodes to: `String(data:)` drops a leading
+            // byte-order mark, and a name that does not encode back to its bytes is not canonical.
+            guard let name = String(data: nameBytes, encoding: .utf8), Self.normalisedName(name) == name,
+                  Data(name.utf8) == nameBytes else {
                 throw PacketCodingError.invalidField
             }
             self = .hello(role: role, commitment: commitment, name: name)

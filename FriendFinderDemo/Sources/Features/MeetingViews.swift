@@ -406,7 +406,7 @@ struct MeetingPointSheet: View {
             .controlSize(.large)
         }
         .padding()
-        .presentationDetents([.height(250)])
+        .presentationDetents([.height(250), .large])
         .presentationDragIndicator(.visible)
         .onAppear { focused = true }
     }

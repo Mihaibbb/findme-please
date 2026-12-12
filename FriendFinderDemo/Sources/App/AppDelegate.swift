@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// - `-FFDemoProfileScroll bottom`: the Profil page scrolls to its last row.
 /// - `-FFDemoNoVenue YES`: no backend: no crowd layer, places or announcements.
 /// - `-FFDemoHeading none`: the phone gives no heading, as with an uncalibrated compass.
+/// - `-FFDemoHeadingUp YES`: the map starts in heading-up mode (with `-FFDemoData YES`).
 /// - `-FFDemoNear YES`: Ana stands 6 m away, inside the GPS limit.
 /// - `-FFDemoCompass <n>`: opens the compass toward the n-th friend of the panel.
 /// - `-FFDemoCompassPlace <n>`: opens the compass toward the n-th place.

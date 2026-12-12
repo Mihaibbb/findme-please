@@ -17,9 +17,11 @@ public enum PairingRole: Sendable, Equatable {
     case joiner
 }
 
-/// What the pairing screen shows. Moves forward only: `idle`, `searching`, `foundCandidate`,
-/// `showingCode`, `waitingForOther`, then `done` or `failed`. `failed` can follow any phase,
-/// and `foundCandidate` falls back to `searching` when the other phone withdraws or goes quiet.
+/// What the pairing screen shows. In the order `idle`, `searching`, `foundCandidate`,
+/// `showingCode`, `waitingForOther`, then `done` or `failed`. `failed` can follow any phase.
+/// Before the person confirmed, the phase can also step back: `foundCandidate` falls back to
+/// `searching` when the other phone withdraws or goes quiet (at most `PairingConfig.maxRestarts`
+/// times), and `showingCode` falls back to `foundCandidate` when the phones are moved apart.
 public enum PairingPhase: Sendable, Equatable {
     /// Not started.
     case idle
@@ -62,6 +64,11 @@ public enum PairingFailure: Sendable, Equatable {
     /// The other phone sent something that cannot be right, for example an invite that does
     /// not parse.
     case protocolError
+    /// The attempt was broken off before a code was shown more often than a mode allows: the
+    /// other phone withdrew or went silent after this phone had sent its key, again and again.
+    /// Honest phones do this rarely; someone between them may be trying their luck. Ask the
+    /// people to check who is next to them and try again.
+    case interrupted
 }
 
 /// The result of a successful pairing, for the engine to act on. Read once.

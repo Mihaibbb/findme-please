@@ -166,13 +166,9 @@ struct MapScreen: View {
                     .onTapGesture { withAnimation { showsOfflineNote = false } }
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            // Over the map without moving it; on the radar it takes its own line, so it never
-            // covers the "N".
-            if model.mapView == .radar {
-                StatusPill(model: model, takesRoom: true)
-            } else {
-                Color.clear.frame(height: 0).overlay(alignment: .top) { StatusPill(model: model, takesRoom: false) }
-            }
+            // Floats over the map and the radar alike: a pill that took its own line pushed the
+            // radar down while it showed and let it jump back when it hid.
+            Color.clear.frame(height: 0).overlay(alignment: .top) { StatusPill(model: model) }
         }
     }
 

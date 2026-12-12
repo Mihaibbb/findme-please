@@ -36,13 +36,9 @@ struct ConnectionSummary: Equatable {
 
 /// The pill at the top of the map. Shows while something is off, and for 5 seconds after
 /// everything is normal again (and at launch); then it hides. It floats under the top banners and
-/// does not move the map.
+/// moves neither the map nor the radar.
 struct StatusPill: View {
     let model: AppModel
-    /// True when the pill sits in the layout and pushes what is below it down; false when it
-    /// floats over it.
-    var takesRoom = false
-
     /// How long a normal state stays on screen before the pill hides.
     static let normalVisibleSeconds = 5.0
 
@@ -73,7 +69,6 @@ struct StatusPill: View {
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
-                .padding(.bottom, takesRoom ? 4 : 0)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(Strings.pillLabel): \(summary.text)")
                 .transition(.opacity.combined(with: .move(edge: .top)))

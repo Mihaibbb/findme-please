@@ -42,6 +42,20 @@ private func seeking(_ node: EngineNode) async -> SeekState? {
 }
 
 @Suite(.timeLimit(.minutes(1))) struct EngineSeekTests {
+    @Test func leavingTheGroupEndsTheSearchForTheFriend() async throws {
+        let h = EngineHarness()
+        let (a, b) = try await h.makeGroupPair()
+        await a.engine.startSeeking(b.memberID)
+        h.settle()
+        #expect(await incoming(b).map(\.from) == [a.memberID])
+
+        a.engine.leaveGroup()
+        h.settle()
+        #expect(await seeking(a) == nil)
+        // "Te caută" goes away at once, not after the 120 s of an unrefreshed search.
+        #expect(await incoming(b) == [])
+    }
+
     @Test func theStreamsReplayTheIdleValueAndEachChange() async throws {
         let h = EngineHarness()
         let (a, b) = try await h.makeGroupPair()

@@ -109,8 +109,14 @@ final class SeekCenter {
     private func receive(incoming value: [IncomingSeek]) {
         incoming = value
         let now = Date()
-        let present = Set(value.map(\.from))
-        handled = handled.filter { present.contains($0.key) || now.timeIntervalSince($0.value) < Self.handledGrace }
+        // An entry that the finder reports as acknowledged is answered for good, and my own note
+        // is dropped: a new search by the same friend, a moment later, must show its banner. An
+        // entry still unacknowledged keeps the note (the answer is on its way); a friend without
+        // an entry keeps it only for the grace period.
+        handled = handled.filter { friend, answeredAt in
+            if let entry = value.first(where: { $0.from == friend }) { return !entry.acknowledged }
+            return now.timeIntervalSince(answeredAt) < Self.handledGrace
+        }
     }
 
     /// Once per search, from the finder: a haptic and a spoken line while the app is in front (the

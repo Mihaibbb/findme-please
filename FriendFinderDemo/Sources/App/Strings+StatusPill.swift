@@ -9,5 +9,5 @@ extension Strings {
     static let pillBluetoothMissing = "Fără Bluetooth"
     /// "12 în jur": phones with the app heard nearby.
     static func pillAround(_ count: Int) -> String { "\(count) în jur" }
-    static let pillLabel = "Cum ești conectat acum"
+    static let pillLabel = "Starea conexiunii"
 }

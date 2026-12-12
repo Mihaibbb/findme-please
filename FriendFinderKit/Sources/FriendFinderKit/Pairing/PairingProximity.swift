@@ -45,8 +45,15 @@ struct PairingConfig: Sendable, Equatable {
     /// After locking on a candidate, its reveal must come within this long, else this phone
     /// starts over with a fresh key.
     var revealWait: TimeInterval = 6
-    /// After a withdrawn or silent candidate, its hello is ignored for this long.
+    /// After a withdrawn or silent candidate, its hello is ignored for this long. A candidate
+    /// that then reveals itself for this phone's current key is not ignored.
     var ignoreWithdrawn: TimeInterval = 10
+    /// How many times a mode may start over with a fresh key after this phone had already
+    /// revealed its key to a candidate (the candidate withdrew before the code, or stayed silent).
+    /// Every restart is one more silent guess at the four digits for someone who sits between
+    /// the two phones, so the limit is the bound on guesses: `maxRestarts + 1` per mode. Past it
+    /// the mode ends as `interrupted`, and the person sees that something is wrong.
+    var maxRestarts = 1
     /// After a result, the last packet (cancel or ack) is still repeated this long.
     var farewellDuration: TimeInterval = 3
     /// Most peers remembered at once; the least recently heard is dropped first.

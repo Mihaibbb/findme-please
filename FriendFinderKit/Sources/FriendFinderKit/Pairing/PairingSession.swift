@@ -28,8 +28,10 @@ import Foundation
 ///    inviter's valid confirm. It answers `ack`.
 ///
 /// Anything that does not belong (undecodable, another exchange, wrong state, bad MAC, box that
-/// does not open) is ignored, not fatal, so a nearby phone cannot end a pairing by injecting
-/// packets. The pairing then ends by timeout at the latest, and no invite has been opened or sent.
+/// does not open) is ignored, not fatal. A nearby phone can still end an attempt (a second phone
+/// held close ends it as `severalNearby`, and an attacker's cancel makes this phone start over,
+/// which is limited by `PairingConfig.maxRestarts`), but it can never make one succeed: no invite
+/// is sent or opened without both people's confirmation of the same four digits.
 final class PairingSession {
     enum Mode {
         /// This phone is in a group and offers `invite`.
@@ -119,6 +121,8 @@ final class PairingSession {
     private var pending: Pending?
     private var farewell: [PairingOutgoing] = []
     private var farewellUntil = Date.distantPast
+    /// How many times this mode started over with a fresh key after revealing the old one.
+    private var restarts = 0
 
     /// - Parameters:
     ///   - displayName: shown on the other phone. Normalised and cut to 24 bytes.
@@ -502,6 +506,9 @@ final class PairingSession {
         guard let hello = record.hello, hello.role == role.opposite,
               now.timeIntervalSince(hello.at) <= config.candidateLifetime
         else { return false }
+        // A candidate that is being ignored, but has revealed its key for this phone's current
+        // key, wants this phone: it is let in at once.
+        if record.reveal != nil { return true }
         return record.ignoredUntil.map { now >= $0 } ?? true
     }
 
@@ -564,6 +571,14 @@ final class PairingSession {
     /// Forgets the locked candidate and starts over with a fresh key and nonce, so that nothing
     /// revealed to the earlier candidate is ever reused. Returns the new beacon.
     private func rotate(ignoring peer: PairingPeer, now: Date) -> [PairingOutgoing] {
+        // This phone's key was already revealed to the candidate that is being dropped. A starting
+        // over that nobody sees would let someone between the phones compute the code, find it
+        // unfit and try again with a new key, as often as they like: so it is limited, and when
+        // the limit is spent the mode ends where the person can see it.
+        guard restarts < config.maxRestarts else {
+            return finish(.failed(.interrupted), cancel: nil, now: now)
+        }
+        restarts += 1
         locked?.established?.keys.confirm.wipe()
         locked?.established?.keys.invite.wipe()
         locked = nil
@@ -673,6 +688,9 @@ final class PairingSession {
     private func resendFrames() -> [PairingOutgoing] {
         guard let current = locked else { return [helloOutgoing()] }
         var frames: [PairingOutgoing] = []
+        // Until the keys exist the other phone may still be waiting to see this one near: it
+        // answers only a phone whose hello it heard in the last seconds, so the hello goes on.
+        if current.established == nil { frames.append(helloOutgoing()) }
         if !current.peerConfirmed, let reveal = revealOutgoing(to: current.peer, session: current.session) {
             frames.append(reveal)
         }

@@ -428,6 +428,41 @@ private func measurement(_ node: EngineNode, distance: Double, direction: Double
         #expect(await state(a) == .idle)
     }
 
+    @Test func leavingTheGroupTellsTheFriendToStop() async throws {
+        let h = EngineHarness()
+        let (a, b) = try await makeRangingPair(h)
+        let key = try #require(a.engine.currentInvite()?.key)
+        let links = a.link.linkIDs(to: b.link)
+        await a.engine.startPrecisionFinding(b.memberID)
+        h.settle()
+        #expect(await state(b).friend == a.memberID)
+        #expect(await state(b).availability == .searching)
+
+        a.engine.leaveGroup()
+        h.settle()
+        #expect(await state(a) == .idle)
+        #expect(sentPrecisionPackets(a, on: links, key: key).last?.kind == .stop)
+        // The friend does not go on waiting for a measurement that will not come.
+        let theirs = await state(b)
+        #expect(theirs.availability != .searching)
+        #expect(b.ranging?.liveToken == nil)
+    }
+
+    @Test func joiningAnotherGroupTellsTheFriendOfTheOldOneToStop() async throws {
+        let h = EngineHarness()
+        let (a, b) = try await makeRangingPair(h)
+        let key = try #require(a.engine.currentInvite()?.key)
+        let links = a.link.linkIDs(to: b.link)
+        await a.engine.startPrecisionFinding(b.memberID)
+        h.settle()
+        let other = h.makeNode("c", displayName: "Cezar", ranging: FakeRanging(seed: 3))
+        let invite = other.engine.createGroup()
+        try a.engine.join(GroupInvite(qrPayload: invite.qrPayload))
+        h.settle()
+        #expect(sentPrecisionPackets(a, on: links, key: key).last?.kind == .stop)
+        #expect(await state(b).availability != .searching)
+    }
+
     @Test func nothingHappensWhenStoppedOrForAnUnknownFriend() async throws {
         let h = EngineHarness()
         let (a, b) = try await makeRangingPair(h)

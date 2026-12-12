@@ -676,10 +676,13 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
     }
 
-    /// Leaves the group. Nothing goes out: there is no group left to send for.
+    /// Leaves the group. The only things that go out are the stops of a precision attempt and of a
+    /// search in progress, one copy each, while the group key can still seal them: without them the
+    /// friend would go on showing "te caută" and waiting for a measurement.
     func leaveGroup() {
         queue.sync {
             guard group != nil else { return }
+            endAttemptsBeforeTheGroupGoes()
             group = nil
             friendTable = FriendTable()
             persisted.group = nil
@@ -1162,6 +1165,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     }
 
     private func adopt(key: GroupKey, inviterName: String, logText: String) {
+        endAttemptsBeforeTheGroupGoes()
         let memberID = FriendID.random()
         group = GroupContext(key: key, cipher: GroupCipher(key: key), memberID: memberID)
         friendTable = FriendTable()
@@ -1176,6 +1180,15 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             // Neighbours already linked get no new catch-up: tell them about the new member now.
             sendPosition(trigger: nil, withProfile: true)
         }
+    }
+
+    /// The phone is about to leave this group (or join another one): the friend of a precision
+    /// attempt and the friend being searched get their stop now, with the old group's key, one
+    /// copy each over Bluetooth (a burst would not outlive the group). Nothing when stopped.
+    private func endAttemptsBeforeTheGroupGoes() {
+        guard isRunning, group != nil else { return }
+        endSeekingForStop()
+        endPrecisionForStop()
     }
 
     /// Tells the courier about the new group (or none) and forgets per-group state.
