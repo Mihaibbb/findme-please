@@ -151,7 +151,11 @@ Făcut pe 12 dec 2026. Backend-ul rulează la `https://findme-nibiru.duckdns.org
 
 Verificat din afară, cu `curl`: `/healthz`; refuzul fără cheia API; rutele de organizator cu și fără jeton; un loc salvat rămâne după repornirea backend-ului; un anunț semnat cu alt cod e refuzat, iar unul semnat corect e primit; limita de ritm ține și când clientul trimite antete de proxy falsificate.
 
-Neverificat: aplicația de pe telefon vorbind cu această adresă; repornirea mașinii (Docker pornește la boot și containerele au `restart: unless-stopped`, dar mașina nu a fost repornită).
+Verificat cu două noduri `ffnode` pe același Mac, fără Bluetooth, cu `--backend` și `--crowd-share`: s-au văzut unul pe altul cu sursa „internet”, fără erori de decriptare, iar statisticile au arătat 2 telefoane, 2 celule și 1 grup.
+
+Verificat prin repornirea mașinii: backend-ul a răspuns din nou după circa 40 de secunde, fără nicio intervenție.
+
+Neverificat: aplicația de pe telefon vorbind cu această adresă.
 
 De știut:
 
