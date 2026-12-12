@@ -57,7 +57,7 @@ cp FriendFinderDemo/Config/Local.xcconfig.example FriendFinderDemo/Config/Local.
 
 Deschide `Local.xcconfig` și pune la `DEVELOPMENT_TEAM` identificatorul echipei tale. Îl găsești în Xcode > Settings > Apple Accounts > Apple ID-ul tău.
 
-Un identificator de aplicație poate aparține unei singure echipe. Cel implicit, `app.findme.FriendFinderDemo`, e deja folosit de echipa care a pornit proiectul. Scoate comentariul de pe rândul `PRODUCT_BUNDLE_IDENTIFIER` din `Local.xcconfig` și pune un nume al tău.
+Un identificator de aplicație poate aparține unei singure echipe. Cel implicit, `app.findme.FriendFinderDemo`, e deja folosit de echipa care a pornit proiectul. Scoate comentariul de pe rândul `PRODUCT_BUNDLE_IDENTIFIER` din `Local.xcconfig` și pune un nume al tău. Extensia pentru Dynamic Island (`FriendFinderWidgets`) primește același nume cu `.widgets` la sfârșit, deci nu mai ai nimic de schimbat pentru ea; detalii în [NEXT_STEPS.md](docs/NEXT_STEPS.md).
 
 ### 5. Construiește și instalează pe telefon
 

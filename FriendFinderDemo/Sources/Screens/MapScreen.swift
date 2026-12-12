@@ -329,6 +329,7 @@ struct MapScreen: View {
                     Label(Strings.diagnosticsOpen, systemImage: "stethoscope")
                 }
                 VenueMenuRow()
+                LiveSearchMenuRow(model: model)
                 Button { model.showsOrganizer = true } label: {
                     Label(Strings.organizerMenu, systemImage: "person.badge.key")
                 }

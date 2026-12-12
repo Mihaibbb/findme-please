@@ -86,7 +86,8 @@ final class AppModel {
     private(set) var diagnostics = Diagnostics()
     /// Ultra-wideband ranging toward the friend whose compass is open.
     private(set) var precision: PrecisionState = .idle
-    @ObservationIgnored private var compassFriend: FriendID?
+    /// The friend whose compass is open; observed, because the Live Activity follows it.
+    private var compassFriend: FriendID?
     @ObservationIgnored private var precisionTarget: FriendID?
     @ObservationIgnored private var lastPrecisionStart = Date.distantPast
     /// Seconds to wait before the next attempt; grows while attempts fail, resets on a measurement.
@@ -180,6 +181,8 @@ final class AppModel {
     @ObservationIgnored let meeting: MeetingCenter
     /// My heading, observed only by the views that draw a direction.
     @ObservationIgnored let heading = HeadingState()
+    /// The Live Activity for the selected friend: lock screen and Dynamic Island.
+    @ObservationIgnored let liveSearch: FriendSearchActivity
     @ObservationIgnored let finder: any FriendFinder
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var streamTasks: [Task<Void, Never>] = []
@@ -204,6 +207,7 @@ final class AppModel {
         announcements = AnnouncementCenter(finder: finder, defaults: defaults)
         seeks = SeekCenter(finder: finder, defaults: defaults)
         meeting = MeetingCenter(finder: finder)
+        liveSearch = FriendSearchActivity(defaults: defaults)
         if permissionsCompleted {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2))
@@ -242,6 +246,7 @@ final class AppModel {
         announcements.isAvailable = { [weak self] in self?.status.announcementsAvailable ?? false }
         wireSeeks()
         wireMeeting()
+        liveSearch.attach(to: self)
     }
 
     /// What the main screen shows: the person's choice once they made one, otherwise the map,
@@ -255,6 +260,11 @@ final class AppModel {
         if case let .friend(id) = selection { return id }
         return nil
     }
+
+    /// The friend the person is looking for right now: the open compass, otherwise the selection.
+    /// Never the automatic ultra-wideband target, which nobody asked for: the Live Activity and
+    /// the ranging priority both follow this.
+    var searchTarget: FriendID? { compassFriend ?? selectedFriend }
 
     /// The selected place's id, if a place is selected.
     var selectedPlaceID: String? {
@@ -660,7 +670,7 @@ final class AppModel {
     /// - after a failed attempt wait longer before the next one (4 s, 8 s, 16 s, 30 s).
     private func updatePrecision() {
         guard finder.isPrecisionSupported else { return }
-        let target = compassFriend ?? selectedFriend ?? automaticPrecisionTarget()
+        let target = searchTarget ?? automaticPrecisionTarget()
         guard let target, let friend = friends.first(where: { $0.id == target }), !friend.isPaused else {
             if precisionTarget != nil { precisionTarget = nil; preciseSample = nil; mapPrecise = nil; stopPrecision() }
             return

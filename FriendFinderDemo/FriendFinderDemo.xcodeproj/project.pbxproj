@@ -10,19 +10,57 @@
 		A10000000000000000000001 /* FriendFinderKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000002 /* FriendFinderKit */; };
 		A10000000000000000000017 /* FriendFinderNostr in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000018 /* FriendFinderNostr */; };
 		A10000000000000000000019 /* FriendFinderHTTP in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000001A /* FriendFinderHTTP */; };
+		A1000000000000000000002A /* FriendFinderWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021 /* FriendFinderWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1000000000000000000002B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000010 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000020;
+			remoteInfo = FriendFinderWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A10000000000000000000029 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1000000000000000000002A /* FriendFinderWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000003 /* FriendFinderDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FriendFinderDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000004 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000000000000000000006 /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = Local.xcconfig.example; sourceTree = "<group>"; };
+		A10000000000000000000021 /* FriendFinderWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FriendFinderWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000024 /* Widgets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Widgets.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000025 /* WidgetInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = WidgetInfo.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000008 /* Sources */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Sources;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000022 /* Widgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Widgets;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000023 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -38,6 +76,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000027 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -46,6 +91,8 @@
 			children = (
 				A1000000000000000000000B /* Config */,
 				A10000000000000000000008 /* Sources */,
+				A10000000000000000000022 /* Widgets */,
+				A10000000000000000000023 /* Shared */,
 				A1000000000000000000000C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -56,6 +103,8 @@
 				A10000000000000000000004 /* Base.xcconfig */,
 				A10000000000000000000006 /* Local.xcconfig.example */,
 				A10000000000000000000005 /* Info.plist */,
+				A10000000000000000000024 /* Widgets.xcconfig */,
+				A10000000000000000000025 /* WidgetInfo.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -64,6 +113,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000003 /* FriendFinderDemo.app */,
+				A10000000000000000000021 /* FriendFinderWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -78,13 +128,16 @@
 				A1000000000000000000000E /* Sources */,
 				A10000000000000000000009 /* Frameworks */,
 				A1000000000000000000000F /* Resources */,
+				A10000000000000000000029 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A1000000000000000000002C /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000008 /* Sources */,
+				A10000000000000000000023 /* Shared */,
 			);
 			name = FriendFinderDemo;
 			packageProductDependencies = (
@@ -96,6 +149,29 @@
 			productReference = A10000000000000000000003 /* FriendFinderDemo.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A10000000000000000000020 /* FriendFinderWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000002D /* Build configuration list for PBXNativeTarget "FriendFinderWidgets" */;
+			buildPhases = (
+				A10000000000000000000026 /* Sources */,
+				A10000000000000000000027 /* Frameworks */,
+				A10000000000000000000028 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000022 /* Widgets */,
+				A10000000000000000000023 /* Shared */,
+			);
+			name = FriendFinderWidgets;
+			packageProductDependencies = (
+			);
+			productName = FriendFinderWidgets;
+			productReference = A10000000000000000000021 /* FriendFinderWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -105,6 +181,11 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2600;
 				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					A10000000000000000000020 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
 			};
 			buildConfigurationList = A10000000000000000000011 /* Build configuration list for PBXProject "FriendFinderDemo" */;
 			compatibilityVersion = "Xcode 14.0";
@@ -125,12 +206,20 @@
 			projectRoot = "";
 			targets = (
 				A10000000000000000000007 /* FriendFinderDemo */,
+				A10000000000000000000020 /* FriendFinderWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		A1000000000000000000000F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000028 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -147,7 +236,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000026 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1000000000000000000002C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000020 /* FriendFinderWidgets */;
+			targetProxy = A1000000000000000000002B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A10000000000000000000013 /* Debug */ = {
@@ -182,6 +286,20 @@
 			};
 			name = Release;
 		};
+		A1000000000000000000002E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000024 /* Widgets.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		A1000000000000000000002F /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000024 /* Widgets.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -199,6 +317,15 @@
 			buildConfigurations = (
 				A10000000000000000000015 /* Debug */,
 				A10000000000000000000016 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000002D /* Build configuration list for PBXNativeTarget "FriendFinderWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000002E /* Debug */,
+				A1000000000000000000002F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
