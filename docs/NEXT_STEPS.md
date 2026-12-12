@@ -15,7 +15,7 @@ Două sesiuni lucrează în paralel din 12 dec 2026 seara. Ca să nu se calce:
 | 3. Ecranele pentru utilizator | sesiunea inițială | în `main`: panoul „Persoane”, strat de aglomerație, locuri, acord, anunțuri; verificarea independentă e în curs; neprobat pe telefon |
 | 4. Ecranele pentru organizator | sesiunea inițială | în `main`: deblocare, panou, locuri, trimiterea unui anunț; neprobat pe telefon |
 | 5. Problemele deschise | sesiunea inițială; din 17:15 și a doua sesiune | cele două rânduri de motor sunt în `main` (commit `3492271`); reparațiile hărții ale sesiunii a doua se mută peste ecranele noi pe ramura `step5-map-fixes-v2` și vin ca pull request |
-| 5b. Căutare de precizie cu UWB pentru ultimii metri (decizia 46) | sesiunea inițială | în lucru din 17:20, pe ramura locală `task/precision-core`; a doua sesiune să nu o înceapă |
+| 5b. Căutare de precizie cu UWB pentru ultimii metri (decizia 46) | sesiunea inițială | nucleul e în `main` din 12 dec 2026 (commit-urile `07a4f44` și `f5e00eb`), dar nimic nu îl apelează încă: nici motorul, nici aplicația, nici `ffnode`. Doi revizori independenți l-au citit pe 12 dec 2026; ce au găsit e la pasul 5, „Căutarea de precizie (UWB)”, și trebuie reparat înainte de legarea în motor. A doua sesiune nu lucrează la el |
 | 6. Găzduirea backend-ului | cine a preluat | gata: `https://findme-nibiru.duckdns.org`, pe mașina Oracle Cloud; verificat din afară pe 12 dec 2026 |
 | 7. Documente de adus la zi | cine a preluat | `HANDOFF.md`, `PLAN.md` și acest document: aduse la zi pe ramura `step7-docs`, ca pull request; `TESTS_DEVICE.md`: în pull request-ul #1 |
 | 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | pașii de test 7–24 sunt scriși, în pull request-ul #1; niciunul nu a fost executat; testele le face proprietarul |
@@ -43,8 +43,8 @@ Starea:
 
 - **Nivelul 2 (pe telefon, cu nodul de pe Mac):** găsirea prietenilor prin Bluetooth, prin internet și prin punte; „Vino la mine”; pauza.
 - **Nivelul 1 (build și teste), în `main`, nevăzut pe telefon:** aglomerația, locurile, anunțurile semnate (mesh `0x30` și backend), modul de organizator, ecranele pentru utilizator (panoul „Persoane”, stratul de aglomerație, locuri, acord, anunțuri) și ecranele pentru organizator (deblocare, panou, locuri, trimiterea unui anunț). Harta și radarul au în plus capturi din simulator.
-- **Nivelul 3 (neverificat):** orice dintre cele de la nivelul 1 pe un telefon; aplicația de pe telefon vorbind cu backend-ul găzduit; un anunț care ajunge la un telefon aflat la două salturi de organizator; precizia de ultimii metri cu UWB (decizia 46, în lucru într-o altă sesiune, nu e în `main`).
-- **Nescris:** raportarea aglomerației prin Bluetooth, pentru locurile fără semnal ([LATER.md](LATER.md)); UWB.
+- **Nivelul 3 (neverificat):** orice dintre cele de la nivelul 1 pe un telefon; aplicația de pe telefon vorbind cu backend-ul găzduit; un anunț care ajunge la un telefon aflat la două salturi de organizator; precizia de ultimii metri cu UWB (decizia 46: nucleul e în `main`, nelegat de motor și neîncercat pe telefoane).
+- **Nescris:** raportarea aglomerației prin Bluetooth, pentru locurile fără semnal ([LATER.md](LATER.md)); legarea UWB în motor și ecranul ei.
 
 Backend-ul găzduit a fost încercat doar de pe Mac (`curl` și două noduri `ffnode`); vezi pasul 6.
 
@@ -178,6 +178,41 @@ Motorul și transportul, din testele pe telefon. Ambele rânduri sunt făcute, �
 | Pe internet, numele prietenului sosește târziu: profilul pleacă la 60 s, deci primele ping-uri arată „Un prieten”. | **Făcut.** `FriendFinderEngine.publishProfileToInternet()` publică profilul la pornire, când internetul devine accesibil și când se aude pe internet un membru fără nume cunoscut (cel mult o dată la 30 s, `unknownMemberProfileInterval`); testele cer același lucru și la crearea și la intrarea în grup. Teste: `theProfileIsPublishedAtStart`, `theProfileIsPublishedOnCreateAndJoinWhileRunning`, `theProfileIsPublishedWhenTheInternetBecomesReachable`, `aPacketFromAMemberWithNoKnownNamePublishesTheProfileAtMostEvery30Seconds`, în `EngineRound4FixTests.swift` |
 | Un ping vechi de câteva minute, rămas pe server, e livrat la repornire. | **Făcut.** La primire, un ping trimis cu mai mult de `maxPingAge` (30 s) înainte e ignorat și numărat în `stalePings`. Test: `aPingOlderThan30SecondsIsIgnored`, în `EngineRound4FixTests.swift` |
 
+Retransmiterea anunțurilor, din review-ul independent al variantei din `main` (12 dec 2026). Semnătura ține: niciun anunț neverificat nu e stocat sau afișat. Cele trei puncte de mai jos sunt despre trafic, nu despre alarme false. Proprietarul a hotărât pe 12 dec 2026 să rămână deocamdată așa; sunt deschise:
+
+| Problemă | De ce contează | Reparație propusă |
+| --- | --- | --- |
+| Un cadru `0x30` e retransmis înainte să fie verificată semnătura (așa cere `WIRE_FORMAT.md`, secțiunea 2). | Oricine poate umple rețeaua cu cadre `0x30` false. Niciun telefon nu le afișează, dar toate le duc mai departe, în limitele de retransmitere (decizia 27). | Verifică semnătura înainte de retransmitere, sau păstrează regula și scade limita pentru cadrele care nu trec verificarea. |
+| Același anunț pornește din nou prin rețea la circa 5 minute. | Cheia de conținut din `MeshRelay` expiră după 300 s; după aceea o copie întârziată e socotită nouă. | Ține minte identificatorul anunțului cât timp anunțul e valabil. |
+| La o legătură nouă, un telefon primește doar cele mai noi 8 anunțuri, toate deodată. | Cu mai mult de 8 anunțuri valabile, un telefon fără internet nu le află pe cele vechi. | Trimite toate anunțurile valabile, cu pauză între ele. |
+
+Telefonul fără grup, confirmat în cod: `AppModel.resumeIfInGroup` pornește motorul doar când există un grup. Un telefon care nu a intrat în niciun grup nu primește anunțuri, nu vede aglomerația și nu retransmite nimic. A rămas așa cu bună știință: pornirea motorului ar ține locația și Bluetooth-ul active la cineva care nu a cerut nimic, iar acordul pentru aglomerație se cere abia după intrarea în grup. Dacă anunțurile de urgență trebuie să ajungă la oricine are aplicația, e o hotărâre a proprietarului.
+
+Traficul spre backend, din citirea codului și dintr-o probă de încărcare pe un Mac (12 dec 2026; nimic măsurat pe mașina găzduită sau pe rețea mobilă):
+
+| Problemă | Stare |
+| --- | --- |
+| Publicarea prin internet se hotărăște doar la bătaia Bluetooth de 3 s (`FriendFinderEngine.sendPosition` cheamă `InternetPositionCadence.shouldPublish`). Intervalul real e următorul multiplu de 3: 20 s devine 21 s. | Deschis. Contează pentru cerința de 15 secunde; vine cu pull request-ul ramurii `friends-update-15s`. |
+| Un telefon cu semnal urcă pe server fiecare cadru auzit prin Bluetooth, și de la membri care publică singuri (`FriendFinderEngine.handleMeshFrame` → `InternetCourier.offerForBridge`). Toate telefoanele din preajmă urcă același cadru. | Deschis. Pachetele dublate umplu plafonul de 500 pe grup. Reparație propusă: serverul nu stochează a doua oară aceiași octeți; telefonul nu urcă pachetele unui membru văzut de curând pe internet. |
+| Limita de ritm e de 20 de cereri pe secundă pe adresă. Un telefon face circa 0,4 cereri pe secundă, deci circa 50 de telefoane în spatele aceleiași adrese (Wi-Fi-ul evenimentului, NAT de operator) o ating. | Deschis; cere o hotărâre a proprietarului (limită pe grup sau limită mai mare pe adresă). |
+| La 429, telefonul nu ține cont de `Retry-After`: `rateLimited(retryAfter:)` e citit, dar nefolosit. După trei eșecuri la rând socotește internetul căzut. | Deschis. |
+
+Căutarea de precizie (UWB), din două review-uri independente ale nucleului din `main` (12 dec 2026). Poate rămâne în `main` doar pentru că nimic nu îl apelează. Toate punctele „dovedit” au fost reproduse cu teste de probă, pe o copie; testele de probă nu sunt în depozit. Nimic nu a fost încercat pe telefoane cu UWB.
+
+| Gravitate | Problemă | Reparație propusă |
+| --- | --- | --- |
+| mare, dovedit | Orice membru al grupului face telefonul altui membru să măsoare distanța și direcția față de el, fără ca acela să apese ceva și chiar dacă a pus partajarea pe pauză (`PrecisionSession.handleOffer` → `accept`). | O regulă de răspuns în sesiune: refuză dacă utilizatorul nu a acceptat cererea acestui prieten sau, cel puțin, dacă partajarea e oprită. `reset()` la ieșirea din grup. |
+| mare, dovedit | Oferta nu poartă timp. Aceeași ofertă e acceptată din nou după repornire sau după alte 32 de oferte și ține radioul pornit până la 60 s. | `sentAt` în pachet și refuzul ofertelor mai vechi de circa 30 s; pachetele de precizie nu se primesc niciodată de pe internet. |
+| mare, dovedit | Nicio limită de ritm la ofertele primite: 50 de oferte în 5 s au pornit 50 de sesiuni radio și 250 de pachete de răspuns. | Cel mult o ofertă nouă pe prieten la câteva secunde; restul primesc `busy`. |
+| mare, dovedit | Un răspuns sosit după ce sesiunea radio a celui care a oferit a fost invalidată încheie încercarea pe ambele telefoane, în loc să o repornească (`handleAnswer` nu se uită la `restartPending` și `liveGeneration`). | Ignoră răspunsul în acest caz; oferta nouă de la următorul `tick` repornește. |
+| mare, dovedit | Oferte încrucișate după o invalidare: partea cu identificatorul mai mare răspunde cu jetonul sesiunii moarte, rămâne 60 s pe „caut” și apoi renunță. | Refolosește `offering.localToken` doar când generația lui e cea vie; altfel `makeLocalToken()`. |
+| mare | `FakeRanging` nu se poartă ca radioul real: după `emit(.invalidated)`, `begin` încă reușește. De aceea testele nu au prins cele două rânduri de mai sus. | La invalidare, dublura șterge `liveToken` și `runningPeerToken`. De reparat prima. |
+| medie, dovedit | O ofertă falsă „de la A”, cu jeton care nu se poate decoda, oprește sesiunea în curs dintre B și A. Orice membru poate scrie orice `from`, pentru că toți au cheia grupului. | Încearcă `begin` înainte să oprești sesiunea în curs. Restul ține de modelul de încredere al grupului și trebuie scris în documente. |
+| medie | Transportul nu e hotărât nicăieri: nu există tip de cadru, iar `WIRE_FORMAT.md` nu spune nimic despre pachet. | Tip nou de cadru de grup, un singur salt, niciodată urcat pe internet, sub regula 6. De scris în `WIRE_FORMAT.md` înainte de legare. |
+| medie | Lipsește `NSNearbyInteractionUsageDescription` din `Info.plist`; fără el sesiunea nu poate cere permisiunea. Textul pentru cameră vorbește doar despre coduri QR. | Adaugă cheia; completează textul camerei. Nu cere cont plătit. |
+| mică | Când prietenul își închide aplicația, radioul nostru rămâne pornit până la 60 s (`.peerEnded` e tratat ca pierdere trecătoare). Cât timp vin măsurători, sesiunea nu are durată maximă. | Eveniment separat pentru `.peerEnded`; motorul oprește sesiunea la închiderea ecranului; o limită de câteva minute. |
+| mică | `PrecisionTokenReassembler` ține cel mult 4 jetoane în curs, pentru toți expeditorii la un loc: un membru poate bloca ofertele în mai multe părți ale altuia. | Limită pe expeditor. |
+
 ### 6. Găzduirea backend-ului
 
 Făcut pe 12 dec 2026. Backend-ul rulează la `https://findme-nibiru.duckdns.org`, pe o mașină Oracle Cloud (ARM, un procesor, 6 GB de memorie), ca proiect Docker Compose din `backend/deploy/`: backend-ul, cu Caddy în față pentru HTTPS. Pașii de instalare și de actualizare sunt în `backend/README.md`, secțiunea „Hosting it”.
@@ -189,6 +224,8 @@ Verificat cu două noduri `ffnode` pe același Mac, fără Bluetooth, cu `--back
 Verificat prin repornirea mașinii: backend-ul a răspuns din nou după circa 40 de secunde, fără nicio intervenție.
 
 Pe 12 dec 2026 seara, backend-ul a fost reinstalat cu reparațiile din review-ul de securitate (pull request-ul #2) și verificat din nou din afară: `/healthz`, refuzul fără cheie, rutele de organizator cu și fără jeton, un loc salvat rămâne după repornire, opt cereri la câte 5 secunde pe aceeași conexiune fără niciun 502.
+
+Tot pe 12 dec 2026 seara, cu două noduri `ffnode` pe același Mac, fără Bluetooth: `scripts/venue-smoke.sh 45` a trecut pe un backend local (anunțul trimis de nodul organizator a ajuns la celălalt nod după 27 s; locul a apărut), iar aceeași probă făcută de mână pe backend-ul găzduit, cu codul real de organizator, a trecut și ea (un anunț de probă valabil un minut, primit după 28 s). Asta e nivelul 1: niciun telefon.
 
 Neverificat: aplicația de pe telefon vorbind cu această adresă.
 
