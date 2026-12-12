@@ -159,23 +159,26 @@ final class KeychainGroupStore: GroupStore, @unchecked Sendable {
 
     private func checkInstallLocked() {
         guard installCheck == .pending else { return }
-        if defaults.object(forKey: installedKey) != nil {
+        let action = FirstRunAction.decide(
+            flagPresent: defaults.object(forKey: installedKey) != nil,
+            protectedDataAvailable: environment.isProtectedDataAvailable
+        )
+        switch action {
+        case .keepStoredState:
             installCheck = .done
-            return
-        }
-        guard environment.isProtectedDataAvailable else {
+        case .waitForUnlock:
             installCheck = .skipped
             Log.engine.info("first-run check skipped: protected data unavailable")
-            return
-        }
-        let status = storage.deleteAll()
-        if status == errSecSuccess || status == errSecItemNotFound {
-            defaults.set(true, forKey: installedKey)
-            installCheck = .done
-            Log.engine.info("first run after install: stored group state cleared")
-        } else {
-            installCheck = .wipeFailed
-            Log.engine.error("first-run clear failed: \(status, privacy: .public); stored state ignored until the next launch")
+        case .eraseStoredState:
+            let status = storage.deleteAll()
+            if FirstRunAction.eraseSucceeded(status) {
+                defaults.set(true, forKey: installedKey)
+                installCheck = .done
+                Log.engine.info("first run after install: stored group state cleared")
+            } else {
+                installCheck = .wipeFailed
+                Log.engine.error("first-run clear failed: \(status, privacy: .public); stored state ignored until the next launch")
+            }
         }
     }
 
