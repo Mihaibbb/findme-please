@@ -96,7 +96,7 @@ struct DemoLaunch {
         defaults.set(!consent, forKey: "ff.crowdConsentAsked")
         let noVenue = noVenue
         // The third canned announcement would put a banner on every screenshot after 20 s.
-        let finder = DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown, announcesAfter: nil) {
+        let finder = DemoFriendFinder(name: "Mihai", inGroup: true, scene: .venue, announcesAfter: nil) {
             $0.internetReachable = true
             $0.location = .always
             $0.nearbyPhoneCount = 14

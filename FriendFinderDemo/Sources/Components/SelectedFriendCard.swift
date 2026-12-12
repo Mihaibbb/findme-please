@@ -122,6 +122,7 @@ struct SelectedFriendCard: View {
                     Text(Strings.cardSource(friend.source))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    VenueLine(friend: friend)
                     if model.me.coordinate == nil {
                         Text(Strings.compassNoMyPosition)
                             .font(.footnote)

@@ -44,6 +44,7 @@ struct DiagnosticsScreen: View {
             countersSection
             activitySection
             logSection
+            VenueCreditSection()
         }
         .navigationTitle(Strings.diagnosticsTitle)
         .navigationBarTitleDisplayMode(.inline)

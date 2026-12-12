@@ -11,6 +11,10 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         /// For the map: me at Piața Universității in Bucharest with a slowly turning heading;
         /// friends live at 40 m (moving) and 180 m, recent at 450 m, old at 900 m, and one paused.
         case downtown
+        /// At the first venue in the app (HALO Events Center): friends in each hall, in the car park
+        /// and 200 m away, and the crowd and places around the building. Falls back to `.downtown`
+        /// positions when the app has no venue.
+        case venue
     }
 
     private struct State {
@@ -45,6 +49,13 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     private let farID = FriendID(rawValue: 0xC7)
     /// A public square, so screenshots show no one's real place.
     private static let downtownMe = Coordinate(latitude: 44.4355, longitude: 26.1025)
+    /// Where the `.venue` scene puts me: on the forecourt, 45 m south-west of the venue's centre.
+    private static var venueMe: Coordinate {
+        guard let plan = VenueCatalog.plans.first else { return downtownMe }
+        return offset(plan.centerCoordinate, meters: 45, bearing: 225)
+    }
+    /// The point the scene's crowd cells and places are laid out around.
+    private static func anchor(for scene: Scene) -> Coordinate { scene == .venue ? venueMe : downtownMe }
     /// How long after `ping` the demo reports a ping coming back, as a friend would.
     private static let pingEchoDelay: Duration = .seconds(4)
     /// The organizer code that unlocks organizer mode in the demo.
@@ -103,7 +114,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
             status: status,
             invite: invite,
             announcements: Self.initialAnnouncements(now: now),
-            places: Self.initialPlaces()
+            places: Self.initialPlaces(around: Self.anchor(for: scene))
         )
         if let announcesAfter {
             let arriving = Self.arrivingAnnouncement(now: now)
@@ -203,10 +214,11 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
 
     /// A fixed crowd layer around Piața Universității, refreshed every 30 s like the real one.
     var crowd: AsyncStream<CrowdSnapshot> {
-        AsyncStream { continuation in
+        let anchor = Self.anchor(for: scene)
+        return AsyncStream { continuation in
             let task = Task {
                 while !Task.isCancelled {
-                    continuation.yield(Self.crowdSnapshot(at: Date()))
+                    continuation.yield(Self.crowdSnapshot(at: Date(), around: anchor))
                     try? await Task.sleep(for: .seconds(30))
                 }
             }
@@ -418,8 +430,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     }
 
     /// Six places within 400 m of Piața Universității, with every crowd level among them.
-    private static func initialPlaces() -> [DemoPlace] {
-        let me = downtownMe
+    private static func initialPlaces(around me: Coordinate) -> [DemoPlace] {
         func place(_ id: String, _ name: String, _ category: PlaceCategory, meters: Double, bearing: Double, radius: Int, count: Int) -> DemoPlace {
             DemoPlace(
                 id: id,
@@ -458,8 +469,8 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         (0, 0, 3), (1, -3, 2), (-2, -1, 2), (2, 3, 2), (5, 0, 1), (-4, 1, 1), (6, -3, 1), (0, 4, 1),
     ]
 
-    private static func crowdSnapshot(at now: Date) -> CrowdSnapshot {
-        let origin = CrowdCell.containing(downtownMe)
+    private static func crowdSnapshot(at now: Date, around anchor: Coordinate) -> CrowdSnapshot {
+        let origin = CrowdCell.containing(anchor)
         let cells = crowdCounts.map { entry in
             CrowdCellState(cell: CrowdCell(row: origin.row + entry.row, col: origin.col + entry.col), count: entry.count, total: venueTotal)
         }
@@ -503,6 +514,10 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     // MARK: Canned data
 
     private func selfState(at now: Date) -> SelfState {
+        if scene == .venue {
+            let heading = (now.timeIntervalSinceReferenceDate * 3).truncatingRemainder(dividingBy: 360)
+            return SelfState(coordinate: Self.venueMe, accuracyMeters: 5, headingDegrees: heading, updatedAt: now)
+        }
         if scene == .downtown {
             // A slow turn, one lap every two minutes.
             let heading = (now.timeIntervalSinceReferenceDate * 3).truncatingRemainder(dividingBy: 360)
@@ -518,6 +533,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     }
 
     private func friendStates(at now: Date) -> [FriendState] {
+        if scene == .venue { return venueFriends(at: now) }
         if scene == .downtown { return downtownFriends(at: now) }
         // One lap every 10 minutes.
         let angle = (now.timeIntervalSinceReferenceDate / 600) * 2 * .pi
@@ -585,6 +601,60 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
                 battery: nil, accuracyMeters: nil, isPaused: true
             ),
         ]
+    }
+
+    /// Friends placed by the venue's own plan, so the screenshots show the feature: one in each hall
+    /// (with a good, a fair and a poor fix, so each wording of the "at the venue" line appears), one
+    /// at the car park, one about 200 m away, one paused. Fixed positions, so every run looks the same.
+    private func venueFriends(at now: Date) -> [FriendState] {
+        guard let plan = VenueCatalog.plans.first else { return downtownFriends(at: now) }
+        func inHall(_ index: Int, east: Double, north: Double) -> Coordinate {
+            guard plan.zones.indices.contains(index) else { return plan.centerCoordinate }
+            return Self.offset(plan.zones[index].label.coordinate, east: east, north: north)
+        }
+        let carPark = plan.points.first { $0.kind == .parking }?.coordinate.coordinate
+            ?? Self.offset(plan.centerCoordinate, meters: 70, bearing: 270)
+        return [
+            FriendState(
+                id: walkerID, name: "Ana", coordinate: inHall(0, east: 4, north: -7),
+                updatedAt: now.addingTimeInterval(-4), source: .bluetooth,
+                battery: 80, accuracyMeters: 8, isPaused: false
+            ),
+            FriendState(
+                id: parkID, name: "Ioana", coordinate: inHall(1, east: -3, north: 4),
+                updatedAt: now.addingTimeInterval(-20), source: .internet,
+                battery: 64, accuracyMeters: 20, isPaused: false
+            ),
+            FriendState(
+                id: staleID, name: "Radu", coordinate: inHall(2, east: 4, north: -6),
+                updatedAt: now.addingTimeInterval(-40), source: .bridge,
+                battery: 35, accuracyMeters: 40, isPaused: false
+            ),
+            FriendState(
+                id: closeID, name: "Vlad", coordinate: Self.offset(carPark, meters: 6, bearing: 150),
+                updatedAt: now.addingTimeInterval(-8), source: .bluetooth,
+                battery: 55, accuracyMeters: 6, isPaused: false
+            ),
+            FriendState(
+                id: farID, name: "Cristi", coordinate: Self.offset(plan.centerCoordinate, meters: 200, bearing: 100),
+                updatedAt: now.addingTimeInterval(-30), source: .internet,
+                battery: 12, accuracyMeters: 10, isPaused: false
+            ),
+            FriendState(
+                id: pausedID, name: "Maria", coordinate: nil,
+                updatedAt: nil, source: .bluetooth,
+                battery: nil, accuracyMeters: nil, isPaused: true
+            ),
+        ]
+    }
+
+    /// The point `east` and `north` metres from `origin`.
+    private static func offset(_ origin: Coordinate, east: Double, north: Double) -> Coordinate {
+        let metersPerDegree = 111_320.0
+        return Coordinate(
+            latitude: origin.latitude + north / metersPerDegree,
+            longitude: origin.longitude + east / (metersPerDegree * cos(origin.latitude * .pi / 180))
+        )
     }
 
     /// The point `meters` away from `origin` towards `bearing`; flat-earth, fine below a few km.

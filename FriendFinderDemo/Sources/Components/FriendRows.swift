@@ -21,6 +21,7 @@ struct FriendRow: View {
                     Text(detail(now: now))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    VenueLine(friend: place.friend)
                     if let words = freshnessWords(freshness) {
                         Text(words)
                             .font(.footnote)
