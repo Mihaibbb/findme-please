@@ -1,4 +1,5 @@
 import FriendFinderKit
+import MapKit
 import SwiftUI
 
 /// The crowd layer's look, shared by the map, the radar, the legend and the place pins.
@@ -42,6 +43,42 @@ enum CrowdStyle {
     }
 }
 
+/// One soft blob of the crowd layer on the map: a few concentric circles, widest and faintest
+/// first, so a cell fades out at its edge instead of ending in a square. Blobs of neighbouring
+/// cells overlap and merge into one cloud, and a denser cell reads stronger than a thin one.
+struct CrowdBlob: Identifiable {
+    let id: String
+    let center: CLLocationCoordinate2D
+    /// In metres.
+    let radius: Double
+    let level: CrowdLevel
+    /// The opacity of this one ring; the rings add up to `CrowdStyle.fillOpacity` at the centre.
+    let opacity: Double
+
+    /// Reaches past the cell's corners (35 m from the centre), so neighbours merge.
+    static let reachMeters = 50.0
+    /// Above this many cells the blobs get two rings instead of three, to keep the map cheap.
+    static let simplerAbove = 120
+
+    /// The rings of every cell, widest first within a cell.
+    static func make(_ cells: [CrowdCellState]) -> [CrowdBlob] {
+        let radii: [Double] = cells.count > simplerAbove ? [1, 0.55] : [1, 0.68, 0.38]
+        return cells.flatMap { state -> [CrowdBlob] in
+            let centre = state.cell.center
+            let total = min(0.6, CrowdStyle.fillOpacity(state.level) * 1.3)
+            // n rings of opacity a stack to 1 - (1 - a)^n at the centre.
+            let each = 1 - pow(1 - total, 1 / Double(radii.count))
+            return radii.enumerated().map { index, scale in
+                CrowdBlob(
+                    id: "\(state.cell.id)/\(index)",
+                    center: CLLocationCoordinate2D(latitude: centre.latitude, longitude: centre.longitude),
+                    radius: reachMeters * scale, level: state.level, opacity: each
+                )
+            }
+        }
+    }
+}
+
 /// The small key to the crowd layer: three swatches with their words.
 struct CrowdLegend: View {
     var body: some View {
@@ -65,9 +102,12 @@ struct CrowdLegend: View {
     private var items: some View {
         ForEach(CrowdStyle.drawnLevels, id: \.self) { level in
             HStack(spacing: 4) {
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(CrowdStyle.color(level).opacity(0.75))
-                    .frame(width: 12, height: 12)
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [CrowdStyle.color(level).opacity(0.95), CrowdStyle.color(level).opacity(0.45)],
+                        center: .center, startRadius: 0, endRadius: 7
+                    ))
+                    .frame(width: 13, height: 13)
                 Text(Strings.crowdLevel(level))
                     .font(.caption2.weight(.medium))
                     .lineLimit(1)
@@ -77,8 +117,9 @@ struct CrowdLegend: View {
     }
 }
 
-/// The crowd cells on the radar: each cell's four corners projected like a friend, so the shapes
-/// follow the radar's square-root distances. Clipped to the radar's circle.
+/// The crowd on the radar: each cell a soft radial blob at its projected centre, as big as the
+/// cell looks there (the radar's square-root distances stretch the shapes), merging with its
+/// neighbours. Clipped to the radar's circle. One gradient fill per cell, so 200 cells stay cheap.
 struct RadarCrowdLayer: View {
     let cells: [CrowdCellState]
     let me: Coordinate
@@ -89,18 +130,32 @@ struct RadarCrowdLayer: View {
     var body: some View {
         Canvas { context, _ in
             for state in cells {
-                let corners = state.cell.corners.map { corner -> CGPoint in
-                    let polar = RadarGeometry.polar(from: me, to: corner)
+                func project(_ coordinate: Coordinate) -> CGPoint {
+                    let polar = RadarGeometry.polar(from: me, to: coordinate)
                     return RadarGeometry.point(
                         distance: polar.distance, bearing: polar.bearing, scale: scale, radius: radius, center: center
                     ).point
                 }
-                guard let first = corners.first else { continue }
-                var path = Path()
-                path.move(to: first)
-                for corner in corners.dropFirst() { path.addLine(to: corner) }
-                path.closeSubpath()
-                context.fill(path, with: .color(CrowdStyle.color(state.level).opacity(CrowdStyle.fillOpacity(state.level) + 0.08)))
+                let middle = project(state.cell.center)
+                let reach = state.cell.corners.map { corner -> CGFloat in
+                    let point = project(corner)
+                    return hypot(point.x - middle.x, point.y - middle.y)
+                }.max() ?? 0
+                // A little past the corners so neighbours merge; never a speck, never a flood.
+                let blob = min(max(reach * 1.5, 9), radius * 0.4)
+                let tint = CrowdStyle.color(state.level)
+                let strength = CrowdStyle.fillOpacity(state.level) + 0.2
+                context.fill(
+                    Path(ellipseIn: CGRect(x: middle.x - blob, y: middle.y - blob, width: blob * 2, height: blob * 2)),
+                    with: .radialGradient(
+                        Gradient(stops: [
+                            .init(color: tint.opacity(strength), location: 0),
+                            .init(color: tint.opacity(strength * 0.7), location: 0.45),
+                            .init(color: tint.opacity(0), location: 1)
+                        ]),
+                        center: middle, startRadius: 0, endRadius: blob
+                    )
+                )
             }
         }
         .mask {
