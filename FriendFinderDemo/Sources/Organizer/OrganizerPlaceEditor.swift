@@ -18,6 +18,10 @@ struct OrganizerPlaceEditor: View {
     /// The map's centre, which is where the place goes.
     @State private var centre: Coordinate?
     @State private var camera: MapCameraPosition
+    /// Whether the organizer placed the cross: always for an existing place; for a new one,
+    /// only after moving the map or choosing "Pune locul unde sunt eu". Where the map happens
+    /// to open is not a choice.
+    @State private var positionChosen: Bool
     @State private var errorMessage: String?
     @State private var isSaving = false
     @State private var confirmsDelete = false
@@ -36,6 +40,7 @@ struct OrganizerPlaceEditor: View {
         let start = place?.coordinate ?? model.myPosition ?? Self.centroid(of: model.places.places)
         _centre = State(initialValue: start)
         _camera = State(initialValue: start.map { Self.camera(around: $0, radius: radius) } ?? .automatic)
+        _positionChosen = State(initialValue: place != nil)
     }
 
     private var editedPlace: Place? {
@@ -70,6 +75,11 @@ struct OrganizerPlaceEditor: View {
                     }
                 }
                 positionSection
+                if !model.canEditPlaces {
+                    Section {
+                        OrganizerNote(text: OrganizerStrings.placesOffline, systemImage: "wifi.slash", tint: .orange)
+                    }
+                }
                 if let errorMessage {
                     Section {
                         Label(errorMessage, systemImage: "exclamationmark.circle")
@@ -79,7 +89,7 @@ struct OrganizerPlaceEditor: View {
                 if editedPlace != nil {
                     Section {
                         Button(OrganizerStrings.deletePlace, role: .destructive) { confirmsDelete = true }
-                            .disabled(isSaving)
+                            .disabled(isSaving || !model.canEditPlaces)
                     }
                 }
             }
@@ -94,6 +104,7 @@ struct OrganizerPlaceEditor: View {
                         ProgressView()
                     } else {
                         Button(OrganizerStrings.save, action: save)
+                            .disabled(!model.canEditPlaces)
                     }
                 }
             }
@@ -119,7 +130,7 @@ struct OrganizerPlaceEditor: View {
 
     private var positionSection: some View {
         Section {
-            Text(centre == nil ? OrganizerStrings.placePositionUnknown : OrganizerStrings.placePositionHint)
+            Text(positionHint)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             map
@@ -128,6 +139,7 @@ struct OrganizerPlaceEditor: View {
             if let mine = model.myPosition {
                 Button {
                     camera = Self.camera(around: mine, radius: radius)
+                    positionChosen = true
                 } label: {
                     Label(OrganizerStrings.useMyPosition, systemImage: "location")
                 }
@@ -166,6 +178,11 @@ struct OrganizerPlaceEditor: View {
         .mapControls { MapScaleView() }
         .onMapCameraChange(frequency: .continuous) { context in
             centre = Coordinate(latitude: context.region.center.latitude, longitude: context.region.center.longitude)
+            // Only a pan or zoom by the organizer counts as choosing, not where the map opened.
+            if camera.positionedByUser { positionChosen = true }
+        }
+        .onChange(of: camera) { _, position in
+            if position.positionedByUser { positionChosen = true }
         }
         .overlay {
             Image(systemName: "plus")
@@ -176,6 +193,15 @@ struct OrganizerPlaceEditor: View {
                 .accessibilityHidden(true)
         }
         .accessibilityLabel(OrganizerStrings.placeMapLabel)
+    }
+
+    private var positionHint: String {
+        if positionChosen { return OrganizerStrings.placePositionHint }
+        // Neither my position nor any place was known: the map shows MapKit's default region.
+        if model.myPosition == nil, model.places.places.isEmpty, editedPlace == nil {
+            return OrganizerStrings.placePositionUnknown
+        }
+        return OrganizerStrings.placePositionHint
     }
 
     // MARK: Actions
@@ -190,6 +216,10 @@ struct OrganizerPlaceEditor: View {
         guard trimmed.count <= PlaceDraft.nameLengthRange.upperBound,
               trimmed.utf16.count <= PlaceDraft.nameLengthRange.upperBound else {
             errorMessage = OrganizerStrings.nameTooLong
+            return
+        }
+        guard positionChosen, centre != nil else {
+            errorMessage = OrganizerStrings.placePositionMissing
             return
         }
         guard let centre,
@@ -257,6 +287,12 @@ struct OrganizerPlaceEditor: View {
 }
 
 #Preview("Loc nou") {
+    OrganizerPreviewHost(preset: { $0.internetReachable = true }) { model in
+        OrganizerPlaceEditor(model: model, request: .new)
+    }
+}
+
+#Preview("Loc nou, fără internet") {
     OrganizerPreviewHost { model in
         OrganizerPlaceEditor(model: model, request: .new)
     }

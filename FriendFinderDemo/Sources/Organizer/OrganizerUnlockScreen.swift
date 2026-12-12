@@ -36,8 +36,8 @@ struct OrganizerUnlockScreen: View {
 
     private var codeSection: some View {
         Section {
+            // No password content type: AutoFill must not offer to keep the code anywhere.
             SecureField(OrganizerStrings.codePlaceholder, text: $code)
-                .textContentType(.password)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.go)

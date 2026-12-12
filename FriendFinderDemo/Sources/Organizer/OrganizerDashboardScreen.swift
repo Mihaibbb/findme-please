@@ -5,15 +5,22 @@ import SwiftUI
 /// Anonymous totals for the venue: numbers, never people. Refreshed every 30 s while visible
 /// and on pull-to-refresh; when the server stops answering, the last values stay, greyed,
 /// with their age.
+///
+/// The totals come from the server, so they cannot update without internet. What this phone
+/// knows by itself, over Bluetooth, is shown apart: phones heard around, open links and the
+/// announcements in force.
 struct OrganizerDashboardScreen: View {
     let model: OrganizerModel
-    /// DEBUG screenshots: scroll to the busiest zones once.
-    var scrollsToZones = false
+    /// DEBUG screenshots: scroll once to "zones" or "local"; `nil` otherwise.
+    var debugScroll: String?
 
     @State private var confirmsLock = false
+    /// Bumped by "Încearcă din nou": restarts the refresh loop, which refreshes at once.
+    @State private var refreshRequest = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private static let zonesAnchor = "zones"
+    private static let localAnchor = "local"
     static let refreshInterval: Duration = .seconds(30)
 
     var body: some View {
@@ -24,29 +31,40 @@ struct OrganizerDashboardScreen: View {
                     OrganizerNote(text: OrganizerStrings.dashboardRule, systemImage: "eye.slash")
                     if model.status.venueAvailable {
                         stateLine
+                        if isStale {
+                            // Without the server, what still works comes first.
+                            localSection
+                                .id(Self.localAnchor)
+                        }
                         if let stats = model.stats {
                             content(stats)
                                 .opacity(isStale ? 0.45 : 1)
                                 .saturation(isStale ? 0 : 1)
                         }
+                        if !isStale {
+                            localSection
+                                .id(Self.localAnchor)
+                        }
                     } else {
                         OrganizerNote(text: OrganizerStrings.noServer, systemImage: "server.rack", tint: .orange)
+                        localSection
+                            .id(Self.localAnchor)
                     }
                     lockButton
                 }
                 .padding()
             }
             .task {
-                guard scrollsToZones else { return }
+                guard let debugScroll else { return }
                 try? await Task.sleep(for: .seconds(1))
-                proxy.scrollTo(Self.zonesAnchor, anchor: .top)
+                proxy.scrollTo(debugScroll, anchor: .top)
             }
             }
             .background(Color(.systemGroupedBackground))
             .refreshable { await model.refreshStats() }
             .navigationTitle(OrganizerStrings.tabDashboard)
             .toolbar { OrganizerCloseButton() }
-            .task {
+            .task(id: refreshRequest) {
                 while !Task.isCancelled {
                     await model.refreshStats()
                     try? await Task.sleep(for: Self.refreshInterval)
@@ -61,21 +79,30 @@ struct OrganizerDashboardScreen: View {
         }
     }
 
-    private var isStale: Bool { model.statsError != nil }
+    /// The server values cannot be refreshed now: the last call failed, or the internet went
+    /// away since it succeeded.
+    private var isStale: Bool {
+        model.statsError == .notOrganizer || !model.serverReachable
+    }
 
     // MARK: State
 
     @ViewBuilder
     private var stateLine: some View {
         TimelineView(.periodic(from: .now, by: 10)) { context in
-            if let error = model.statsError {
-                if error == .notOrganizer {
-                    OrganizerNote(text: OrganizerStrings.notOrganizerAnymore, systemImage: "lock", tint: .orange)
-                } else if let stats = model.stats {
-                    errorNote(OrganizerStrings.statsStale(age: OrganizerStrings.age(seconds: context.date.timeIntervalSince(stats.fetchedAt))))
-                } else {
-                    errorNote(OrganizerStrings.statsUnreachable)
-                }
+            if model.statsError == .notOrganizer {
+                OrganizerNote(text: OrganizerStrings.notOrganizerAnymore, systemImage: "lock", tint: .orange)
+            } else if isStale, model.stats != nil || model.statsError != nil {
+                errorNote(
+                    lines: [
+                        model.status.internetReachable ? OrganizerStrings.statsServerDown : OrganizerStrings.statsOffline,
+                        model.stats.map {
+                            OrganizerStrings.statsStaleAge(seconds: context.date.timeIntervalSince($0.fetchedAt))
+                        } ?? OrganizerStrings.statsNeverLoaded,
+                        OrganizerStrings.statsAnnouncementsStillGo,
+                    ],
+                    offline: !model.status.internetReachable
+                )
             } else if let stats = model.stats {
                 HStack {
                     Text(OrganizerStrings.updated(age: OrganizerStrings.age(seconds: context.date.timeIntervalSince(stats.fetchedAt))))
@@ -93,11 +120,27 @@ struct OrganizerDashboardScreen: View {
         }
     }
 
-    private func errorNote(_ text: String) -> some View {
+    private func errorNote(lines: [String], offline: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            OrganizerNote(text: text, systemImage: "wifi.exclamationmark", tint: .orange)
+            Label {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(lines[0])
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    ForEach(lines.dropFirst(), id: \.self) { line in
+                        Text(line)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: offline ? "wifi.slash" : "wifi.exclamationmark")
+                    .foregroundStyle(.orange)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
             Button(OrganizerStrings.tryAgain) {
-                Task { await model.refreshStats() }
+                refreshRequest += 1
             }
             .buttonStyle(.bordered)
             .disabled(model.isLoadingStats)
@@ -119,7 +162,6 @@ struct OrganizerDashboardScreen: View {
             busiestPlaces
             busiestZones
                 .id(Self.zonesAnchor)
-            announcementsRow(stats)
         }
     }
 
@@ -128,9 +170,12 @@ struct OrganizerDashboardScreen: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         return layout {
-            BigNumber(value: stats.activeTokens, label: OrganizerStrings.activePhones)
-            BigNumber(value: stats.activeGroups, label: OrganizerStrings.activeGroups)
-            BigNumber(value: stats.occupiedCells, label: OrganizerStrings.occupiedZones, hint: OrganizerStrings.occupiedZonesHint)
+            BigNumber(value: stats.activeTokens, label: OrganizerStrings.activePhones(stats.activeTokens))
+            BigNumber(value: stats.activeGroups, label: OrganizerStrings.activeGroups(stats.activeGroups))
+            BigNumber(
+                value: stats.occupiedCells, label: OrganizerStrings.occupiedZones(stats.occupiedCells),
+                hint: OrganizerStrings.occupiedZonesHint
+            )
         }
     }
 
@@ -154,7 +199,7 @@ struct OrganizerDashboardScreen: View {
                     .lineStyle(StrokeStyle(lineWidth: 2))
                 }
                 .chartXAxis {
-                    AxisMarks(values: .stride(by: .minute, count: 15)) { _ in
+                    AxisMarks(values: Self.quarterHours(in: stats.history)) { _ in
                         AxisGridLine()
                         AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
                     }
@@ -169,6 +214,20 @@ struct OrganizerDashboardScreen: View {
                 ))
             }
         }
+    }
+
+    /// The round quarter hours (16:15, 16:30…) inside the chart's time range.
+    private static func quarterHours(in history: [VenueStats.Sample]) -> [Date] {
+        guard let first = history.first?.time, let last = history.last?.time else { return [] }
+        let step = 15.0 * 60
+        var time = (first.timeIntervalSince1970 / step).rounded(.up) * step
+        var marks: [Date] = []
+        // A label right at the end would be cut off at the chart's edge.
+        while time <= last.timeIntervalSince1970 - 5 * 60 {
+            marks.append(Date(timeIntervalSince1970: time))
+            time += step
+        }
+        return marks
     }
 
     private var busiestPlaces: some View {
@@ -208,21 +267,64 @@ struct OrganizerDashboardScreen: View {
         }
     }
 
-    private func announcementsRow(_ stats: VenueStats) -> some View {
+    // MARK: Local, over Bluetooth
+
+    /// What this phone knows without the server.
+    private var localSection: some View {
+        DashboardCard(title: OrganizerStrings.localSection, footer: OrganizerStrings.localFooter) {
+            if let note = bluetoothNote {
+                OrganizerNote(text: note.text, systemImage: note.systemImage, tint: note.tint)
+                Divider()
+            }
+            LocalRow(
+                systemImage: "iphone.radiowaves.left.and.right",
+                value: model.status.nearbyPhoneCount,
+                label: OrganizerStrings.nearbyPhones(model.status.nearbyPhoneCount),
+                note: OrganizerStrings.nearbyPhonesHint
+            )
+            Divider()
+            LocalRow(
+                systemImage: "point.3.connected.trianglepath.dotted",
+                value: model.status.nearbyLinkCount,
+                label: OrganizerStrings.nearbyLinks(model.status.nearbyLinkCount),
+                note: OrganizerStrings.nearbyLinksHint
+            )
+            Divider()
+            announcementsRow
+        }
+    }
+
+    /// Why the phone is not listening, in the words of the state it is in; `nil` when it is.
+    private var bluetoothNote: (text: String, systemImage: String, tint: Color)? {
+        switch model.status.bluetooth {
+        case .ready: nil
+        case .poweredOff: (OrganizerStrings.bluetoothOff, "antenna.radiowaves.left.and.right.slash", .orange)
+        case .unauthorized: (OrganizerStrings.bluetoothUnauthorized, "hand.raised.slash", .orange)
+        case .unsupported: (OrganizerStrings.bluetoothUnsupported, "antenna.radiowaves.left.and.right.slash", .orange)
+        case .unknown: (OrganizerStrings.bluetoothStarting, "antenna.radiowaves.left.and.right", .secondary)
+        }
+    }
+
+    /// The announcements in force on this phone, the same list the Anunțuri tab shows.
+    private var announcementsRow: some View {
         Button {
             model.tab = .announcements
         } label: {
             HStack {
-                Label(OrganizerStrings.announcementsInForce, systemImage: "megaphone")
+                Label {
+                    Text(OrganizerStrings.announcementsInForce)
+                } icon: {
+                    // The same tint as the icons of the rows above.
+                    Image(systemName: "megaphone").foregroundStyle(Color.accentColor)
+                }
                 Spacer()
-                Text(OrganizerStrings.number(stats.announcements))
+                Text(OrganizerStrings.number(model.announcements.count))
                     .font(.title3.weight(.semibold).monospacedDigit())
                 Image(systemName: "chevron.right")
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
-            .padding(14)
-            .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -260,13 +362,50 @@ private struct BigNumber: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color.organizerCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityHint(hint ?? "")
     }
 }
 
-/// A titled white card on the grouped background.
+/// A number this phone knows by itself, with what it counts and a short note.
+private struct LocalRow: View {
+    let systemImage: String
+    let value: Int
+    let label: String
+    let note: String
+    /// One width for every icon, so the numbers line up.
+    @ScaledMetric(relativeTo: .title3) private var iconWidth = 40.0
+
+    var body: some View {
+        IconRowLayout {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
+        } content: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(OrganizerStrings.number(value))
+                        .font(.title3.weight(.semibold).monospacedDigit())
+                    Text(label)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(OrganizerStrings.number(value)) \(label)")
+        .accessibilityHint(note)
+    }
+}
+
+/// A titled card on the grouped background.
 private struct DashboardCard<Content: View>: View {
     let title: String
     var footer: String?
@@ -282,7 +421,7 @@ private struct DashboardCard<Content: View>: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Color.organizerCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             if let footer {
                 Text(footer)
                     .font(.footnote)
@@ -324,6 +463,23 @@ private struct RankRow<Icon: View>: View {
 
 #Preview("Panou") {
     OrganizerPreviewHost { model in
+        OrganizerDashboardScreen(model: model)
+    }
+}
+
+#Preview("Panou, întunecat") {
+    OrganizerPreviewHost { model in
+        OrganizerDashboardScreen(model: model)
+    }
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Panou, telefoane în jur") {
+    OrganizerPreviewHost(preset: {
+        $0.internetReachable = false
+        $0.nearbyPhoneCount = 9
+        $0.nearbyLinkCount = 3
+    }) { model in
         OrganizerDashboardScreen(model: model)
     }
 }

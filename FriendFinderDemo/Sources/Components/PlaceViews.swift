@@ -23,11 +23,14 @@ struct PlaceSpot: Identifiable, Equatable {
 
     /// Where the place is, in words: relative to the way the phone points, or to north.
     func directionText(heading: Double?) -> String? {
-        guard let bearing else { return nil }
-        if let heading {
-            return Strings.direction(relativeAngle: Geo.relativeAngle(bearing: bearing, heading: heading))
-        }
-        return Strings.direction(bearing: bearing)
+        bearing.map { Strings.direction(bearing: $0, heading: heading) }
+    }
+
+    /// Nearer than my GPS can tell a direction for, but not inside the place's own area. A place
+    /// does not move, so only my accuracy counts.
+    func isClose(myAccuracy: Double?, wasClose: Bool) -> Bool {
+        guard let distance, !isHere else { return false }
+        return CloseBy.isClose(distance: distance, myAccuracy: myAccuracy, friendAccuracy: nil, freshness: .live, wasClose: wasClose)
     }
 
     func accessibilityLabel(heading: Double?) -> String {
@@ -69,6 +72,10 @@ struct PlacePin: View {
     let heading: HeadingState
 
     static let size: CGFloat = 28
+    /// What the pin covers on screen, selected tint included, for the label layout.
+    static let footprint: CGFloat = 36
+    /// From the pin's centre to the nearest edge of its name label.
+    static let labelOffset: CGFloat = size * 0.6 + 4
 
     var body: some View {
         PlaceSymbol(spot: spot, size: Self.size)
@@ -168,58 +175,79 @@ struct PlaceRow: View {
 }
 
 /// The card for the selected place: name, category, how crowded, distance, an arrow toward it,
-/// and the way to the compass.
+/// and the way to the compass. At accessibility text sizes it keeps to one line of text, so the
+/// map stays usable above it.
 struct SelectedPlaceCard: View {
     let spot: PlaceSpot
-    /// Anonymous phones in the whole venue, for "N telefoane din M".
+    /// Anonymous phones in the whole venue, for "N din cele M de telefoane".
     let total: Int
     let heading: HeadingState
+    /// My GPS accuracy, for the close-range rule.
+    let myAccuracy: Double?
     let onOpenCompass: () -> Void
     let onClose: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var wasClose = false
+
+    private var compact: Bool { typeSize.isAccessibilitySize }
+    private var isClose: Bool { spot.isClose(myAccuracy: myAccuracy, wasClose: wasClose) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                PlaceSymbol(spot: spot, size: typeSize.isAccessibilitySize ? 32 : 40)
+        VStack(alignment: .leading, spacing: compact ? 10 : 12) {
+            HStack(alignment: compact ? .center : .top, spacing: 12) {
+                PlaceSymbol(spot: spot, size: compact ? 32 : 40)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(spot.place.name)
-                        .font(.title3.bold())
-                        .lineLimit(typeSize.isAccessibilitySize ? 1 : 2)
+                        .font(compact ? .headline : .title3.bold())
+                        .lineLimit(compact ? 1 : 2)
                         .accessibilityAddTraits(.isHeader)
-                    Text(levelLine)
-                        .font(.subheadline.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let countLine {
-                        Text(countLine)
+                    if compact {
+                        Text(compactLine)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    } else {
+                        Text(levelLine)
+                            .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
+                        if let distance = spot.distanceText {
+                            Text(distance)
+                                .font(.subheadline)
+                        }
+                        if let countLine {
+                            Text(countLine)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        NoHeadingNote(heading: heading)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                if !typeSize.isAccessibilitySize {
-                    PlacePointer(spot: spot, heading: heading, compact: false)
-                }
                 closeButton
             }
-            if typeSize.isAccessibilitySize {
-                PlacePointer(spot: spot, heading: heading, compact: true)
+            // The arrow and the button side by side, as long as they fit, so the text above keeps
+            // the card's whole width.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    PlacePointer(spot: spot, heading: heading, isClose: isClose, compact: true)
+                    Spacer(minLength: 0)
+                    compassButton
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    PlacePointer(spot: spot, heading: heading, isClose: isClose, compact: true)
+                    compassButton
+                }
             }
-            Button(action: onOpenCompass) {
-                Label(Strings.openCompass, systemImage: "location.north.line.fill")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(spot.distance == nil)
         }
-        .padding(16)
+        .padding(compact ? 12 : 16)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
         .accessibilityElement(children: .contain)
+        .onChange(of: isClose) { _, close in wasClose = close }
     }
 
     /// "Scenă · foarte aglomerat".
@@ -227,13 +255,26 @@ struct SelectedPlaceCard: View {
         "\(Strings.placeCategory(spot.place.category)) · \(Strings.crowdLevel(spot.place.level))"
     }
 
-    /// "22 de telefoane din 80 · 220 m". The count only from 2 on: a single phone says nothing
-    /// and would point at one person.
+    /// The compact card's one line: "foarte aglomerat · 220 m".
+    private var compactLine: String {
+        [Strings.crowdLevel(spot.place.level), spot.distanceText].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "22 din cele 80 de telefoane din festival", on its own line. Only from 2 on: a single phone
+    /// says nothing and would point at one person.
     private var countLine: String? {
-        var parts: [String] = []
-        if spot.place.count >= 2 { parts.append(Strings.placePhones(count: spot.place.count, total: total)) }
-        if let distance = spot.distanceText { parts.append(distance) }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        spot.place.count >= 2 ? Strings.placePhones(count: spot.place.count, total: total) : nil
+    }
+
+    private var compassButton: some View {
+        Button(action: onOpenCompass) {
+            Label(Strings.openCompass, systemImage: "location.north.line.fill")
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(compact ? .regular : .large)
+        .disabled(spot.distance == nil)
     }
 
     private var closeButton: some View {
@@ -251,10 +292,11 @@ struct SelectedPlaceCard: View {
 }
 
 /// The small arrow toward a place, relative to where the phone points; "Ești chiar aici." inside
-/// the place's area. The only part of the card that redraws when the phone turns.
+/// the place's area, and the distance alone under the GPS limit, where an arrow would be noise.
 private struct PlacePointer: View {
     let spot: PlaceSpot
     let heading: HeadingState
+    let isClose: Bool
     let compact: Bool
 
     var body: some View {
@@ -262,25 +304,23 @@ private struct PlacePointer: View {
             Text(Strings.placeHere)
                 .font(.subheadline.weight(.semibold))
                 .frame(width: compact ? nil : 84)
-        } else if let bearing = spot.bearing, let distance = spot.distanceText {
-            let degrees = heading.degrees
-            let direction = spot.directionText(heading: degrees) ?? ""
-            let layout = compact ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 2))
+        } else if isClose, let distance = spot.distance {
+            let text = CloseBy.distanceText(meters: distance)
+            let layout = compact ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 2))
             layout {
-                CompassArrow(
-                    angleDegrees: Geo.relativeAngle(bearing: bearing, heading: degrees ?? 0),
-                    showsNorthMarker: degrees == nil
-                )
-                .frame(width: compact ? 40 : 56, height: compact ? 40 : 56)
-                Text(direction)
-                    .font(compact ? .subheadline : .caption)
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .font(compact ? .title3 : .title2)
+                    .foregroundStyle(.tint)
+                Text(text)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .multilineTextAlignment(compact ? .leading : .center)
-                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
             }
             .frame(width: compact ? nil : 84)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Strings.placeArrowLabel(direction: direction, distance: distance))
+            .accessibilityLabel("\(Strings.closeByTitle(name: spot.place.name)) \(text)")
+        } else if let bearing = spot.bearing {
+            SmallDirectionArrow(heading: heading, bearing: bearing, targetName: spot.place.name, compact: compact)
         }
     }
 }
@@ -298,7 +338,7 @@ private struct PlacePreview: View {
             }
             ForEach(spots.prefix(3)) { PlaceRow(spot: $0) }
             if let first = spots.first {
-                SelectedPlaceCard(spot: first, total: model.venue.total, heading: model.heading, onOpenCompass: {}, onClose: {})
+                SelectedPlaceCard(spot: first, total: model.venue.total, heading: model.heading, myAccuracy: model.me.accuracyMeters, onOpenCompass: {}, onClose: {})
             }
         }
         .padding()

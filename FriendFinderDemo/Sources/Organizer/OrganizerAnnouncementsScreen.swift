@@ -155,8 +155,24 @@ struct OrganizerAnnouncementsScreen: View {
                     Spacer()
                 }
                 .font(.headline)
+                // A plain row button keeps its colours when disabled; dim it by hand.
+                .foregroundStyle(model.canSend ? Color.accentColor : Color.secondary)
             }
             .disabled(!model.canSend)
+        } footer: {
+            // Missing internet never blocks sending; this line only says which way it goes.
+            Label(routeText, systemImage: model.announcementRoute == .bluetoothAndServer
+                ? "antenna.radiowaves.left.and.right"
+                : "dot.radiowaves.left.and.right")
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var routeText: String {
+        switch model.announcementRoute {
+        case .bluetoothAndServer: OrganizerStrings.routeBoth
+        case .bluetoothOnlyOffline: OrganizerStrings.routeBluetoothOffline
+        case .bluetoothOnlyNoServer: OrganizerStrings.routeBluetoothNoServer
         }
     }
 
@@ -205,6 +221,12 @@ private struct InForceRow: View {
 
 #Preview("Anunțuri") {
     OrganizerPreviewHost { model in
+        OrganizerAnnouncementsScreen(model: model)
+    }
+}
+
+#Preview("Anunțuri, fără internet") {
+    OrganizerPreviewHost(preset: { $0.internetReachable = false }) { model in
         OrganizerAnnouncementsScreen(model: model)
     }
 }

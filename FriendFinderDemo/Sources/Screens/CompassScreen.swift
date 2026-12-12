@@ -9,21 +9,21 @@ struct CompassScreen: View {
     /// What the last evaluation of the close-by rule said; feeds its hysteresis.
     @State private var wasClose = false
 
-    private var friend: FriendState? { model.friends.first { $0.id == friendID } }
-
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            ScrollView {
-                VStack(spacing: 24) {
-                    if let friend {
-                        content(for: friend, now: timeline.date)
-                    } else {
-                        goneContent
-                    }
+        // Read here, in the screen's own body, so a new position redraws the screen directly. The
+        // heading is read only by `DirectionDial`, which redraws alone on every heading value.
+        let friend = model.friends.first { $0.id == friendID }
+        let me = model.me
+        ScrollView {
+            VStack(spacing: 24) {
+                if let friend {
+                    content(for: friend, me: me)
+                } else {
+                    goneContent
                 }
-                .frame(maxWidth: .infinity)
-                .padding()
             }
+            .frame(maxWidth: .infinity)
+            .padding()
         }
         .connectionBanner(model)
         .navigationTitle(model.friendName(friendID) ?? Strings.unnamedFriend)
@@ -43,30 +43,26 @@ struct CompassScreen: View {
     }
 
     @ViewBuilder
-    private func content(for friend: FriendState, now: Date) -> some View {
+    private func content(for friend: FriendState, me: SelfState) -> some View {
         let name = friend.name.isEmpty ? Strings.unknownFriend : friend.name
         if friend.isPaused {
             // A paused friend sends no position; whatever we still hold would be stale.
             pausedContent(name: name)
                 .onAppear { wasClose = false }
-            pingButton(for: friend, now: now)
-        } else if let target = friend.coordinate, let mine = model.me.coordinate {
-            let meters = Geo.distanceMeters(from: mine, to: target)
-            let freshness = friend.freshness(at: now)
-            let close = CloseBy.isClose(
-                distance: meters, myAccuracy: model.me.accuracyMeters,
-                friendAccuracy: friend.accuracyMeters, freshness: freshness, wasClose: wasClose
-            )
-            VStack(spacing: 24) {
-                if close {
-                    CloseByView(name: name, distanceText: CloseBy.distanceText(meters: meters))
-                } else {
-                    arrowContent(meters: meters, from: mine, to: target, freshness: freshness)
+            pingButton(for: friend)
+        } else if let target = friend.coordinate, let mine = me.coordinate {
+            // Redrawn when the freshness changes (at 60 s and 600 s), not every second.
+            FreshnessTimeline(updatedAt: friend.updatedAt) { now in
+                let reading = FriendCompassReading.make(
+                    friend: friend, target: target, me: me, mine: mine, wasClose: wasClose, now: now
+                )
+                VStack(spacing: 24) {
+                    direction(reading, name: name)
+                    pingButton(for: friend)
+                    details(for: friend)
                 }
-                pingButton(for: friend, now: now)
-                details(for: friend, now: now)
+                .onChange(of: reading.isClose, initial: true) { _, isNowClose in wasClose = isNowClose }
             }
-            .onChange(of: close, initial: true) { _, isNowClose in wasClose = isNowClose }
         } else {
             VStack(spacing: 16) {
                 ProgressView()
@@ -78,31 +74,43 @@ struct CompassScreen: View {
             .accessibilityElement(children: .combine)
             // Without a position the close-by memory means nothing; start afresh when it returns.
             .onAppear { wasClose = false }
-            pingButton(for: friend, now: now)
-            details(for: friend, now: now)
+            pingButton(for: friend)
+            details(for: friend)
         }
     }
 
+    /// The precise reading when there is one, the proximity display under the GPS limit, the
+    /// arrow otherwise.
     @ViewBuilder
-    private func arrowContent(meters: Double, from mine: Coordinate, to target: Coordinate, freshness: Freshness?) -> some View {
-        let distance = Strings.distance(meters: meters)
-        let heading = model.heading.degrees
-        let bearing = Geo.bearingDegrees(from: mine, to: target)
-        let angle = Geo.relativeAngle(bearing: bearing, heading: heading ?? 0)
-        CompassArrow(angleDegrees: angle, showsNorthMarker: heading == nil, opacity: Self.opacity(for: freshness))
-            .frame(width: 240, height: 240)
-            .accessibilityElement()
-            .accessibilityLabel(Strings.compassArrowLabel(
-                direction: heading == nil
-                    ? Strings.direction(bearing: bearing)
-                    : Strings.direction(relativeAngle: angle),
-                distance: distance,
-                freshness: freshness.map(Strings.freshnessValue)
-            ))
-        if heading == nil {
-            Text(Strings.compassNoHeadingHint).font(.footnote).foregroundStyle(.secondary)
+    private func direction(_ reading: FriendCompassReading, name: String) -> some View {
+        let opacity = Self.opacity(for: reading.freshness)
+        if let precise = reading.precise {
+            // Ultra-wideband ranging, once the package provides it (decision 46).
+            if let relative = precise.relativeDirectionDegrees {
+                // A reading relative to the phone: the rose would claim a north that is not there.
+                CompassArrow(bearing: relative, heading: 0, showsRose: false)
+                    .frame(width: 240, height: 240)
+                    .accessibilityElement()
+                    .accessibilityLabel(Strings.arrowLabel(target: name))
+                    .accessibilityValue(Strings.direction(relativeAngle: relative))
+            }
+            distanceText(Strings.distance(meters: precise.distanceMeters))
+        } else if reading.isClose {
+            ProximityView(
+                title: Strings.closeByTitle(name: name),
+                distanceLine: Strings.closeByDistance(meters: CloseBy.roundedMeters(reading.distance), margin: reading.margin),
+                explanation: Strings.closeByExplanation,
+                nearness: reading.distance / reading.closeLimit,
+                opacity: opacity
+            )
+        } else {
+            DirectionDial(heading: model.heading, bearing: reading.bearing, targetName: name, opacity: opacity)
+            distanceText(Strings.distance(meters: reading.distance))
         }
-        Text(distance)
+    }
+
+    private func distanceText(_ text: String) -> some View {
+        Text(text)
             .font(.system(size: distanceSize, weight: .bold, design: .rounded))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
@@ -122,11 +130,12 @@ struct CompassScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func pingButton(for friend: FriendState, now: Date) -> some View {
+    /// The ping center drops the cooldown when it ends, which redraws this; no clock needed.
+    private func pingButton(for friend: FriendState) -> some View {
         PingButton(
             friendName: friend.name.isEmpty ? nil : friend.name,
             myName: model.status.displayName,
-            isSent: model.pings.isCoolingDown(friend.id, at: now),
+            isSent: model.pings.isCoolingDown(friend.id, at: Date()),
             showsExplanation: !model.pings.hasSentPing
         ) {
             model.pings.send(to: friend.id)
@@ -143,20 +152,24 @@ struct CompassScreen: View {
         }
     }
 
-    private func details(for friend: FriendState, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let freshness = friend.freshness(at: now) {
-                row(Strings.freshnessLabel, Strings.freshnessValue(freshness))
+    /// Freshness, age, source and accuracy: the only part of the screen with a clock, once a second.
+    private func details(for friend: FriendState) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            let now = timeline.date
+            VStack(alignment: .leading, spacing: 8) {
+                if let freshness = friend.freshness(at: now) {
+                    row(Strings.freshnessLabel, Strings.freshnessValue(freshness))
+                }
+                if let updatedAt = friend.updatedAt {
+                    row(Strings.ageLabel, Strings.age(seconds: now.timeIntervalSince(updatedAt)))
+                }
+                row(Strings.sourceLabel, Strings.source(friend.source))
+                if let accuracy = friend.accuracyMeters {
+                    row(Strings.accuracyLabel, Strings.accuracy(accuracy))
+                }
             }
-            if let updatedAt = friend.updatedAt {
-                row(Strings.ageLabel, Strings.age(seconds: now.timeIntervalSince(updatedAt)))
-            }
-            row(Strings.sourceLabel, Strings.source(friend.source))
-            if let accuracy = friend.accuracyMeters {
-                row(Strings.accuracyLabel, Strings.accuracy(accuracy))
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func row(_ title: String, _ value: String) -> some View {
@@ -170,22 +183,22 @@ struct CompassScreen: View {
 }
 
 /// The compass toward one of the organizer's places: a fixed point, so no freshness and no ping,
-/// but how crowded it is now.
+/// but how crowded it is now. Same rules as the friend compass: the arrow follows the phone, a
+/// missing heading is said in words, and under the GPS limit the distance replaces the arrow.
 struct PlaceCompassScreen: View {
     let model: AppModel
     let placeID: String
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric(relativeTo: .largeTitle) private var distanceSize = 48.0
-
-    private var spot: PlaceSpot? {
-        PlaceSpot.make(model.venue, me: model.me).first { $0.id == placeID }
-    }
+    @State private var wasClose = false
 
     var body: some View {
+        let spot = PlaceSpot.make(model.venue, me: model.me).first { $0.id == placeID }
+        let myAccuracy = model.me.accuracyMeters
         ScrollView {
             VStack(spacing: 24) {
                 if let spot {
-                    content(spot)
+                    content(spot, myAccuracy: myAccuracy)
                 } else {
                     VStack(spacing: 20) {
                         Text(Strings.placeGone)
@@ -207,48 +220,47 @@ struct PlaceCompassScreen: View {
     }
 
     @ViewBuilder
-    private func content(_ spot: PlaceSpot) -> some View {
+    private func content(_ spot: PlaceSpot, myAccuracy: Double?) -> some View {
         HStack(spacing: 10) {
             PlaceSymbol(spot: spot, size: 32)
             Text("\(Strings.placeCategory(spot.place.category)) · \(Strings.crowdLevel(spot.place.level))")
                 .font(.headline)
         }
         .accessibilityElement(children: .combine)
-        if spot.isHere {
-            CloseByView(name: spot.place.name, distanceText: Strings.placeHere)
-        } else if let distance = spot.distance, let bearing = spot.bearing {
-            PlaceCompassArrow(heading: model.heading, bearing: bearing, distanceText: Strings.distance(meters: distance))
-            Text(Strings.distance(meters: distance))
-                .font(.system(size: distanceSize, weight: .bold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
+        if let distance = spot.distance, let bearing = spot.bearing {
+            let isClose = spot.isClose(myAccuracy: myAccuracy, wasClose: wasClose)
+            Group {
+                if spot.isHere {
+                    ProximityView(
+                        title: Strings.closeByInsidePlaceTitle(name: spot.place.name),
+                        distanceLine: Strings.placeHere,
+                        explanation: nil,
+                        nearness: 0
+                    )
+                } else if isClose {
+                    ProximityView(
+                        title: Strings.closeByTitle(name: spot.place.name),
+                        distanceLine: Strings.closeByDistance(
+                            meters: CloseBy.roundedMeters(distance),
+                            margin: CloseBy.margin(myAccuracy: myAccuracy, friendAccuracy: nil)
+                        ),
+                        explanation: Strings.closeByPlaceExplanation,
+                        nearness: distance / (CloseBy.threshold(myAccuracy: myAccuracy, friendAccuracy: nil) * CloseBy.exitFactor)
+                    )
+                } else {
+                    DirectionDial(heading: model.heading, bearing: bearing, targetName: spot.place.name)
+                    Text(Strings.distance(meters: distance))
+                        .font(.system(size: distanceSize, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
+            }
+            .onChange(of: isClose, initial: true) { _, now in wasClose = now }
         } else {
             Text(Strings.placeNoMyPosition)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .padding(.top, 40)
-        }
-    }
-}
-
-/// The big arrow toward a place; reads the heading alone.
-private struct PlaceCompassArrow: View {
-    let heading: HeadingState
-    let bearing: Double
-    let distanceText: String
-
-    var body: some View {
-        let degrees = heading.degrees
-        let angle = Geo.relativeAngle(bearing: bearing, heading: degrees ?? 0)
-        let direction = degrees == nil ? Strings.direction(bearing: bearing) : Strings.direction(relativeAngle: angle)
-        VStack(spacing: 12) {
-            CompassArrow(angleDegrees: angle, showsNorthMarker: degrees == nil)
-                .frame(width: 240, height: 240)
-                .accessibilityElement()
-                .accessibilityLabel(Strings.placeArrowLabel(direction: direction, distance: distanceText))
-            if degrees == nil {
-                Text(Strings.compassNoHeadingHint).font(.footnote).foregroundStyle(.secondary)
-            }
         }
     }
 }
@@ -271,6 +283,12 @@ private struct PlaceCompassPreview: View {
 
 #Preview("Busolă spre un loc") {
     PlaceCompassPreview()
+}
+
+#Preview("Fără busolă") {
+    NavigationStack {
+        CompassScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, hasHeading: false)), friendID: FriendID(rawValue: 0xA1))
+    }
 }
 
 #Preview("Poziție veche") {

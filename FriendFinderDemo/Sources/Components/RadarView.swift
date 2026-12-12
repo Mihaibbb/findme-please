@@ -5,8 +5,9 @@ import SwiftUI
 /// the organizer's places and each friend placed by distance and bearing. Pinch to change the
 /// distance of the outer ring.
 ///
-/// Layers, bottom to top: dial, crowd cells, the line, place pins, friends' discs, my dot, then
-/// every name label, so no disc and not my dot can cover a name.
+/// Layers, bottom to top: dial, crowd cells, the line, place pins, friends' discs, every name
+/// label, then my dot and "Tu". No disc covers a name, and the names are laid out around my dot
+/// (`NameLabelLayout`), so I can always find myself.
 struct RadarView: View {
     let me: SelfState
     let heading: HeadingState
@@ -21,16 +22,15 @@ struct RadarView: View {
 
     /// The index the current pinch started from.
     @State private var pinchStart: Int?
+    /// The scale was pinned only to show what is selected, not by a pinch: clearing the
+    /// selection gives the scale back to the friends.
+    @State private var pinnedForSelection = false
 
     /// Room outside the outer ring for its label, the "N" and the markers drawn on it.
     private static let margin: CGFloat = 44
     /// The radar never gets smaller than this, even when the card and the panel leave less room:
     /// it then runs under them rather than shrink to nothing.
     static let minimumRadius: CGFloat = 100
-    /// Markers are kept at least this far from my dot, along their bearing, so a friend next to
-    /// me is never hidden under me.
-    static let minimumMarkerDistance: CGFloat = 30
-
     private var plotted: [FriendPlace] { places.filter { $0.distance != nil } }
     private var autoScaleIndex: Int {
         let farthestFriend = plotted.compactMap(\.distance).max()
@@ -62,11 +62,11 @@ struct RadarView: View {
                     ForEach(plotted) { place in
                         friend(place, radius: radius, center: center)
                     }
-                    // After the discs, so a friend standing next to me never hides where I am.
+                    labels(radius: radius, center: center)
+                    // After the discs and the names, so nothing ever hides where I am.
                     MeMarker(heading: heading)
                         .position(center)
                         .allowsHitTesting(false)
-                    labels(radius: radius, center: center)
                 } else {
                     Text(Strings.radarNoMyPosition)
                         .font(.callout)
@@ -127,14 +127,14 @@ struct RadarView: View {
         .allowsHitTesting(false)
     }
 
-    /// Where a marker at `distance` and `bearing` is drawn: on the radar, kept off my dot.
-    private func spot(distance: Double, bearing: Double, radius: CGFloat, center: CGPoint) -> (point: CGPoint, isBeyond: Bool) {
+    /// Where a marker at `distance` and `bearing` is drawn: on the radar, kept clear of my dot and
+    /// my "Tu" (`NearMe`). `trueCenter` is where it really is, for the leader of a moved marker.
+    private func spot(
+        distance: Double, bearing: Double, radius: CGFloat, center: CGPoint, discRadius: CGFloat = FriendMarker.footprint / 2
+    ) -> (point: CGPoint, isBeyond: Bool, clearance: NearMe.Clearance, trueCenter: CGPoint) {
         let raw = RadarGeometry.point(distance: distance, bearing: bearing, scale: scale, radius: radius, center: center)
-        let dx = raw.point.x - center.x
-        let dy = raw.point.y - center.y
-        guard (dx * dx + dy * dy).squareRoot() < Self.minimumMarkerDistance else { return raw }
-        let pushed = RadarGeometry.point(distance: 1, bearing: bearing, scale: 1, radius: Self.minimumMarkerDistance, center: center)
-        return (pushed.point, raw.isBeyond)
+        let clearance = NearMe.cleared(marker: raw.point, me: center, radius: discRadius, fallbackBearing: bearing)
+        return (clearance.point, raw.isBeyond, clearance, raw.point)
     }
 
     private func friend(_ place: FriendPlace, radius: CGFloat, center: CGPoint) -> some View {
@@ -151,6 +151,12 @@ struct RadarView: View {
                     ).point)
                     .accessibilityHidden(true)
             }
+            if spot.clearance.isDisplaced {
+                NearMeLeader(
+                    from: spot.trueCenter, clearance: spot.clearance,
+                    color: place.currentColor(at: Date()), discRadius: FriendMarker.discSize / 2
+                )
+            }
             Button {
                 onSelect(.friend(place.id))
             } label: {
@@ -163,7 +169,10 @@ struct RadarView: View {
     }
 
     private func placePin(_ placeSpot: PlaceSpot, radius: CGFloat, center: CGPoint) -> some View {
-        let spot = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center)
+        let spot = spot(
+            distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center,
+            discRadius: PlacePin.footprint / 2
+        )
         return Button {
             onSelect(.place(placeSpot.id))
         } label: {
@@ -174,31 +183,39 @@ struct RadarView: View {
         .position(spot.point)
     }
 
-    /// Every friend's name, and the selected place's, above all markers. The selected one last.
+    /// Every friend's name, and the selected place's, above all markers and off my dot. The
+    /// selected one last, so it is on top of the others.
     private func labels(radius: CGFloat, center: CGPoint) -> some View {
         let ordered = plotted.sorted { (selection == .friend($0.id) ? 1 : 0) < (selection == .friend($1.id) ? 1 : 0) }
-        return ZStack {
+        let markers = plotted.map { place in
+            square(spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point, FriendMarker.footprint)
+        } + visibleSpots.map { placeSpot in
+            square(spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center, discRadius: PlacePin.footprint / 2).point, PlacePin.footprint)
+        }
+        return NameLabelLayout(me: center, markers: markers) {
             ForEach(ordered) { place in
                 let point = spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point
                 FriendNameLabel(place: place, isSelected: selection == .friend(place.id))
-                    .frame(width: 260, height: 80, alignment: .top)
-                    .position(x: point.x, y: point.y + FriendMarker.labelOffset + 40)
+                    .labelAnchor(point, gap: FriendMarker.labelOffset, isPriority: selection == .friend(place.id))
             }
             if case let .place(id) = selection, let placeSpot = visibleSpots.first(where: { $0.id == id }) {
-                let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point
+                let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center, discRadius: PlacePin.footprint / 2).point
                 PlaceNameLabel(spot: placeSpot)
-                    .frame(width: 260, height: 80, alignment: .top)
-                    .position(x: point.x, y: point.y + PlacePin.size * 0.6 + 4 + 40)
+                    .labelAnchor(point, gap: PlacePin.labelOffset, isPriority: true)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
+    private func square(_ center: CGPoint, _ side: CGFloat) -> CGRect {
+        CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
+    }
+
     @ViewBuilder
     private func selectedLine(radius: CGFloat, center: CGPoint) -> some View {
         if let target = selectedTarget {
-            let end = spot(distance: target.distance, bearing: target.bearing, radius: radius, center: center).point
+            let end = spot(distance: target.distance, bearing: target.bearing, radius: radius, center: center, discRadius: target.discRadius).point
             let line = Path { path in
                 path.move(to: center)
                 path.addLine(to: end)
@@ -212,14 +229,14 @@ struct RadarView: View {
         }
     }
 
-    private var selectedTarget: (distance: Double, bearing: Double, color: Color)? {
+    private var selectedTarget: (distance: Double, bearing: Double, color: Color, discRadius: CGFloat)? {
         switch selection {
         case let .friend(id):
             guard let place = plotted.first(where: { $0.id == id }), let distance = place.distance else { return nil }
-            return (distance, place.bearing ?? 0, place.currentColor(at: Date()))
+            return (distance, place.bearing ?? 0, place.currentColor(at: Date()), FriendMarker.footprint / 2)
         case let .place(id):
             guard let spot = spots.first(where: { $0.id == id }), let distance = spot.distance else { return nil }
-            return (distance, spot.bearing ?? 0, spot.color)
+            return (distance, spot.bearing ?? 0, spot.color, PlacePin.footprint / 2)
         case nil:
             return nil
         }
@@ -233,12 +250,16 @@ struct RadarView: View {
                 let start = pinchStart ?? scaleIndex
                 pinchStart = start
                 let next = RadarGeometry.scaleIndex(afterPinch: value.magnification, from: start)
-                if next != scaleIndex { pinnedScaleIndex = next }
+                if next != scaleIndex {
+                    pinnedScaleIndex = next
+                    pinnedForSelection = false
+                }
             }
             .onEnded { _ in pinchStart = nil }
     }
 
-    /// Something selected beyond the outer ring: zoom out just enough to show it.
+    /// Something selected beyond the outer ring: zoom out just enough to show it. A scale pinned
+    /// only for that goes back to following the friends when the selection no longer needs it.
     private func keepInView(_ selected: MapSelection?) {
         let distance: Double?
         switch selected {
@@ -246,9 +267,16 @@ struct RadarView: View {
         case let .place(id): distance = spots.first { $0.id == id }?.distance
         case nil: distance = nil
         }
+        if pinnedForSelection {
+            // Start again from the friends' own scale.
+            pinnedScaleIndex = nil
+            pinnedForSelection = false
+        }
         guard let distance else { return }
         let needed = RadarGeometry.scaleIndex(fitting: distance)
-        if needed > scaleIndex { pinnedScaleIndex = needed }
+        guard needed > scaleIndex else { return }
+        if pinnedScaleIndex == nil { pinnedForSelection = true }
+        pinnedScaleIndex = needed
     }
 }
 

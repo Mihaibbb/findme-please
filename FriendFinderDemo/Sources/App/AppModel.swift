@@ -93,19 +93,33 @@ final class AppModel {
     /// True while `start()` runs, including while the system permission prompts are up.
     private(set) var isStarting = false
     /// QR text of the invite being shown, if any.
-    var shownInvitePayload: String?
+    var shownInvitePayload: String? {
+        didSet { coversChanged() }
+    }
     /// Compasses the main screen has pushed on its navigation stack; a ping opens one here.
-    var path: [CompassTarget] = []
+    var path: [CompassTarget] = [] {
+        didSet { coversChanged() }
+    }
     /// True once the person has finished the permissions screen. UI state only.
     private(set) var permissionsCompleted: Bool
     /// The permissions checklist sheet and the diagnostics sheet are open. Kept here, not in the
     /// views, so that opening a compass from a ping can close them.
-    var showsPermissions = false
-    var showsDiagnostics = false
+    var showsPermissions = false {
+        didSet { coversChanged() }
+    }
+    var showsDiagnostics = false {
+        didSet { coversChanged() }
+    }
     /// The announcements list, the organizer screens and the crowd consent card are open.
-    var showsAnnouncements = false
-    var showsOrganizer = false
-    var showsCrowdConsent = false
+    var showsAnnouncements = false {
+        didSet { coversChanged() }
+    }
+    var showsOrganizer = false {
+        didSet { coversChanged() }
+    }
+    /// Set only by `offerCrowdConsentIfNeeded()`, `openCrowdConsent()` and the card's answers, so
+    /// the card never asks to appear while another sheet is up.
+    private(set) var showsCrowdConsent = false
     /// This phone created the group it is in (it did not join). UI state only: it decides who is
     /// told to show the code when the list is empty.
     private(set) var isGroupCreator: Bool
@@ -148,6 +162,8 @@ final class AppModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var streamTasks: [Task<Void, Never>] = []
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    /// The pending offer of the consent card; at most one at a time.
+    @ObservationIgnored private var consentOfferTask: Task<Void, Never>?
 
     private static let permissionsCompletedKey = "ff.permissionsCompleted"
     private static let groupCreatorKey = "ff.groupCreator"
@@ -255,6 +271,7 @@ final class AppModel {
     private func receive(status value: FriendFinderStatus) {
         if value.internetReachable && !hasSeenInternet { hasSeenInternet = true }
         status = value
+        announcements.availabilityChanged()
         offerCrowdConsentIfNeeded()
     }
 
@@ -382,14 +399,69 @@ final class AppModel {
         finder.setSharing(true, until: nil)
     }
 
+    // MARK: Covers
+
+    /// A sheet is up over the main screen (the group code, permissions, diagnostics,
+    /// announcements, organizer). The consent card waits for it to close: only one sheet can be
+    /// presented at a time, and a second one asked for meanwhile is dropped.
+    var hasCover: Bool {
+        shownInvitePayload != nil || showsPermissions || showsDiagnostics || showsAnnouncements || showsOrganizer
+    }
+
+    /// The announcement banner of the main screen is what the person sees: the map is in front,
+    /// with no sheet and no compass over it. Then an announcement needs no system banner too.
+    var isAnnouncementBannerInFront: Bool {
+        status.group != nil && status.announcementsAvailable && path.isEmpty && !hasCover && !showsCrowdConsent
+    }
+
+    private func coversChanged() {
+        if !hasCover { offerCrowdConsentIfNeeded() }
+    }
+
     // MARK: Crowd consent
 
+    /// How long the consent card waits after the last sheet closed, so that sheet has finished
+    /// leaving the screen before the card asks to come up.
+    private static let consentOfferDelay: Duration = .seconds(1)
+
+    /// The card has not been shown yet and has something to offer.
+    private var wantsCrowdConsentOffer: Bool {
+        !crowdConsentAsked && status.crowdAvailable && status.group != nil && !status.isCrowdSharing
+            && permissionsCompleted && !showsCrowdConsent && path.isEmpty
+    }
+
     /// Shows the consent card once, after the person is in a group, when the crowd service is
-    /// there and the person has not turned reporting on already.
+    /// there and the person has not turned reporting on already, and only once no other sheet is
+    /// up and no compass is open. Called again whenever a sheet closes or the compass is left, so
+    /// the person who created a group sees the card after closing the group code.
     func offerCrowdConsentIfNeeded() {
-        guard !crowdConsentAsked, status.crowdAvailable, status.group != nil, !status.isCrowdSharing,
-              permissionsCompleted, !showsCrowdConsent else { return }
-        showsCrowdConsent = true
+        guard wantsCrowdConsentOffer, !hasCover, consentOfferTask == nil else { return }
+        consentOfferTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.consentOfferDelay)
+            guard let self, !Task.isCancelled else { return }
+            self.consentOfferTask = nil
+            // Checked again: a sheet may have opened meanwhile; its closing offers the card again.
+            guard self.wantsCrowdConsentOffer, !self.hasCover else { return }
+            self.showsCrowdConsent = true
+        }
+    }
+
+    /// The menu row: shows the card now. If a failed presentation left the flag on, it is
+    /// cleared first, so the row always works.
+    func openCrowdConsent() {
+        consentOfferTask?.cancel()
+        consentOfferTask = nil
+        guard showsCrowdConsent else {
+            showsCrowdConsent = true
+            return
+        }
+        showsCrowdConsent = false
+        consentOfferTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let self, !Task.isCancelled else { return }
+            self.consentOfferTask = nil
+            self.showsCrowdConsent = true
+        }
     }
 
     /// The answer of the consent card. Either way the card is not offered again by itself.
@@ -456,6 +528,8 @@ final class AppModel {
         showsPermissions = false
         showsDiagnostics = false
         showsAnnouncements = false
+        consentOfferTask?.cancel()
+        consentOfferTask = nil
         showsCrowdConsent = false
         selection = nil
         panelExpanded = false

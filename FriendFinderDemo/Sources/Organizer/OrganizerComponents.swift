@@ -47,8 +47,13 @@ extension AnnouncementKind {
     }
 }
 
+extension Color {
+    /// Card fill on a grouped background; unlike `.background`, it stays visible in dark mode.
+    static let organizerCard = Color(.secondarySystemGroupedBackground)
+}
+
 /// A coloured dot, the level's word and the count, for example "● aglomerat · 12 telefoane",
-/// under a place or zone name.
+/// under a place or zone name. A count of 0 means the server hides it below its minimum.
 struct CrowdLevelLine: View {
     let level: CrowdLevel
     let count: Int
@@ -60,7 +65,7 @@ struct CrowdLevelLine: View {
                 .frame(width: 9, height: 9)
                 .accessibilityHidden(true)
             let word = Text(OrganizerStrings.level(level)).fontWeight(.semibold)
-            let phones = Text("· \(OrganizerStrings.phones(count))").foregroundStyle(.secondary)
+            let phones = Text("· \(OrganizerStrings.placeCount(count))").foregroundStyle(.secondary)
             Text("\(word) \(phones)")
         }
         .font(.subheadline)
@@ -127,7 +132,7 @@ struct AnnouncementCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.organizerCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(kind.color.opacity(0.6), lineWidth: kind == .urgent ? 2 : 1)
@@ -193,6 +198,7 @@ struct OrganizerPreviewHost<Content: View>: View {
     VStack(spacing: 16) {
         VStack(alignment: .leading) {
             ForEach(CrowdLevel.allCases, id: \.self) { CrowdLevelLine(level: $0, count: 12) }
+            CrowdLevelLine(level: .quiet, count: 0)
         }
         AnnouncementCard(
             kind: .urgent,

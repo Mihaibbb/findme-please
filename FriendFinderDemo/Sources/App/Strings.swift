@@ -4,10 +4,6 @@ import Foundation
 /// Every user-facing string of the app, in Romanian, in one place for review.
 enum Strings {
     // Name screen
-    // Organizer
-
-    static let organizerPlaceholder = "Modul organizator"
-
     static let nameTitle = "Cum te cheamă?"
     static let nameExplanation = "Prietenii din grup vor vedea acest nume."
     static let namePlaceholder = "Numele tău"
@@ -80,8 +76,16 @@ enum Strings {
     static let directionWest = "spre vest"
     static let compassNoFriendPosition = "Încă nu avem poziția acestui prieten. Ține aplicația deschisă: poziția apare de obicei în câteva secunde."
     static let compassNoMyPosition = "Încă nu îți știm poziția. Ieși într-un loc deschis și verifică permisiunea de locație."
-    static let compassNoHeadingHint = "Telefonul nu dă direcția. Săgeata arată față de nord."
+    static let compassNoHeadingHint = "Busola telefonului nu e disponibilă. Ține telefonul drept și mișcă-l în formă de 8."
+    /// The selected-friend and place cards, where the full line does not fit.
+    static let cardNoHeading = "Busola telefonului nu e disponibilă. Săgeata arată direcția față de nord."
+    /// The letters of the compass rose: north, east, south, west ("V" for vest).
     static let northMarker = "N"
+    static let eastMarker = "E"
+    static let southMarker = "S"
+    static let westMarker = "V"
+    /// VoiceOver name of an arrow; its value is the direction in words.
+    static func arrowLabel(target: String) -> String { "Săgeata spre \(target)" }
     static let distanceLabel = "Distanță"
     static let ageLabel = "Actualizat"
     static let sourceLabel = "Primită prin"
@@ -90,21 +94,24 @@ enum Strings {
     static let sourceInternet = "internet"
     static let sourceBridge = "alt telefon"
     static func accuracy(_ meters: Double) -> String { "±\(Int(meters.rounded())) m" }
-    /// "Prietenul e în fața ta, la 120 m, poziție veche".
-    static func compassArrowLabel(direction: String, distance: String, freshness: String?) -> String {
-        let base = "Prietenul e \(direction), la \(distance)"
-        guard let freshness else { return base }
-        return "\(base), poziție \(freshness)"
-    }
 
     static func compassPaused(name: String) -> String {
         "\(name) a pus pauză. Nu îți arată unde e până reia."
     }
 
     // Close by
-    static func closeByTitle(name: String) -> String { "\(name) e aproape. Uită-te în jur." }
-    static let closeByUnder10 = "sub 10 m"
+    static func closeByTitle(name: String) -> String { "\(name) e aproape." }
+    /// The title of a place's compass when I am inside the place's area.
+    static func closeByInsidePlaceTitle(name: String) -> String { "Ești la \(name)." }
     static func closeByApproximately(meters: Int) -> String { "aproximativ \(meters) m" }
+    /// "aproximativ 6 m, cu o marjă de 8 m".
+    static func closeByDistance(meters: Int, margin: Int?) -> String {
+        guard let margin else { return closeByApproximately(meters: meters) }
+        return "\(closeByApproximately(meters: meters)), cu o marjă de \(margin) m"
+    }
+    static let closeByExplanation = "La distanța asta, GPS-ul nu mai poate arăta direcția. Uită-te în jur sau apasă «Vino la mine»."
+    /// For a place, which cannot be asked to come.
+    static let closeByPlaceExplanation = "La distanța asta, GPS-ul nu mai poate arăta direcția. Uită-te în jur."
 
     // Ping
     static let unknownFriend = "Un prieten"
@@ -246,7 +253,7 @@ enum Strings {
     static let moreMenu = "Mai multe"
     static let openCompass = "Busolă"
     static let panelExpand = "Arată toată lista"
-    static let panelCollapse = "Arată doar începutul listei"
+    static let panelCollapse = "Arată mai puțin"
     static let radarNoMyPosition = "Încă nu îți știm poziția, așa că radarul nu poate arăta prietenii."
     static func radarLabel(outerRing: String) -> String { "Radar cu nordul în sus. Cercul cel mai mare e la \(outerRing) de tine." }
     static let radarPinchHint = "Apropie sau depărtează degetele pe radar ca să schimbi distanța arătată."
@@ -289,7 +296,6 @@ enum Strings {
         return "În jurul tău: aproximativ \(phones) cu aplicația"
     }
     static let placesEmpty = "Organizatorul nu a adăugat încă niciun loc."
-    static let placesBusiestFirst = "cele mai aglomerate primele"
     /// "Persoane, 4 prieteni" for VoiceOver on the panel header.
     static func panelHeaderLabel(title: String, count: String) -> String { "\(title), \(count)" }
 
@@ -320,28 +326,25 @@ enum Strings {
         case .packed: "foarte aglomerat"
         }
     }
-    /// "12 telefoane din 80", "22 de telefoane din 80".
+    /// "12 din cele 80 de telefoane din festival". Only used from 2 on, so never "1 din".
     static func placePhones(count: Int, total: Int) -> String {
-        "\(count) \(deIfNeeded(count))telefoane din \(total)"
+        "\(count) din cele \(total) \(deIfNeeded(total))telefoane din festival"
     }
     /// "Scena principală, scenă, foarte aglomerat, 220 m". Parts that are not known are left out.
     static func placeLabel(name: String, category: PlaceCategory, level: CrowdLevel, distance: String?, direction: String?) -> String {
         [name, placeCategory(category).lowercased(), crowdLevel(level), distance, direction].compactMap { $0 }.joined(separator: ", ")
     }
     static let placeHere = "Ești chiar aici."
-    static let placeGone = "Locul nu mai e pe listă. Organizatorul l-a scos sau l-a mutat."
+    static let placeGone = "Locul nu mai e pe listă. Organizatorul l-a scos."
     static let placeNoMyPosition = "Încă nu îți știm poziția, așa că nu putem arăta încotro e locul."
-    /// "Locul e în fața ta, la 120 m".
-    static func placeArrowLabel(direction: String, distance: String) -> String { "Locul e \(direction), la \(distance)" }
-    static let placeLevelLabel = "Acum"
 
     // Crowd layer
     static let crowdLayerToggle = "Aglomerație"
-    static let crowdLegendLabel = "Culorile aglomerației: galben moderat, portocaliu aglomerat, mov foarte aglomerat."
+    static let crowdLegendLabel = "Culorile aglomerației: galben înseamnă moderat, portocaliu înseamnă aglomerat, mov înseamnă foarte aglomerat."
 
     // Crowd consent
     static let consentTitle = "Ajuți la harta aglomerației?"
-    static let consentWhat = "Dacă pornești, telefonul tău e numărat anonim pe harta aglomerației. Așa vede toată lumea unde e înghesuială și unde e loc."
+    static let consentWhat = "Dacă pornești numărarea, telefonul tău e numărat anonim pe harta aglomerației. Așa vede toată lumea unde e înghesuială și unde e loc."
     static let consentSendsTitle = "Ce pleacă din telefon"
     static let consentSends = "Zona de aproximativ 50 m în care ești și un cod aleatoriu care se schimbă la 10 minute; fără nume, fără grup, fără poziție exactă."
     static let consentOptional = "Numărarea e opțională și rămâne oprită până o pornești."
@@ -355,7 +358,7 @@ enum Strings {
     static let crowdSharingMenuOff = "Numărare anonimă: oprită"
     static let permCrowdTitle = "Aglomerație (opțional)"
     static let permCrowdOn = "Telefonul tău e numărat anonim pe harta aglomerației."
-    static let permCrowdOff = "Oprită. Dacă vrei, ajuți anonim la harta aglomerației."
+    static let permCrowdOff = "Numărarea anonimă e oprită. Dacă vrei, poți ajuta la harta aglomerației."
     static let permCrowdMore = "Află mai multe"
 
     // Announcements
@@ -411,6 +414,13 @@ enum Strings {
         case ..<135: angle > 0 ? directionRight : directionLeft
         default: directionBehind
         }
+    }
+
+    /// Where something at `bearing` is: relative to the way the phone points when there is a
+    /// heading, otherwise relative to north.
+    static func direction(bearing: Double, heading: Double?) -> String {
+        guard let heading else { return direction(bearing: bearing) }
+        return direction(relativeAngle: Geo.relativeAngle(bearing: bearing, heading: heading))
     }
 
     /// Where the friend is relative to north, for phones that give no heading. `angle` is the bearing.

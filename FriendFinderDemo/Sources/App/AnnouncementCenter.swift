@@ -14,6 +14,8 @@ final class AnnouncementCenter {
     static let bannerLifetime: TimeInterval = 20
     /// The notification's `userInfo` key holding the announcement id, as 16 hex characters.
     nonisolated static let announcementIDKey = "announcementID"
+    /// The notification's `userInfo` key saying whether the announcement is urgent.
+    nonisolated static let announcementUrgentKey = "announcementUrgent"
     private static let readKey = "ff.announcementsRead"
     private static let notifiedKey = "ff.announcementsNotified"
     /// Enough to cover every announcement still valid; older ids are dropped.
@@ -36,6 +38,9 @@ final class AnnouncementCenter {
     @ObservationIgnored private var listTask: Task<Void, Never>?
     @ObservationIgnored private var eventsTask: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
+    /// Announcements received before the model knew whether announcements are on (its first
+    /// status value); handled by `availabilityChanged()`. The engine reports each one only once.
+    @ObservationIgnored private var waiting: [Announcement] = []
 
     init(finder: any FriendFinder, defaults: UserDefaults) {
         self.defaults = defaults
@@ -73,7 +78,12 @@ final class AnnouncementCenter {
     /// A new announcement: the haptic and the banner while the app is open, and always the local
     /// notification too, because a sheet would cover the banner.
     func receive(_ announcement: Announcement, isAppActive: Bool? = nil) {
-        guard isAvailable() else { return }
+        guard isAvailable() else {
+            // Kept until the status says; a few at most, they arrive one by one.
+            waiting.removeAll { $0.id == announcement.id }
+            waiting = Array((waiting + [announcement]).suffix(20))
+            return
+        }
         if !list.contains(where: { $0.id == announcement.id }) {
             // The list stream brings it too; until then it is already in the list and the badge.
             list.insert(announcement, at: list.firstIndex { $0.issuedAt <= announcement.issuedAt } ?? list.endIndex)
@@ -89,6 +99,16 @@ final class AnnouncementCenter {
             Self.save(notifiedIDs, Self.notifiedKey, to: defaults)
             deliverNotification(announcement)
         }
+    }
+
+    /// Called by the model on every status value: once announcements are on, the ones that
+    /// arrived before are handled as if they arrived now.
+    func availabilityChanged() {
+        guard !waiting.isEmpty, isAvailable() else { return }
+        let arrived = waiting
+        waiting = []
+        let now = Date()
+        for announcement in arrived where announcement.isValid(at: now) { receive(announcement) }
     }
 
     private func showBanner(_ announcement: Announcement) {
@@ -130,7 +150,7 @@ final class AnnouncementCenter {
         content.body = announcement.text
         content.sound = .default
         content.threadIdentifier = "announcements"
-        content.userInfo = [Self.announcementIDKey: announcement.idHex]
+        content.userInfo = [Self.announcementIDKey: announcement.idHex, Self.announcementUrgentKey: announcement.kind == .urgent]
         // The id as identifier: the system itself keeps one notification per announcement.
         let request = UNNotificationRequest(identifier: "announcement-\(announcement.idHex)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { _ in }

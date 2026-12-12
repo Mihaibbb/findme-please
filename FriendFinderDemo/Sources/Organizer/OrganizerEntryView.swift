@@ -41,7 +41,7 @@ struct OrganizerEntryView: View {
 
     private var tabs: some View {
         TabView(selection: $model.tab) {
-            OrganizerDashboardScreen(model: model, scrollsToZones: debugScroll == "zones")
+            OrganizerDashboardScreen(model: model, debugScroll: model.tab == .dashboard ? debugScroll : nil)
                 .tabItem { Label(OrganizerStrings.tabDashboard, systemImage: "chart.bar.xaxis") }
                 .tag(OrganizerTab.dashboard)
             OrganizerPlacesScreen(model: model)
