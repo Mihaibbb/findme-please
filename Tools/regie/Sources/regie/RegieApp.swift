@@ -13,6 +13,8 @@ struct RegieApp: App {
                 .frame(minWidth: 1280, minHeight: 820)
         }
         .defaultSize(width: 1440, height: 900)
+        // The mesh background runs up under the traffic lights; RunningView leaves room for them.
+        .windowStyle(.hiddenTitleBar)
     }
 }
 
