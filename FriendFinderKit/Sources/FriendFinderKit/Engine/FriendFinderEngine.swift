@@ -72,6 +72,16 @@ import Foundation
 /// within 3 s. The held record is kept in `PersistedState.Group.meetingPoint`. `meetingPoint`
 /// publishes when the shown point changes or expires, running or stopped.
 ///
+/// Seeking ("te caută" and "a văzut", WIRE_FORMAT §14): while in a group the engine owns one
+/// `SeekBoard`, created on create, join and restore and dropped on leave; nothing of it is
+/// stored. `startSeeking` (running, in a group) sends "seeking" as a burst of three copies
+/// 1.5 s apart, the engine tick sends it again every 15 s until the friend reports "seen", the
+/// user stops, or ten minutes pass. A "seeking" packet addressed to this phone is ignored when
+/// its frame is more than `maxSeekAge` old (a copy held by a server); otherwise it becomes an
+/// `IncomingSeek` and, once per search, `seekReceived`. `acknowledgeSeek` sends "seen" as a
+/// burst. Neither sharing nor a pause is checked, on either side. Seek frames go through the
+/// friend table like pings (rule 6 applies).
+///
 /// Heading: compass readings from the location source reach `me` at most once per
 /// `headingPublishInterval` (later readings replace a waiting one; a fix is published at once
 /// and carries the newest reading, so a heading never delays or reorders a fix). Heading
@@ -149,6 +159,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var stalePings = 0
         /// Meeting point records that became the held one (set, moved or cleared by a member).
         var meetingPoints = 0
+        /// Seek packets addressed to another member: decrypted, then ignored.
+        var seeksForOthers = 0
+        /// "Seeking" packets sent more than `maxSeekAge` before they arrived: ignored.
+        var staleSeeks = 0
     }
 
     /// The fate of the announcement parts that reached the engine. For tests and diagnostics.
@@ -201,6 +215,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private static let pingSendersTracked = 64
     /// A repeated crowd failure line is logged at most this often.
     private static let crowdFailureLogInterval: TimeInterval = 300
+    /// A "seeking" packet sent longer ago than this when it arrives is ignored, like a ping.
+    static let maxSeekAge: TimeInterval = 30
     /// A ping sent longer ago than this when it arrives is ignored (a ping held by a server
     /// and delivered minutes later must not call anyone over).
     static let maxPingAge: TimeInterval = 30
@@ -234,6 +250,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// The timer may send this fraction of an interval early: it runs on the uptime clock
     /// while sends are timed on the wall clock, and the two drift apart slightly.
     private static let timerSlackFraction = 0.1
+
+    /// A later copy of a seek packet, still waiting to be sent.
+    private struct PendingSeekCopy {
+        let work: MeshScheduledWork
+        let kind: SeekPacket.Kind
+    }
 
     private struct GroupContext {
         let key: GroupKey
@@ -282,6 +304,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var lastPrecisionState: PrecisionState = .idle
     private let placesOut: Broadcaster<PlacesSnapshot>
     private let meetingPointOut: Broadcaster<MeetingPoint?>
+    private let seekingOut: Broadcaster<SeekState?>
+    private let incomingSeeksOut: Broadcaster<[IncomingSeek]>
 
     // MARK: Queue-confined state
 
@@ -383,6 +407,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// The job that ticks the board when `memberAppeared` asked for a send.
     private var meetingWakeWork: MeshScheduledWork?
     private var meetingWakeGeneration: UInt64 = 0
+    /// The group's seek state; nil while in no group.
+    private var seekBoard: SeekBoard?
+    /// The later copies of a seek packet this phone sent, by an ID of their own.
+    private var pendingSeekCopies: [UInt64: PendingSeekCopy] = [:]
+    private var nextSeekCopyID: UInt64 = 0
+    /// The job that drops the next incoming search at its expiry (running or stopped).
+    private var seekExpiryWork: MeshScheduledWork?
+    private var seekExpiryGeneration: UInt64 = 0
     /// When a meeting point record last arrived from the internet or a bridge (this phone's clock).
     private var lastMeetingPointFromInternetAt: Date?
 
@@ -464,6 +496,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         self.placesOut = Broadcaster(initial: PlacesSnapshot.empty, replaysLatest: true, bufferSize: 1)
         // `.some(nil)`: replay "no point" to the first reader, not "no value yet".
         self.meetingPointOut = Broadcaster(initial: .some(nil), replaysLatest: true, bufferSize: 1)
+        self.seekingOut = Broadcaster(initial: .some(nil), replaysLatest: true, bufferSize: 1)
+        self.incomingSeeksOut = Broadcaster(initial: [], replaysLatest: true, bufferSize: 1)
 
         mesh.setFrameHandler { [weak self] received in
             self?.hop { $0.handleMeshFrame(received) }
@@ -511,6 +545,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             }
             restoreOrganizer()
             rebuildMeetingBoard()
+            rebuildSeekBoard()
             courier?.setGroup(group?.cipher.tag)
             applyCrowdSharing()
             if shouldResumeAfterRelaunch {
@@ -533,6 +568,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         headingUnusableWork?.cancel()
         meetingExpiryWork?.cancel()
         meetingWakeWork?.cancel()
+        seekExpiryWork?.cancel()
+        for work in pendingSeekCopies.values { work.work.cancel() }
         for work in pendingMeetingCopies.values { work.cancel() }
         for work in pendingPingCopies.values { work.cancel() }
         for work in pendingAnnouncementCopies.values { work.cancel() }
@@ -552,6 +589,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         announcementsOut.finish()
         placesOut.finish()
         meetingPointOut.finish()
+        seekingOut.finish()
+        incomingSeeksOut.finish()
     }
 
     // MARK: - FriendFinder
@@ -789,20 +828,41 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         queue.sync { meetingBoard?.current(now: clock.now()) }
     }
 
-    // WIRING: seeking
-    func startSeeking(_ friend: FriendID) async {}
+    // MARK: Seeking
 
-    // WIRING: seeking
-    func stopSeeking() async {}
+    /// Starts looking for `friend` (see the type's documentation). Does nothing when not
+    /// running, in no group, or for this phone's own ID. Replaces a search for another friend,
+    /// who is told it stopped; for the same friend it changes nothing, unless that friend has
+    /// reported "seen": then it is a new search.
+    func startSeeking(_ friend: FriendID) async {
+        queue.sync { startSeekingOnQueue(friend) }
+    }
 
-    // WIRING: seeking
-    func acknowledgeSeek(from friend: FriendID) async {}
+    /// Ends the search; the friend is told. Does nothing when none runs.
+    func stopSeeking() async {
+        queue.sync { stopSeekingOnQueue() }
+    }
 
-    // WIRING: seeking
-    var seeking: AsyncStream<SeekState?> { Self.replaying(nil) }
+    /// This user saw the notice that `friend` is looking for them: marks it and sends "seen".
+    /// Does nothing when `friend` is not looking for this user now. A second call for the same
+    /// search sends nothing. While stopped the mark is kept and "seen" goes out in answer to the
+    /// seeker's next refresh.
+    func acknowledgeSeek(from friend: FriendID) async {
+        queue.sync { acknowledgeSeekOnQueue(friend) }
+    }
 
-    // WIRING: seeking
-    var incomingSeeks: AsyncStream<[IncomingSeek]> { Self.replaying([]) }
+    /// The search this user started, `nil` when none. Replays the current value.
+    var seeking: AsyncStream<SeekState?> {
+        queue.sync { publishSeeking() }
+        return seekingOut.stream()
+    }
+
+    /// Who is looking for this user now, newest first; an entry goes when the seeker stops or
+    /// after 120 s without a refresh. Replays the current list, brought up to date first.
+    var incomingSeeks: AsyncStream<[IncomingSeek]> {
+        queue.sync { publishIncomingSeeks() }
+        return incomingSeeksOut.stream()
+    }
 
     func startPrecisionFinding(_ friend: FriendID) async {
         queue.sync {
@@ -966,6 +1026,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         queue.sync { meetingBoard?.counters }
     }
 
+    /// The seek board's counters; nil in no group. Tests only.
+    func currentSeekCounters() -> SeekBoard.Counters? {
+        queue.sync { seekBoard?.counters }
+    }
+
     func currentAnnouncementCounters() -> AnnouncementCounters {
         queue.sync { announcementCounters }
     }
@@ -1072,6 +1137,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         isRunning = false
         runGeneration &+= 1
         tickTimer.cancel()
+        endSeekingForStop()
         cancelPendingPingCopies()
         cancelPendingMeetingCopies()
         meetingWakeWork?.cancel()
@@ -1119,6 +1185,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         cancelPendingPingCopies()
         lastPingEventAt.removeAll()
         rebuildMeetingBoard()
+        rebuildSeekBoard()
     }
 
     // MARK: - Pings (queue)
@@ -1364,6 +1431,145 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         publishMeetingPoint()
     }
 
+    // MARK: - Seeking (queue)
+
+    private func startSeekingOnQueue(_ friend: FriendID) {
+        guard isRunning, let group, let board = seekBoard, friend != group.memberID else { return }
+        let update = board.startSeeking(friend, now: clock.now())
+        guard !update.outgoing.isEmpty else { return }
+        cancelPendingSeekCopies(ofKind: .seeking)
+        appendLog("seeking started")
+        applySeekUpdate(update)
+    }
+
+    private func stopSeekingOnQueue() {
+        guard let board = seekBoard else { return }
+        let update = board.stopSeeking(now: clock.now())
+        guard !update.outgoing.isEmpty else { return }
+        cancelPendingSeekCopies(ofKind: .seeking)
+        appendLog("seeking stopped")
+        applySeekUpdate(update)
+    }
+
+    private func acknowledgeSeekOnQueue(_ friend: FriendID) {
+        guard let board = seekBoard else { return }
+        let update = board.acknowledge(from: friend, now: clock.now())
+        guard !update.outgoing.isEmpty else { return }
+        appendLog("seek acknowledged")
+        applySeekUpdate(update)
+    }
+
+    /// A packet of a seek frame that opened with this group's key and is for this phone.
+    private func noteSeekReceived(_ packet: SeekPacket, now: Date) {
+        guard let board = seekBoard else { return }
+        applySeekUpdate(board.handle(packet, now: now))
+    }
+
+    /// Sends what the board asks, emits its events and publishes what changed.
+    private func applySeekUpdate(_ update: SeekBoard.Update) {
+        sendSeek(update.outgoing)
+        for event in update.events {
+            switch event {
+            case .received(let friend):
+                eventsOut.send(.seekReceived(from: friend))
+                appendLog("seek received")
+            case .seen(let friend):
+                eventsOut.send(.seekSeen(by: friend))
+                appendLog("seek seen")
+            }
+        }
+        publishSeeking()
+        publishIncomingSeeks()
+    }
+
+    /// Each packet of `outgoing` now, and again after each of the burst's delays, a fresh frame
+    /// each time. Nothing while stopped or in no group (the state was changed all the same).
+    private func sendSeek(_ outgoing: SeekBoard.Outgoing) {
+        guard isRunning, let group, !outgoing.packets.isEmpty else { return }
+        let generation = runGeneration
+        let memberID = group.memberID
+        for packet in outgoing.packets {
+            sealAndSendSeek(packet)
+            for delay in outgoing.burst?.copyDelays ?? [] {
+                nextSeekCopyID &+= 1
+                let id = nextSeekCopyID
+                let work = scheduler.schedule(after: delay) { [weak self] in
+                    self?.hop { $0.sendSeekCopy(id: id, packet: packet, generation: generation, memberID: memberID) }
+                }
+                pendingSeekCopies[id] = PendingSeekCopy(work: work, kind: packet.kind)
+            }
+        }
+    }
+
+    private func sendSeekCopy(id: UInt64, packet: SeekPacket, generation: UInt64, memberID: FriendID) {
+        guard pendingSeekCopies.removeValue(forKey: id) != nil else { return }
+        guard isRunning, generation == runGeneration, group?.memberID == memberID else { return }
+        sealAndSendSeek(packet)
+    }
+
+    private func sealAndSendSeek(_ packet: SeekPacket) {
+        guard let frame = seal(.seek(packet)) else { return }
+        broadcast(frame, toInternet: true)
+    }
+
+    private func cancelPendingSeekCopies(ofKind kind: SeekPacket.Kind? = nil) {
+        for (id, pending) in pendingSeekCopies where kind == nil || pending.kind == kind {
+            pending.work.cancel()
+            pendingSeekCopies[id] = nil
+        }
+    }
+
+    private func publishSeeking() {
+        seekingOut.update(seekBoard?.seekState)
+    }
+
+    /// Gives `incomingSeeks` the list as it is now and arms the job at the next expiry.
+    private func publishIncomingSeeks() {
+        let now = clock.now()
+        incomingSeeksOut.update(seekBoard?.incoming(now: now) ?? [])
+        seekExpiryWork?.cancel()
+        seekExpiryWork = nil
+        seekExpiryGeneration &+= 1
+        guard let next = seekBoard?.nextIncomingExpiry(now: now) else { return }
+        let generation = seekExpiryGeneration
+        let delay = max(0, next.timeIntervalSince(now))
+        seekExpiryWork = scheduler.schedule(after: delay) { [weak self] in
+            self?.hop { $0.seekExpiryFired(generation: generation) }
+        }
+    }
+
+    private func seekExpiryFired(generation: UInt64) {
+        guard generation == seekExpiryGeneration else { return }
+        seekExpiryWork = nil
+        // When the scheduler ran ahead of the wall clock nothing expired yet: wait for the rest.
+        publishIncomingSeeks()
+    }
+
+    private func seekTick() {
+        guard let board = seekBoard else { return }
+        applySeekUpdate(board.tick(now: clock.now()))
+    }
+
+    /// The engine stops: the search ends, and the friend gets one "stopped" copy while the mesh
+    /// is still up (a burst would not outlive the stop).
+    private func endSeekingForStop() {
+        cancelPendingSeekCopies()
+        guard let board = seekBoard else { return }
+        let update = board.stopSeeking(now: clock.now())
+        guard !update.outgoing.isEmpty else { return }
+        for packet in update.outgoing.packets { sealAndSendSeek(packet) }
+        appendLog("seeking stopped")
+        publishSeeking()
+    }
+
+    /// A board for the current group (none in no group), empty. Drops the copies of the previous one.
+    private func rebuildSeekBoard() {
+        cancelPendingSeekCopies()
+        seekBoard = group.map { SeekBoard(me: $0.memberID) }
+        publishSeeking()
+        publishIncomingSeeks()
+    }
+
     // MARK: - Sending (queue)
 
     private func tick(generation: UInt64) {
@@ -1379,6 +1585,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         removeSilentFriends()
         meetingTick()
+        seekTick()
         reportDecryptFailuresIfDue(now: clock.now(), force: false)
         repeatHelloIfDue()
         pruneAnnouncements()
@@ -1611,6 +1818,17 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 groupCounters.pingsForOthers += 1
                 return
             }
+            if case .seek(let seek) = packet {
+                if seek.to != group.memberID, seek.from != group.memberID {
+                    groupCounters.seeksForOthers += 1
+                    return
+                }
+                if seek.kind == .seeking, now.timeIntervalSince(frame.header.sentAt) > Self.maxSeekAge {
+                    // Held somewhere (a server, a relay) and delivered late: no longer a search.
+                    groupCounters.staleSeeks += 1
+                    return
+                }
+            }
             if case .ping = packet, now.timeIntervalSince(frame.header.sentAt) > Self.maxPingAge {
                 // Held somewhere (a server, a relay) and delivered late: no longer a call.
                 groupCounters.stalePings += 1
@@ -1645,6 +1863,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 }
                 if case .ping(let ping) = packet {
                     notePingReceived(from: ping.from, sentAt: frame.header.sentAt, now: now)
+                }
+                if case .seek(let seek) = packet {
+                    noteSeekReceived(seek, now: now)
                 }
                 // A new name, or a member evicted by the size cap.
                 persistKnownFriendsIfChanged()

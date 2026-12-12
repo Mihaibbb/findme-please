@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 47). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 56) and section 14 the seek notice (DECISIONS 57). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -30,6 +30,7 @@ Header size: 22. Maximum frame size for any type: **180** (enforced by a unit te
 | `0x11` | `profile` | `GroupTag` + sealed box | 78–102 | Yes |
 | `0x12` | `ping` | `GroupTag` + sealed box | 75 | Yes |
 | `0x14` | `meetingPoint` | `GroupTag` + sealed box (section 13) | 85–117 | Yes |
+| `0x15` | `seek` | `GroupTag` + sealed box (section 14) | 80 | Yes |
 | `0x30` | `announcement` | one signed announcement part (section 11), no `GroupTag` | 104–180 | Yes, unless the same part was already seen (rule 4a) |
 
 Group payload layout (`0x10`–`0x12`, `0x14`):
@@ -322,4 +323,35 @@ The same member clearing it one millisecond later:
 - **Hearing over the internet.** A copy that came from the internet or a bridge does not count as "sent" for the board's timer (the phones in Bluetooth range may not have heard it), and a record that is new to this phone from there schedules a resend over Bluetooth after 1 to 3 s. A frame fetched from the internet is never handed to Bluetooth as such: this phone sends its own fresh frame (decision 15).
 - **Storage.** The held record (`MeetingPointBoard.persisted`, a point or a tombstone) is stored with the group state and dropped with the group. State written before this field existed loads with no point.
 - **Logging.** The log says "meeting point set", "received" or "cleared", never a coordinate, a label or a member ID.
+
+## 14. Seek notice ("te caută", "a văzut")
+
+One member tells another that they are looking for them, and the other can answer that the notice was seen. It travels as a sealed group payload (frame type `0x15`, layout of section 2), like a ping, over Bluetooth and the internet, relayed and bridged like any group frame.
+
+### Seek (`0x15`), 22 bytes
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 8 | `from` | Member ID of the member who built the packet: the seeker for kinds 1 and 3, the sought member for kind 2. |
+| 9 | 8 | `to` | The other member. |
+| 17 | 1 | `kind` | `1` seeking, `2` seen, `3` stopped. Any other value: reject. |
+| 18 | 4 | `nonce` | Random per search, chosen by the seeker. Kinds 2 and 3 carry the nonce of the search they answer or end. |
+
+The frame is 80 bytes. A member who is not `to` ignores the packet after decrypting it (the mesh still relays it). Test vector, member `0102030405060708` looking for `1112131415161718`, nonce `a1b2c3d4`:
+
+```
+01 0102030405060708 1112131415161718 01 a1b2c3d4
+```
+
+### Rules
+
+- **One search per phone.** A phone looks for one member at a time. Starting another search sends the old friend kind 3 (a burst) and then kind 1 to the new one. Starting again for the friend already sought changes nothing, unless that friend has reported "seen": then it is a new search with a new nonce.
+- **Sending.** Kind 1 is sent at once and twice more, 1.5 s apart, each copy a fresh frame (a burst of 3, like a ping), and then one copy every 15 s, as a fresh frame with the same nonce, so that a friend who was out of range still learns. The refresh stops when the friend reports "seen". The search ends by itself 10 minutes after it started (kind 3, a burst), or when the user stops it (kind 3, a burst), or when the engine stops (one copy of kind 3, while the mesh is still up). A search is not stored: a relaunch ends it without a notice.
+- **Receiving kind 1** (addressed to this phone). A frame sent more than 30 s before it arrives is ignored (the same rule as a ping: a copy held by a server or a relay is no longer a search). Otherwise the search is recorded. The first copy of a `(from, nonce)` pair raises one notification event ("seek received"); every later copy only keeps the entry alive. The entry is dropped when kind 3 with its nonce arrives, or 120 s after the last copy. A copy that arrives after that, with the same nonce, shows the entry again without a second event; a new nonce is a new search with its own event. The phone remembers up to 32 pairs for up to an hour, to count each once; a kind 3 that arrives before its kind 1 is remembered, so the late kind 1 does not bring the search back. An event is not stored: a phone that restarts during a search reports it once more.
+- **Acknowledging.** When the user has seen the notice, the phone marks the entry acknowledged and sends kind 2 with the seeker's nonce (a burst of 3). A second acknowledgement of the same search sends nothing. When the seeker's refresh of an acknowledged search arrives (our kind 2 was lost, or the seeker was out of range), the phone answers with one copy of kind 2, at most every 10 s.
+- **Receiving kind 2.** For the active search of this phone, from the sought member, with this phone's nonce: the search shows "seen" (with the time), and one "seen" event is raised. Anything else is ignored. A kind 2 does not end the search; it only stops the refresh.
+- **Group acceptance.** The seek frame is an ordinary group frame: rule 6 of section 6 applies to it per sending member, as for a ping. Neither sharing nor a pause is checked: a paused user receives, may acknowledge and may start a search.
+- **Trust.** The group key is shared, so any member can build a packet in another's name (DECISIONS, known limits); the packet only requests a notification and carries no coordinate.
+- **Logging.** The log says "seeking started", "seek received", "seek acknowledged", "seek seen", "seeking stopped"; never a member ID or a nonce. Counters are numbers only.
 
