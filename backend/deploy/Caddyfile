@@ -1,0 +1,11 @@
+# TLS for the backend. Caddy requests and renews the certificate for FF_DOMAIN by itself;
+# ports 80 and 443 must be reachable from the internet.
+{$FF_DOMAIN} {
+	reverse_proxy backend:8787 {
+		# The backend trusts the proxy for the client address (FF_TRUST_PROXY=1) and prefers
+		# CF-Connecting-IP. There is no Cloudflare in front, so a client could send that
+		# header itself to dodge rate limiting: drop it. Caddy sets X-Forwarded-For to the
+		# real peer address and ignores one sent by the client.
+		header_up -CF-Connecting-IP
+	}
+}

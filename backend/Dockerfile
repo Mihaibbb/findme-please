@@ -9,6 +9,9 @@ COPY --chown=node:node package.json server.js ./
 COPY --chown=node:node src ./src
 COPY --chown=node:node tools ./tools
 
+# Where FF_DATA_FILE can live: a volume mounted here starts out owned by "node".
+RUN mkdir -p /data && chown node:node /data
+
 # The official image ships an unprivileged "node" user.
 USER node
 

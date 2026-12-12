@@ -235,4 +235,33 @@ curl -s "$B/v1/places"
 curl -s -H "X-FF-Organizer: $TOKEN" "$B/v1/stats"
 ```
 
-A quick tunnel's address changes every time it starts, and anyone who learns it can reach the server; for more than a test, use a named tunnel and set `FF_API_KEY`.
+A quick tunnel's address changes every time it starts, and anyone who learns it can reach the server; for more than a test, host it at a stable address as below.
+
+## Hosting it
+
+`deploy/` holds a Docker Compose project: the backend, and Caddy in front of it for TLS. iOS refuses plain HTTP to a public address, so the apps need an `https://` base URL, and a certificate needs a DNS name; Caddy requests and renews the certificate by itself.
+
+What the host needs: Docker with the Compose plugin, a DNS name pointing at it, and ports 80 and 443 reachable from the internet (on Oracle Cloud that is both the subnet's security list and the instance's own iptables rules).
+
+```sh
+# on your machine: copy this folder to the host
+COPYFILE_DISABLE=1 tar -C backend --exclude node_modules --exclude 'deploy/.env' -cf - . \
+  | ssh <user>@<host> 'mkdir -p /opt/findme/backend && tar -C /opt/findme/backend -xf -'
+
+# on the host
+cd /opt/findme/backend/deploy
+cp .env.example .env && chmod 600 .env     # then fill it in, see the comments inside
+docker compose up -d --build
+curl -s https://<name>/healthz             # {"ok":true}
+```
+
+To update, copy the folder again (the host's `deploy/.env` is not overwritten) and run `docker compose up -d --build` again. Places and unexpired announcements live in the `backend-data` volume and survive it; packets, crowd reports and the stats history are in memory and start empty. `docker compose down` stops everything and keeps the volumes; `docker compose down -v` also deletes the places, the announcements and the certificate.
+
+How the pieces fit:
+
+- The backend's port is not published on the host, so every request comes through Caddy, and `FF_TRUST_PROXY=1` is safe. Caddy sets `X-Forwarded-For` to the real peer and the Caddyfile drops `CF-Connecting-IP`, which the backend would otherwise prefer and a client could forge to dodge rate limiting.
+- `FF_API_KEY` is in every app build, so it keeps out scanners, not a determined client. The organizer token and the signatures are what protect places and announcements.
+- The apps need three values from this host: the base URL, the API key and the organizer public key (`FF_BACKEND_URL`, `FF_BACKEND_KEY`, `FF_ORGANIZER_PUBKEY` in `FriendFinderDemo/Config/Local.xcconfig`).
+- `FF_MIN_COUNT=1` suits a test with a few phones. For an event use 3 or more, so that a count never describes one phone.
+
+The demo instance runs this way at `https://findme-nibiru.duckdns.org` (see `docs/NEXT_STEPS.md`).

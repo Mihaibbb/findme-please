@@ -6,3 +6,4 @@ test
 Dockerfile
 .dockerignore
 .env
+deploy

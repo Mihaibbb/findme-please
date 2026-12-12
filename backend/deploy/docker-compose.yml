@@ -1,0 +1,41 @@
+# The backend behind Caddy, which terminates TLS and gets its own certificate.
+# Usage on the host: see "Hosting it" in ../README.md.
+name: findme
+
+services:
+  backend:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8787"
+      HOST: 0.0.0.0
+      # Every request comes through Caddy: the port below is not published on the host.
+      FF_TRUST_PROXY: "1"
+      FF_DATA_FILE: /data/venue.json
+    expose:
+      - "8787"
+    volumes:
+      - backend-data:/data
+    # Worst-case memory with every cap full is about 2.5 GB (see README, "What it stores").
+    mem_limit: 3g
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      FF_DOMAIN: ${FF_DOMAIN:?set FF_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  backend-data:
+  caddy-data:
+  caddy-config:
