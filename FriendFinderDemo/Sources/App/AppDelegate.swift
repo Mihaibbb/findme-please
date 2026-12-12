@@ -26,6 +26,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         DemoLaunch.fromArguments()?.prepare(model)
         DemoFeatureLaunch.prepare(model)
         #endif
+        // The tab bar's labels are drawn by UIKit and do not follow SwiftUI's font weight.
+        let tabFont = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        UITabBarItem.appearance().setTitleTextAttributes([.font: tabFont], for: .normal)
+        UITabBarItem.appearance().setTitleTextAttributes([.font: tabFont], for: .selected)
         model.resumeIfInGroup()
         return true
     }

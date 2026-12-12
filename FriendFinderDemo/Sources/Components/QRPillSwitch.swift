@@ -9,11 +9,15 @@ enum QRMode: Hashable {
     case myCode
 }
 
-/// A two-pill switch in the manner of a payment app's "receive / pay" switch: both pills are
-/// outlined, and a filled capsule slides from one to the other: Liquid Glass that morphs between
-/// the pills from iOS 26, a matched geometry effect before (see `glassThumb`).
-/// With Reduce Motion on the capsule jumps. Each pill is at least 52 pt tall; at accessibility
-/// text sizes the pills stack, so neither label is cut.
+/// A two-segment switch in the manner of a payment app's "receive / pay" switch: one neutral
+/// glass track holding both labels, and a filled capsule that slides under the chosen one.
+///
+/// Colours are fixed so the text always reads: the chosen label is white on the SOLID accent
+/// colour (4.6:1), the other label is the primary text colour on the neutral track. The capsule
+/// is not tinted glass on purpose: tinted glass takes on what is behind it, and a label in the
+/// accent colour over it came out blue on blue.
+/// With Reduce Motion on the capsule jumps. Each segment is at least 48 pt tall; at accessibility
+/// text sizes the segments stack, so neither label is cut.
 struct QRPillSwitch: View {
     @Binding var selection: QRMode
     @Namespace private var thumb
@@ -26,33 +30,35 @@ struct QRPillSwitch: View {
     ]
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 8))
-        GlassContainer(spacing: 8) {
-            layout {
-                ForEach(pills, id: \.mode) { pill in
-                    Button { select(pill.mode) } label: {
-                        Label(pill.title, systemImage: pill.symbol)
-                            .font(.headline)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(selection == pill.mode ? Color.white : Color.accentColor)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .padding(.horizontal, 12)
-                            .background {
-                                Capsule().strokeBorder(Color.accentColor, lineWidth: 1.5)
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+        layout {
+            ForEach(pills, id: \.mode) { pill in
+                let isSelected = selection == pill.mode
+                Button { select(pill.mode) } label: {
+                    Label(pill.title, systemImage: pill.symbol)
+                        .font(.headline)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .padding(.horizontal, 12)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(Color.accentColor)
+                                    .shadow(color: Color.accentColor.opacity(0.35), radius: 8, y: 3)
+                                    .matchedGeometryEffect(id: "thumb", in: thumb)
                             }
-                            // The filled capsule: glass that morphs from one pill to the other
-                            // on iOS 26, an opaque sliding capsule before that.
-                            .glassThumb(selection == pill.mode, tint: .accentColor, in: thumb)
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selection == pill.mode ? .isSelected : [])
+                        }
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        .padding(4)
+        .glassRounded(stacked ? 30 : 100)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Strings.qrSwitchLabel)
     }

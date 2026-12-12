@@ -17,6 +17,9 @@ struct RootView: View {
                 MainTabs(model: model)
             }
         }
+        // The owner asked for a heavier look: every text that sets no weight of its own is
+        // medium, and the buttons are bold (see Glass.swift).
+        .fontWeight(.medium)
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
                 // Right under the status bar, over the map's controls, like a system banner.
