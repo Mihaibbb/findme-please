@@ -82,7 +82,11 @@ final class MemoryGroupStore: GroupStore, @unchecked Sendable {
 }
 
 /// A `GroupStore` that keeps `PersistedState` as JSON in one file, readable only by the owner.
-/// The file holds the group key: it is a throwaway test file, never commit or share it.
+/// The file holds the group key and, with `--organizer-code`, the organizer code in plain
+/// text: it is a throwaway test file, never commit or share it.
+///
+/// Each save writes a new file created with mode 0600 (never readable by others, not even
+/// for a moment) next to the old one and renames it over it, so a crash leaves either file.
 final class JSONFileGroupStore: GroupStore, @unchecked Sendable {
     private let url: URL
     private let lock = NSLock()
@@ -116,10 +120,36 @@ final class JSONFileGroupStore: GroupStore, @unchecked Sendable {
                 at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try data.write(to: url, options: [.atomic])
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            try Self.writeOwnerOnly(data, to: url)
         } catch {
             Diagnostic.print("state file could not be written")
+        }
+    }
+
+    private struct WriteFailed: Error {}
+
+    /// Writes `data` to a temporary file created with mode 0600, then renames it over `url`.
+    /// The file mode is set again in case an older file with wider permissions was replaced.
+    private static func writeOwnerOnly(_ data: Data, to url: URL) throws {
+        let temporary = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard descriptor >= 0 else { throw WriteFailed() }
+        var written = 0
+        let complete: Bool = data.withUnsafeBytes { buffer in
+            while written < buffer.count {
+                let result = write(descriptor, buffer.baseAddress! + written, buffer.count - written)
+                if result <= 0 { return false }
+                written += result
+            }
+            return true
+        }
+        let synced = fsync(descriptor) == 0
+        close(descriptor)
+        guard complete, synced, chmod(temporary.path, 0o600) == 0,
+              rename(temporary.path, url.path) == 0 else {
+            unlink(temporary.path)
+            throw WriteFailed()
         }
     }
 }

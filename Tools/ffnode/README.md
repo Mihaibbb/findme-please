@@ -35,8 +35,10 @@ internet-only.
 
 - `--lat/--lon`: the node's fixed point. Default 44.4268, 26.1025 (a public square in Bucharest).
 - `--duration`: stop after this many seconds. Default: run until Ctrl-C (SIGINT) or SIGTERM.
-- `--state <file>`: keep the engine state (group key, member ID, name) as JSON in this file
-  (mode 0600). With a stored group, `--create`/`--join` may be left out and the node
+- `--state <file>`: keep the engine state (group key, member ID, name and, with
+  `--organizer-code`, the organizer code) as JSON in this file. The file is created with
+  mode 0600 (readable only by you), but the group key and the organizer code are in it in
+  plain text: use a throwaway group and a throwaway test code. With a stored group, `--create`/`--join` may be left out and the node
   resumes the same group with the same member ID. `--create` or `--join` together with a
   state file replace the stored group (new member ID); a note goes to stderr. Each run
   resets sharing to on, so a pause from an earlier run does not carry over.
@@ -130,5 +132,7 @@ a distance from this node's fixed point. The `crowd` event prints grid cell IDs:
 cells around this node's own fixed, public test point, never a phone's position. The crowd
 token and the backend key are never printed, nor is the organizer code or its token. An
 announcement's text is printed only with `--show-text`; a place's name never. The `invite` line and the `--state` file contain
-the group key: acceptable only because the group is a throwaway test group. Do not reuse
-such a group for real use, and do not commit or share the state file.
+the group key: acceptable only because the group is a throwaway test group. With
+`--organizer-code`, the `--state` file also holds the organizer code in plain text (it stays
+there until a later run without `--organizer-code`): use a throwaway test code, never the real one. Do not
+reuse such a group for real use, and do not commit or share the state file.
