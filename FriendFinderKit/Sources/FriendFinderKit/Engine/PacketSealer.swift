@@ -7,6 +7,8 @@ enum GroupPacket: Equatable, Sendable {
     case ping(PingPacket)
     /// A meeting point record, set by `setBy` but possibly carried by any member.
     case meetingPoint(MeetingPointPacket)
+    /// A search notice between two members.
+    case seek(SeekPacket)
 
     /// The member who built the packet.
     var memberID: FriendID {
@@ -15,6 +17,7 @@ enum GroupPacket: Equatable, Sendable {
         case .profile(let packet): return packet.memberID
         case .ping(let packet): return packet.from
         case .meetingPoint(let packet): return packet.setBy
+        case .seek(let packet): return packet.from
         }
     }
 
@@ -24,6 +27,7 @@ enum GroupPacket: Equatable, Sendable {
         case .profile: return .profile
         case .ping: return .ping
         case .meetingPoint: return .meetingPoint
+        case .seek: return .seek
         }
     }
 
@@ -34,6 +38,7 @@ enum GroupPacket: Equatable, Sendable {
         case .profile(let packet): return packet.encoded()
         case .ping(let packet): return packet.encoded()
         case .meetingPoint(let packet): return try packet.encoded()
+        case .seek(let packet): return packet.encoded()
         }
     }
 }
@@ -84,6 +89,7 @@ enum PacketSealer {
             case .profile: return .packet(.profile(try ProfilePacket(decoding: plaintext)))
             case .ping: return .packet(.ping(try PingPacket(decoding: plaintext)))
             case .meetingPoint: return .packet(.meetingPoint(try MeetingPointPacket(decoding: plaintext)))
+            case .seek: return .packet(.seek(try SeekPacket(decoding: plaintext)))
             case .hello, .announcement: return .notOurGroup
             }
         } catch {
