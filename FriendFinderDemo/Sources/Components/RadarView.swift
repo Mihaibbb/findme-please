@@ -132,7 +132,7 @@ struct RadarView: View {
     /// Where a marker at `distance` and `bearing` is drawn: on the radar, kept clear of my dot and
     /// my "Tu" (`NearMe`). `trueCenter` is where it really is, for the leader of a moved marker.
     private func spot(
-        distance: Double, bearing: Double, radius: CGFloat, center: CGPoint, discRadius: CGFloat = FriendMarker.footprint / 2
+        distance: Double, bearing: Double, radius: CGFloat, center: CGPoint, discRadius: CGFloat = FriendMarker.discSize / 2
     ) -> (point: CGPoint, isBeyond: Bool, clearance: NearMe.Clearance, trueCenter: CGPoint) {
         let raw = RadarGeometry.point(distance: distance, bearing: bearing, scale: scale, radius: radius, center: center)
         let clearance = NearMe.cleared(marker: raw.point, me: center, radius: discRadius, fallbackBearing: bearing)

@@ -9,8 +9,9 @@ import CoreGraphics
 /// - Discs that overlap each other (their centres closer than `mergeDistance`) become one count
 ///   bubble at their average place. Spreading them apart would put each farther from where it
 ///   really is the more the map zooms out.
-/// - A disc that would sit under my dot or my "Tu" is moved straight away from me, but only as far
-///   as `maxNudge` (`NearMe`). A friend who needs more than that to clear me is, with the others in
+/// - A disc that would sit under my dot or my "Tu" is moved just far enough to stand clear (the
+///   shortest of straight away from me and straight along an axis, `NearMe`), but only as far
+///   as `maxNudge`. A friend who needs more than that to clear me is, with the others in
 ///   the same case, one bubble beside my marker with a thin line to where they are. The bubble's
 ///   own move is the size of my marker and stays that, however far out the map is zoomed.
 enum DiscArrangement {

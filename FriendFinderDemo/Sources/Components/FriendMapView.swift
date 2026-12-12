@@ -143,7 +143,10 @@ struct FriendMapView: View {
                 .overlay {
                     // Under the names and the discs that are drawn over the map.
                     if !crowdCells.isEmpty {
-                        CrowdMapOverlay(proxy: proxy, camera: liveCamera, cells: crowdCells, obstacles: crowdObstacles)
+                        CrowdMapOverlay(
+                            proxy: proxy, camera: liveCamera, cells: crowdCells, obstacles: crowdObstacles,
+                            me: me.coordinate.map(Self.location)
+                        )
                     }
                 }
                 .overlay {
@@ -285,8 +288,14 @@ struct FriendMapView: View {
     }
 
     /// A tap on a count bubble: the map moves to the friends in it and closes in, so they part.
-    private func zoomIn(on coordinate: CLLocationCoordinate2D) {
+    /// When it is already as close as it goes and they still do not part, the first of them is
+    /// opened instead, which then leaves the bubble.
+    private func zoomIn(on coordinate: CLLocationCoordinate2D, friends: [FriendID]) {
         let current = liveCamera.camera
+        if let current, current.distance <= 150, let first = friends.first {
+            onSelect(.friend(first))
+            return
+        }
         withAnimation(.easeInOut(duration: 0.4)) {
             position = .camera(MapCamera(
                 centerCoordinate: coordinate, distance: max((current?.distance ?? 600) / 3, 120),
@@ -296,11 +305,17 @@ struct FriendMapView: View {
         onUserMovedCamera()
     }
 
-    /// The discs and pins the crowd badges keep clear of.
+    /// The map annotations the crowd badges keep clear of: discs, pins and the meeting flag.
     private var crowdObstacles: [CrowdObstacle] {
-        places.compactMap { place in
-            place.mapCoordinate.map { CrowdObstacle(coordinate: Self.location($0), size: FriendMarker.discSize) }
-        } + spots.map { CrowdObstacle(coordinate: Self.location($0.place.coordinate), size: PlacePin.size) }
+        var result = places.compactMap { place in
+            place.mapCoordinate.map { CrowdObstacle(coordinate: Self.location($0), size: FriendMarker.footprint) }
+        }
+        result += spots.map { CrowdObstacle(coordinate: Self.location($0.place.coordinate), size: PlacePin.footprint) }
+        if let point = meeting?.point {
+            // The flag stands on its coordinate.
+            result.append(CrowdObstacle(coordinate: Self.location(point.coordinate), size: 44, centerDown: -22))
+        }
+        return result
     }
 
     private var nearMeFriends: [NearMeFriend] {
@@ -455,7 +470,7 @@ private struct FriendArrangement {
             }
         }
         friends = kept
-        placed = DiscArrangement.arrange(points: points, me: me, discRadius: FriendMarker.footprint / 2)
+        placed = DiscArrangement.arrange(points: points, me: me, discRadius: FriendMarker.discSize / 2)
     }
 
     func placement(of id: FriendID) -> DiscArrangement.Placed? {
@@ -517,7 +532,7 @@ private struct NearMeOverlay: View {
     let selection: MapSelection?
     let onSelect: (MapSelection?) -> Void
     let heading: HeadingState
-    let onZoomIn: (CLLocationCoordinate2D) -> Void
+    let onZoomIn: (CLLocationCoordinate2D, [FriendID]) -> Void
 
     var body: some View {
         // Reading the camera makes this view follow every move of the map.
@@ -540,7 +555,7 @@ private struct NearMeOverlay: View {
                     )
                         .position(placement.center)
                         .onTapGesture {
-                            if ids.count == 1 { onSelect(.friend(ids[0])) } else { onZoomIn(arrangement.coordinate(of: placement)) }
+                            if ids.count == 1 { onSelect(.friend(ids[0])) } else { onZoomIn(arrangement.coordinate(of: placement), ids) }
                         }
                 } else {
                     let friend = arrangement.friends[placement.members[0]]

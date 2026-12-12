@@ -82,14 +82,24 @@ struct CrowdIcon: Identifiable, Equatable {
     let coordinate: Coordinate
     /// The highest level among the cells merged into this icon.
     let level: CrowdLevel
+    /// The phones in the cells merged into this icon (at least one per cell).
+    let weight: Double
+}
+
+/// A badge and where it is on screen, before it steps aside for a disc or a pin.
+struct CrowdSpot: Equatable {
+    let icon: CrowdIcon
+    let point: CGPoint
 }
 
 /// Merges neighbouring crowd cells into one icon when the map is zoomed out, so the layer stays
-/// readable and cheap: at most `maxIcons` icons are visible, whatever the number of cells.
+/// readable and cheap: at most `maxIcons` icons are visible, whatever the number of cells, and no
+/// two are closer than `spacing` on screen.
 enum CrowdClusters {
     static let maxIcons = 40
-    /// Icons are about this far apart on screen at least, in points.
-    static let spacing: CGFloat = 32
+    /// Icons are at least this far apart on screen, in points: the largest badge
+    /// (`CrowdStyle.badgeSize(.packed)`) and a gap of 4.
+    static let spacing: CGFloat = 38
 
     /// The side, in cells, of the blocks that cells are merged in: the smallest power of two whose
     /// blocks are `spacing` points wide on screen, given how wide one cell is.
@@ -125,30 +135,58 @@ enum CrowdClusters {
             CrowdIcon(
                 id: "\(side)/\(key[0]):\(key[1])",
                 coordinate: Coordinate(latitude: block.latitude / block.weight, longitude: block.longitude / block.weight),
-                level: block.level
+                level: block.level,
+                weight: block.weight
             )
         }
         .sorted { $0.id < $1.id }
     }
 
-    /// The icons to draw: the cells merged for the zoom, then only those `isVisible`, merged more
-    /// coarsely while more than `maxIcons` would show.
-    static func icons(_ cells: [CrowdCellState], cellPoints: CGFloat, isVisible: (Coordinate) -> Bool) -> [CrowdIcon] {
-        var side = blockSide(cellPoints: cellPoints)
-        var visible: [CrowdIcon] = []
-        for _ in 0..<14 {
-            visible = merge(cells, side: side).filter { isVisible($0.coordinate) }
-            if visible.count <= maxIcons { break }
-            side *= 2
+    /// Of the items that sit closer than `spacing` to each other, only the strongest is kept (the
+    /// highest level, then the most phones, then the first): blocks are fixed in the grid, so two
+    /// icons of neighbouring blocks can still end up next to each other. The strongest of a group
+    /// has the group's highest level, so nothing is lost by dropping the others. Strongest first.
+    static func separated(_ items: [(point: CGPoint, level: CrowdLevel, weight: Double)]) -> [Int] {
+        let order = items.indices.sorted { a, b in
+            if items[a].level != items[b].level { return items[a].level > items[b].level }
+            if items[a].weight != items[b].weight { return items[a].weight > items[b].weight }
+            return a < b
         }
-        return visible
+        var kept: [Int] = []
+        for index in order {
+            let point = items[index].point
+            if kept.contains(where: { hypot(items[$0].point.x - point.x, items[$0].point.y - point.y) < spacing }) { continue }
+            kept.append(index)
+        }
+        return kept
     }
 
-    /// For a fixed screen (the radar): icons merged by buckets of `spacing` points, coarser while
-    /// more than `maxIcons` remain. `points` are the cells' places on screen.
+    /// The badges to draw: the cells merged for the zoom, then only those whose `project`ion falls
+    /// in `visible`, kept `spacing` apart, merged more coarsely while more than `maxIcons` would
+    /// show. Strongest first.
+    static func spots(
+        _ cells: [CrowdCellState], cellPoints: CGFloat, visible: CGRect, project: (Coordinate) -> CGPoint?
+    ) -> [CrowdSpot] {
+        var side = blockSide(cellPoints: cellPoints)
+        var result: [CrowdSpot] = []
+        for _ in 0..<14 {
+            let inView = merge(cells, side: side).compactMap { icon -> CrowdSpot? in
+                guard let point = project(icon.coordinate), visible.contains(point) else { return nil }
+                return CrowdSpot(icon: icon, point: point)
+            }
+            let kept = separated(inView.map { ($0.point, $0.icon.level, $0.icon.weight) })
+            result = kept.map { inView[$0] }
+            if result.count <= maxIcons { break }
+            side *= 2
+        }
+        return result
+    }
+
+    /// For a fixed screen (the radar): icons merged by buckets of `spacing` points, kept `spacing`
+    /// apart, coarser while more than `maxIcons` remain. `points` are the cells' places on screen.
     static func icons(_ points: [(point: CGPoint, level: CrowdLevel, count: Int)]) -> [(point: CGPoint, level: CrowdLevel)] {
         var bucket = spacing
-        var merged: [(point: CGPoint, level: CrowdLevel)] = []
+        var result: [(point: CGPoint, level: CrowdLevel)] = []
         for _ in 0..<10 {
             struct Block { var x = 0.0, y = 0.0, weight = 0.0, level = CrowdLevel.quiet }
             var blocks: [[Int]: Block] = [:]
@@ -162,11 +200,15 @@ enum CrowdClusters {
                 block.level = max(block.level, item.level)
                 blocks[key] = block
             }
-            merged = blocks.values.map { (CGPoint(x: $0.x / $0.weight, y: $0.y / $0.weight), $0.level) }
-            if merged.count <= maxIcons { break }
+            let merged = blocks.keys.sorted { $0.lexicographicallyPrecedes($1) }.map { key -> (point: CGPoint, level: CrowdLevel, weight: Double) in
+                let block = blocks[key]!
+                return (CGPoint(x: block.x / block.weight, y: block.y / block.weight), block.level, block.weight)
+            }
+            result = separated(merged).map { (merged[$0].point, merged[$0].level) }
+            if result.count <= maxIcons { break }
             bucket *= 1.6
         }
-        return merged
+        return result
     }
 
     private static func floorDiv(_ a: Int, _ b: Int) -> Int {

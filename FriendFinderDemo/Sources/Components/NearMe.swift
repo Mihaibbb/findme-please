@@ -11,13 +11,16 @@ import SwiftUI
 enum NearMe {
     /// Room kept between the disc and what I cover, in points.
     static let gap: CGFloat = 3
+    /// A move along an axis is taken over the one straight away from me when it is this much
+    /// shorter, in points.
+    static let axisAdvantage: CGFloat = 4
 
     struct Clearance: Equatable {
         /// Where to draw the marker's centre.
         let point: CGPoint
         /// True when the marker was moved, so a leader to `from` is due.
         let isDisplaced: Bool
-        /// The unit direction from me toward the marker.
+        /// The unit direction the marker was moved in (from me toward it when it was not moved).
         let direction: CGVector
     }
 
@@ -38,23 +41,38 @@ enum NearMe {
         }
         let unit = CGVector(dx: dx / length, dy: dy / length)
         let blocked = MeMarker.occupiedRect(center: me).insetBy(dx: -gap, dy: -gap)
-        let start = hypot(marker.x - me.x, marker.y - me.y)
-        func clear(at distance: CGFloat) -> Bool {
-            let x = me.x + unit.dx * distance
-            let y = me.y + unit.dy * distance
-            let nearestX = min(max(x, blocked.minX), blocked.maxX)
-            let nearestY = min(max(y, blocked.minY), blocked.maxY)
-            return hypot(x - nearestX, y - nearestY) >= radius
+        func clear(_ point: CGPoint) -> Bool {
+            let nearestX = min(max(point.x, blocked.minX), blocked.maxX)
+            let nearestY = min(max(point.y, blocked.minY), blocked.maxY)
+            return hypot(point.x - nearestX, point.y - nearestY) >= radius
         }
-        if start >= 0.5, clear(at: start) {
+        let start = hypot(marker.x - me.x, marker.y - me.y)
+        if start >= 0.5, clear(marker) {
             return Clearance(point: marker, isDisplaced: false, direction: unit)
         }
+        // Straight away from me, as far as it takes.
         var distance = max(start, 0)
-        while !clear(at: distance), distance < 200 { distance += 1 }
-        return Clearance(
-            point: CGPoint(x: me.x + unit.dx * distance, y: me.y + unit.dy * distance),
-            isDisplaced: true, direction: unit
-        )
+        func radial(_ distance: CGFloat) -> CGPoint {
+            CGPoint(x: me.x + unit.dx * distance, y: me.y + unit.dy * distance)
+        }
+        while !clear(radial(distance)), distance < 200 { distance += 1 }
+        var best = (point: radial(distance), travel: distance - start, direction: unit)
+        // The least move is wanted: just far enough to stand clear, so the disc stays as near to
+        // where she is as it can. Straight up, down, left or right of where she is can be shorter
+        // than straight away from me (mostly when she is on my dot), and is taken when it saves a
+        // few points.
+        let axes: [CGVector] = [CGVector(dx: 0, dy: -1), CGVector(dx: 0, dy: 1), CGVector(dx: -1, dy: 0), CGVector(dx: 1, dy: 0)]
+        for axis in axes {
+            var travel: CGFloat = 0
+            func moved(_ travel: CGFloat) -> CGPoint {
+                CGPoint(x: marker.x + axis.dx * travel, y: marker.y + axis.dy * travel)
+            }
+            while !clear(moved(travel)), travel < 200 { travel += 1 }
+            if travel + Self.axisAdvantage < best.travel {
+                best = (moved(travel), travel, axis)
+            }
+        }
+        return Clearance(point: best.point, isDisplaced: true, direction: best.direction)
     }
 }
 

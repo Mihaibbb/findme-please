@@ -20,17 +20,14 @@ struct QRScreen: View {
     @State private var scanMessage: String?
     @State private var rearmToken = 0
     @State private var rearmTask: Task<Void, Never>?
-    /// The last code that was dealt with and must not be dealt with again while the camera still
-    /// sees it: one that is not valid, one of the group this phone is in, one that failed, or one
-    /// the person refused. Without it the scanner would read the same code again at once and the
-    /// same message or question would come back in a loop.
-    @State private var ignored: IgnoredCode?
-
-    private struct IgnoredCode {
-        let text: String
-        /// When the camera last reported it.
-        var lastSeen: Date
-    }
+    /// The codes that were dealt with and must not be dealt with again while the camera still
+    /// sees them, each with when the camera last reported it: one that is not valid, one of the
+    /// group this phone is in, one that failed, or one the person refused. Every code of this
+    /// scanning session is remembered, not only the last: with two codes in view, the scanner
+    /// would otherwise go back and forth between them and ask about each one again every time.
+    /// Without it the scanner would read the same code again at once and the same message or
+    /// question would come back in a loop.
+    @State private var ignored: [String: Date] = [:]
 
     /// A code the camera has not reported for this long counts as new when it comes back.
     private static let ignoreGap: TimeInterval = 3
@@ -118,11 +115,14 @@ struct QRScreen: View {
     /// Remembers that the camera sees `text` now, so it is not dealt with again until it has been
     /// out of sight for `ignoreGap`.
     private func ignore(_ text: String) {
-        ignored = IgnoredCode(text: text, lastSeen: Date())
+        let now = Date()
+        // A code out of sight for `ignoreGap` counts as new again, so its entry is not needed.
+        ignored = ignored.filter { now.timeIntervalSince($0.value) < Self.ignoreGap }
+        ignored[text] = now
     }
 
     private func handle(scanned text: String) {
-        if let seen = ignored, seen.text == text, Date().timeIntervalSince(seen.lastSeen) < Self.ignoreGap {
+        if let lastSeen = ignored[text], Date().timeIntervalSince(lastSeen) < Self.ignoreGap {
             ignore(text)
             scheduleRearm(after: Self.ignoredRescan)
             return

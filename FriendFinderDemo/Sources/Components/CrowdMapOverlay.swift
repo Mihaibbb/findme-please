@@ -2,48 +2,49 @@ import FriendFinderKit
 import MapKit
 import SwiftUI
 
-/// A friend's disc or a place's pin, which the crowd badges give way to.
+/// A friend's disc, a place's pin or the meeting flag, which the crowd badges keep clear of.
 struct CrowdObstacle {
     let coordinate: CLLocationCoordinate2D
-    /// What the marker covers on screen, in points.
+    /// What the marker covers on screen, in points (a square around its centre).
     let size: CGFloat
+    /// How far the marker's centre is from its coordinate, downwards, in points (the flag is
+    /// anchored by its foot).
+    var centerDown: CGFloat = 0
 }
 
 /// The crowd layer on the map: one badge per crowded cell, merged with its neighbours when the map
-/// is zoomed out (`CrowdClusters`), at most `CrowdClusters.maxIcons` on screen.
+/// is zoomed out (`CrowdClusters`), at most `CrowdClusters.maxIcons` on screen, never closer than
+/// `CrowdClusters.spacing` to each other.
 ///
-/// Drawn over the map but under the names and my own marker. Friends' discs and the places' pins
-/// are map annotations, which an overlay cannot go below, so a badge that would cover one steps
-/// aside to the nearest free spot beside it (or is left out when there is none): a person or a
-/// place is never hidden by the crowd. The badges are not touchable and not read by VoiceOver; the
-/// legend describes them.
+/// Drawn over the map but under the names, the discs of friends who are moved or grouped
+/// (`NearMeOverlay`) and my own marker. Friends' discs, the places' pins and the meeting flag are
+/// map annotations, which an overlay cannot go below, so a badge never overlaps one: it steps
+/// aside, whole, to the nearest free spot (or is left out when there is none). The same goes for my
+/// dot and my "Tu", and for the badges placed before it. The badges are not touchable and not read
+/// by VoiceOver; the legend describes them.
 struct CrowdMapOverlay: View {
     let proxy: MapProxy
     let camera: LiveCamera
     let cells: [CrowdCellState]
     let obstacles: [CrowdObstacle]
+    let me: CLLocationCoordinate2D?
 
-    /// A badge is left out when this share of it would lie under a disc or a pin.
-    private static let coveredShare: CGFloat = 0.25
+    /// A step-aside spot is looked for at these distances from the cell's own spot, in points, in
+    /// eight directions at each.
+    private static let stepDistances: [CGFloat] = [26, 38, 50, 62]
+    private static let stepDirections: [(CGFloat, CGFloat)] = [
+        (1, -1), (-1, -1), (1, 1), (-1, 1), (1, 0), (-1, 0), (0, -1), (0, 1)
+    ]
 
     var body: some View {
         // Reading the camera makes this view follow every move of the map.
         _ = camera.camera
         return GeometryReader { geometry in
             let screen = CGRect(origin: .zero, size: geometry.size).insetBy(dx: -20, dy: -20)
-            let icons = CrowdClusters.icons(cells, cellPoints: cellPoints()) { coordinate in
-                point(of: coordinate).map(screen.contains) ?? false
-            }
-            let blocked = obstacles.compactMap { obstacle in
-                proxy.convert(obstacle.coordinate, to: .local).map {
-                    CGRect(x: $0.x - obstacle.size / 2, y: $0.y - obstacle.size / 2, width: obstacle.size, height: obstacle.size)
-                }
-            }
-            ForEach(icons) { icon in
-                if let point = point(of: icon.coordinate), let free = freeSpot(near: point, level: icon.level, blocked: blocked) {
-                    CrowdBadge(level: icon.level)
-                        .position(free)
-                }
+            let spots = CrowdClusters.spots(cells, cellPoints: cellPoints(), visible: screen) { point(of: $0) }
+            ForEach(Self.placed(spots, around: blockedRects()), id: \.id) { badge in
+                CrowdBadge(level: badge.level)
+                    .position(badge.point)
             }
         }
         .allowsHitTesting(false)
@@ -62,25 +63,56 @@ struct CrowdMapOverlay: View {
         return hypot(a.x - b.x, a.y - b.y)
     }
 
-    /// The cell's own spot when nothing covers it, else the nearest of eight spots around it.
-    private func freeSpot(near point: CGPoint, level: CrowdLevel, blocked: [CGRect]) -> CGPoint? {
-        if !isCovered(point, level: level, by: blocked) { return point }
-        let reach = (CrowdStyle.badgeSize(level) + FriendMarker.discSize) / 2 + 2
-        let steps: [(CGFloat, CGFloat)] = [(1, -1), (-1, -1), (1, 1), (-1, 1), (1, 0), (-1, 0), (0, -1), (0, 1)]
-        for (dx, dy) in steps {
-            let length = hypot(dx, dy)
-            let spot = CGPoint(x: point.x + dx / length * reach, y: point.y + dy / length * reach)
-            if !isCovered(spot, level: level, by: blocked) { return spot }
+    /// Where the discs, pins, the flag and I are on screen.
+    private func blockedRects() -> [CGRect] {
+        var rects = obstacles.compactMap { obstacle in
+            proxy.convert(obstacle.coordinate, to: .local).map {
+                CGRect(
+                    x: $0.x - obstacle.size / 2, y: $0.y + obstacle.centerDown - obstacle.size / 2,
+                    width: obstacle.size, height: obstacle.size
+                )
+            }
         }
-        return nil
+        if let me, let mine = proxy.convert(me, to: .local) {
+            rects.append(MeMarker.occupiedRect(center: mine))
+        }
+        return rects
     }
 
-    private func isCovered(_ point: CGPoint, level: CrowdLevel, by blocked: [CGRect]) -> Bool {
-        let side = CrowdStyle.badgeSize(level)
-        let badge = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)
-        return blocked.contains { rect in
-            let common = badge.intersection(rect)
-            return !common.isNull && common.width * common.height >= badge.width * badge.height * Self.coveredShare
+    struct Placed {
+        let id: String
+        let level: CrowdLevel
+        let point: CGPoint
+    }
+
+    /// Each badge, strongest first, at its own spot when no marker and no badge placed before it
+    /// is under it, else at the nearest of the step-aside spots that is clear; left out when none is.
+    static func placed(_ spots: [CrowdSpot], around fixed: [CGRect]) -> [Placed] {
+        var blocked = fixed
+        var result: [Placed] = []
+        for spot in spots {
+            let side = CrowdStyle.badgeSize(spot.icon.level)
+            guard let point = freeSpot(near: spot.point, side: side, blocked: blocked) else { continue }
+            result.append(Placed(id: spot.icon.id, level: spot.icon.level, point: point))
+            // The next badge keeps a small gap from this one.
+            blocked.append(CGRect(x: point.x - side / 2 - 2, y: point.y - side / 2 - 2, width: side + 4, height: side + 4))
         }
+        return result
+    }
+
+    private static func freeSpot(near point: CGPoint, side: CGFloat, blocked: [CGRect]) -> CGPoint? {
+        func isFree(_ spot: CGPoint) -> Bool {
+            let badge = CGRect(x: spot.x - side / 2, y: spot.y - side / 2, width: side, height: side)
+            return !blocked.contains { $0.intersects(badge) }
+        }
+        if isFree(point) { return point }
+        for distance in stepDistances {
+            for (dx, dy) in stepDirections {
+                let length = hypot(dx, dy)
+                let spot = CGPoint(x: point.x + dx / length * distance, y: point.y + dy / length * distance)
+                if isFree(spot) { return spot }
+            }
+        }
+        return nil
     }
 }
