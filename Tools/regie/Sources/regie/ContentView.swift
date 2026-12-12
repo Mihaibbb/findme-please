@@ -98,7 +98,8 @@ private struct StartView: View {
         let typed = code
         Task {
             await session.start(typedCode: typed)
-            if session.phase == .running { code = "" }
+            // Cleared after every attempt, right or wrong: the field never keeps the code.
+            code = ""
         }
     }
 }
@@ -593,9 +594,19 @@ private struct FakePanel: View {
     @State private var text = Strings.fakeDefaultText
     @State private var result: (ok: Bool, message: String)?
     @State private var isSending = false
+    /// The first press only arms the button; the second sends. Typing disarms it.
+    @State private var isArmed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            // A red banner, so this panel cannot be taken for the real composer.
+            Text(Strings.fakeBanner)
+                .font(.headline.weight(.heavy))
+                .tracking(1.5)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(Brand.danger, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             Text(Strings.fakeTitle).font(.title2.weight(.heavy))
             Text(Strings.fakeExplanation)
                 .foregroundStyle(Brand.textDim)
@@ -603,6 +614,11 @@ private struct FakePanel: View {
             TextField("", text: $text)
                 .textFieldStyle(.plain)
                 .glassField()
+                .onChange(of: text) { isArmed = false }
+            Text(Strings.fakePrefix + "…").font(.body).foregroundStyle(Brand.textFaint)
+            if isArmed {
+                Text(Strings.fakeConfirmHint).font(.body).foregroundStyle(Brand.warning)
+            }
             if let result {
                 Text(result.message).foregroundStyle(result.ok ? Color.white : Brand.danger)
             }
@@ -611,7 +627,13 @@ private struct FakePanel: View {
                     .buttonStyle(GlassButtonStyle(isCompact: true))
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(Strings.fakeSendButton) {
+                // No default action and no Return shortcut: only a deliberate click, twice.
+                Button(isArmed ? Strings.fakeConfirmButton : Strings.fakeArmButton) {
+                    guard isArmed else {
+                        isArmed = true
+                        return
+                    }
+                    isArmed = false
                     isSending = true
                     Task {
                         result = await session.sendFake(text: text)
@@ -627,6 +649,7 @@ private struct FakePanel: View {
         .padding(28)
         .frame(width: 640)
         .background(LinearGradient(colors: [Brand.navy, Brand.ink], startPoint: .top, endPoint: .bottom))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Brand.danger, lineWidth: 4))
         .preferredColorScheme(.dark)
     }
 }

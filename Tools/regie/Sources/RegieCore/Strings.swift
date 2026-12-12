@@ -110,6 +110,16 @@ public enum Strings {
     // Fake announcement (hidden: Control-Option-Command-F, or the small dot in the bottom-right corner)
     public static let fakeTitle = "Anunț fals (test de securitate)"
     public static let fakeExplanation = "Semnat cu o cheie de unică folosință, nu cu cea a organizatorului. Telefoanele trebuie să-l respingă: pe ele nu apare nimic."
+    /// Every fake announcement starts with this, whatever the organizer types.
+    public static let fakePrefix = "ANUNȚ FALS: "
+    public static func fakeTagged(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.hasPrefix(fakePrefix) ? trimmed : fakePrefix + trimmed
+    }
+    public static let fakeBanner = "TEST DE SECURITATE · NU E UN ANUNȚ REAL"
+    public static let fakeArmButton = "Pregătește trimiterea falsă"
+    public static let fakeConfirmButton = "Confirm: trimite anunțul FALS"
+    public static let fakeConfirmHint = "Apasă încă o dată ca să trimiți. Anunțul real se trimite doar din fereastra principală, cu „Trimite”."
     public static let fakeDefaultText = "ANUNȚ FALS: festivalul se oprește, mergeți toți la ieșire."
     public static let fakeSendButton = "Trimite anunțul fals"
     public static let fakeHide = "Ascunde"

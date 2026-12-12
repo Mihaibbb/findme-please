@@ -15,15 +15,20 @@ Start it from Terminal: macOS asks once for Bluetooth for Terminal (System Setti
 activation policy to `.regular` so its window comes to the front and takes keyboard input.
 
 Type the organizer code in the field and press "Pornește". The field is a secure field: the
-code is never shown, written to disk, logged or kept after start (the engine gets an
-in-memory store). Closing the window, Cmd-Q, Ctrl-C or SIGTERM in Terminal stop the engine
+code is never shown, written to disk or logged, and the field is emptied after every start
+attempt (the engine gets an in-memory store; see "What stays in memory" below). Closing the window, Cmd-Q, Ctrl-C or SIGTERM in Terminal stop the engine
 and quit.
 
 ## Environment
 
 - `FF_ORGANIZER_CODE`: the code, used when the field is left empty; with it the Regie starts
   at once. It is visible to anything that can read this process's environment: prefer typing
-  the code in the field, and never put it in a script or a file in the repository.
+  the code in the field, and never put it in a script or a file in the repository. The Regie
+  reads it once, removes it from its own environment (`unsetenv`, so no child process would
+  inherit it) and stops holding its own copy after the first start attempt. The copy the
+  kernel keeps of the launch environment cannot be removed by the process: it stays visible
+  to `ps -E` for the same user until the Regie quits, and the shell that launched it may keep
+  it in its history.
 - `FF_ORGANIZER_PUBKEY`: the organizer public key (64 hex characters) the app builds carry.
   With it, a code that does not derive this key is refused on the start screen ("Cod
   greșit"), before any engine or Bluetooth manager exists. Without it, the engine is
@@ -61,7 +66,22 @@ and quit.
   the engine's `announcements` stream), a "program" mark and a "fals (trebuie respins)" mark.
 - Hidden fake announcement: **Control-Option-Command-F**, or the small unlabeled grey dot in
   the bottom-right corner. It opens a panel that sends an urgent announcement signed with a
-  throwaway key made in memory, so every phone must reject it.
+  throwaway key made in memory, so every phone must reject it. It cannot be confused with a
+  real send: the panel has a red banner and a red frame, its button is red and needs two
+  deliberate clicks (the first only arms it, typing disarms it, and there is no Return
+  shortcut), the text always starts with "ANUNȚ FALS: " whatever is typed, and the real
+  "Trimite" only exists in the main window.
+
+### What stays in memory
+
+The organizer code is typed into a secure field (cleared after each attempt) or read from
+`FF_ORGANIZER_CODE`. While the Regie runs, the engine keeps the code in its in-memory
+`PersistedState` (`MemoryGroupStore`, never saved) and the key derived from it, as long as the
+organizer is unlocked: that is what signs announcements. Swift strings cannot be wiped, so
+earlier copies (the field's buffer, the string passed to `unlockOrganizer`) are freed but not
+overwritten until the memory is reused, and macOS may swap pages (encrypted). Everything is
+gone when the Regie quits. Nothing is written to disk, to `UserDefaults`, the pasteboard,
+a log line or a child process (the Regie starts none).
 
 ### How the fake works
 

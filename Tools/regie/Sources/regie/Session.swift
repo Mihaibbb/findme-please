@@ -81,7 +81,9 @@ final class Session: ObservableObject {
     /// The key given in FF_ORGANIZER_PUBKEY; nil when not set.
     let environmentPublicKey: String?
     /// The code given in FF_ORGANIZER_CODE, used when the field is left empty. Never shown.
-    private let environmentCode: String?
+    /// Dropped after the first start attempt (right or wrong) so it does not stay held here, and
+    /// removed from this process's environment at launch so no child process inherits it.
+    private var environmentCode: String?
     /// REGIE_DEMO, for the README's screenshots only: `programme` or `sent` (see `runDemoStep`).
     private let demoStep: String?
 
@@ -95,6 +97,8 @@ final class Session: ObservableObject {
         environmentPublicKey = (key?.isEmpty ?? true) ? nil : key
         let code = environment["FF_ORGANIZER_CODE"]
         environmentCode = (code?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) ? nil : code
+        // The environment copy is of no further use; a child process would inherit it.
+        unsetenv("FF_ORGANIZER_CODE")
         demoStep = environment["REGIE_DEMO"]
     }
 
@@ -113,6 +117,8 @@ final class Session: ObservableObject {
         startError = nil
         let typed = typedCode.trimmingCharacters(in: .whitespacesAndNewlines)
         let code = typed.isEmpty ? (environmentCode ?? "") : typedCode
+        // The environment code is used once: whatever the outcome, this object stops holding it.
+        environmentCode = nil
         guard !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             startError = Strings.errorEmptyCode
             return
@@ -284,6 +290,9 @@ final class Session: ObservableObject {
     /// switch and real sending goes on at once.
     func sendFake(text: String, validMinutes: Int = 30) async -> (ok: Bool, message: String) {
         guard let link = bluetoothLink else { return (false, Strings.errorNotRunning) }
+        // Whatever is typed, the text always says it is fake: if a phone ever showed it, nobody
+        // could mistake it for a real announcement.
+        let text = Strings.fakeTagged(text)
         let fake: FriendFinderEngine
         if let fakeEngine {
             fake = fakeEngine

@@ -172,6 +172,12 @@ import Testing
         #expect(draft.bytes == 302 && draft.remaining == -2 && !draft.canSend)
     }
 
+    @Test func fakeAnnouncementsAlwaysSayTheyAreFake() {
+        #expect(Strings.fakeTagged("festivalul se oprește") == "ANUNȚ FALS: festivalul se oprește")
+        #expect(Strings.fakeTagged("  \(Strings.fakeDefaultText) ") == Strings.fakeDefaultText)
+        #expect(Strings.fakeTagged(Strings.fakeTagged("x")) == Strings.fakePrefix + "x")
+    }
+
     @Test func typedTimes() {
         #expect(ProgrammeTime.festivalMinutes(typed: "23:30") == 23 * 60 + 30)
         #expect(ProgrammeTime.festivalMinutes(typed: " 1:05 ") == 25 * 60 + 5)
