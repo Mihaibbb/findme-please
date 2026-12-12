@@ -1,3 +1,4 @@
+import AudioToolbox
 import FriendFinderKit
 import Foundation
 import Observation
@@ -81,6 +82,14 @@ final class AnnouncementCenter {
         let active = isAppActive ?? (UIApplication.shared.applicationState == .active)
         if active {
             UINotificationFeedbackGenerator().notificationOccurred(announcement.kind == .urgent ? .warning : .success)
+            // A real vibration too, felt in a pocket; an urgent one twice, about a second apart.
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            if announcement.kind == .urgent {
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+                }
+            }
             showBanner(announcement)
         }
         if !notifiedIDs.contains(announcement.id) {
