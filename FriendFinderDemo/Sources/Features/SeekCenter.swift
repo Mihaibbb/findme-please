@@ -63,7 +63,10 @@ final class SeekCenter {
             Task { [weak self, finder] in
                 for await event in finder.events {
                     switch event {
-                    case let .seekReceived(from): self?.receiveSeek(from: from)
+                    case let .seekReceived(from):
+                        // Stronger than a notification: the person is being looked for right now.
+                        SeekAlert.fire()
+                        self?.receiveSeek(from: from)
                     case .seekSeen: self?.receiveSeen()
                     case .pingReceived, .announcementReceived: break
                     }
