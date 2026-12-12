@@ -52,6 +52,10 @@ final class EngineHarness {
     var announcementJitter: TimeInterval = 0
     /// The internet the nodes built with `internet: true` share.
     let internet: InMemoryInternet
+    /// Wall-clock seconds that pass per scheduler (uptime) second in `advance` and
+    /// `advanceAsync`. Below 1, the wall clock runs slow, as when the two clocks drift apart
+    /// or a timer's work reaches the engine queue late.
+    var wallClockRate: Double = 1
 
     private final class WeakEngine {
         weak var engine: FriendFinderEngine?
@@ -175,7 +179,7 @@ final class EngineHarness {
         var remaining = seconds
         while remaining > 1e-9 {
             let delta = min(Self.step, remaining)
-            clock.advance(by: delta)
+            clock.advance(by: delta * wallClockRate)
             scheduler.runDue(advancing: delta)
             settle()
             remaining -= delta
@@ -203,7 +207,7 @@ final class EngineHarness {
         var remaining = seconds
         while remaining > 1e-9 {
             let delta = min(Self.step, remaining)
-            clock.advance(by: delta)
+            clock.advance(by: delta * wallClockRate)
             scheduler.runDue(advancing: delta)
             await settleAsync()
             remaining -= delta

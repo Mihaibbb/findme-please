@@ -90,7 +90,8 @@ import Testing
         await h.settleAsync()
         #expect(try #require(a.engine.currentInternetStatus()).counters.dropped >= droppedBefore + 1)
 
-        // Friends on the internet learn about the pause well before the 20 s interval.
+        // Friends on the internet learn about the pause at the courier's next attempt, 10 s after
+        // it became unreachable: the refused pause was never recorded as published.
         await h.advanceAsync(12)
         let paused = storedPositions(h, client: "a", key: key).filter { $0.position.state == .paused }
         let first = try #require(paused.first)
