@@ -11,11 +11,16 @@ enum Strings {
 
     // Pairing screen
     static let pairingTitle = "Alătură-te unui grup"
-    static func pairingGreeting(_ name: String) -> String { "Salut, \(name)!" }
+    static func pairingGreeting(_ name: String) -> String { "Salut, \(name)" }
+    static let pairingHelp = "Unul dintre voi creează grupul și arată codul. Ceilalți aleg «Scanează un cod»."
     static let createGroup = "Creează un grup"
     static let scanCode = "Scanează un cod"
     static let groupCodeTitle = "Codul grupului"
-    static let groupCodeHint = "Arată acest cod prietenilor, ca să îl scaneze din aplicație."
+    static let groupCodeHint = "Arată codul prietenilor. Ei aleg «Scanează un cod»."
+    static func joinedGroup(inviter: String) -> String {
+        let name = inviter.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Ești în grup" : "Ești în grupul lui \(name)"
+    }
     static let scanTitle = "Scanează codul"
     static let scanHint = "Îndreaptă camera spre codul QR al grupului."
     static let cameraUnavailable = "Camera nu este disponibilă pe acest telefon."
@@ -31,14 +36,15 @@ enum Strings {
     // Friends screen
     static let friendsTitle = "Prieteni"
     static let friendsEmpty = "Încă nu s-a alăturat nimeni. Arată-le prietenilor codul grupului, ca să îl scaneze."
+    static let friendsStarting = "Pornim căutarea prietenilor. Dacă apare o întrebare despre permisiuni, alege «Permite»."
     static let friendsEmptyBlocked = "Prietenii apar aici după ce rezolvi problema de mai sus."
     static let showGroupCode = "Arată codul grupului"
     static let leaveGroup = "Părăsește grupul"
     static let leaveGroupConfirmTitle = "Părăsești grupul?"
     static let leaveGroupConfirmMessage = "Nu vei mai vedea poziția prietenilor până te alături din nou."
     static let unnamedFriend = "Prieten"
-    static let noPosition = "fără poziție"
-    static let paused = "pauză"
+    static let noPosition = "așteptăm poziția"
+    static let paused = "a pus pauză"
     static func distanceAndAge(distance: String, age: String) -> String { "\(distance) · \(age)" }
 
     // Connection banner
@@ -62,8 +68,8 @@ enum Strings {
     static let directionEast = "spre est"
     static let directionSouth = "spre sud"
     static let directionWest = "spre vest"
-    static let compassNoFriendPosition = "Încă nu avem poziția acestui prieten."
-    static let compassNoMyPosition = "Încă nu îți știm poziția. Verifică permisiunea de locație."
+    static let compassNoFriendPosition = "Încă nu avem poziția acestui prieten. Ține aplicația deschisă: poziția apare de obicei în câteva secunde."
+    static let compassNoMyPosition = "Încă nu îți știm poziția. Ieși într-un loc deschis și verifică permisiunea de locație."
     static let compassNoHeadingHint = "Telefonul nu dă direcția. Săgeata arată față de nord."
     static let northMarker = "N"
     static let distanceLabel = "Distanță"
@@ -80,6 +86,73 @@ enum Strings {
         guard let freshness else { return base }
         return "\(base), poziție \(freshness)"
     }
+
+    static func compassPaused(name: String) -> String {
+        "\(name) a pus pauză. Nu îți arată unde e până reia."
+    }
+
+    // Close by
+    static func closeByTitle(name: String) -> String { "\(name) e aproape. Uită-te în jur." }
+    static let closeByUnder10 = "sub 10 m"
+    static func closeByApproximately(meters: Int) -> String { "aproximativ \(meters) m" }
+
+    // Ping
+    static let unknownFriend = "Un prieten"
+    static let pingButton = "Vino la mine"
+    static let pingSent = "Trimis"
+    static func pingExplanation(name: String?) -> String {
+        guard let name, !name.isEmpty else { return "Telefonul prietenului vibrează și îi arată că îl cauți." }
+        return "Telefonul lui \(name) vibrează și îi arată că îl cauți."
+    }
+    static func pingBannerTitle(name: String) -> String { "\(name) te caută" }
+    static let pingShowMe = "Arată-mi unde e"
+    static let pingNotificationBody = "Deschide FindMe ca să vezi încotro e."
+    static let dismiss = "Închide"
+
+    // Pause
+    static let sharingOn = "Îți partajezi poziția"
+    static let pauseMenu = "Pauză"
+    static let pause15 = "Pauză 15 minute"
+    static let pause60 = "Pauză 1 oră"
+    static let pauseUntilResumed = "Pauză până o pornesc eu"
+    static let pausedBannerTitle = "Nu îți partajezi poziția"
+    static func pausedUntil(_ date: Date) -> String {
+        "până la \(date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ro_RO"))))"
+    }
+    static let resume = "Reia"
+
+    // Location hint
+    static let locationHint = "Ca prietenii să te găsească și când telefonul e în buzunar, alege «Permite mereu» pentru locație, în Settings."
+
+    // Permissions
+    static let permissionsOpen = "Permisiuni"
+    static let permissionsTitle = "Înainte să începem"
+    static let permissionsIntro = "Aplicația are nevoie de câteva permisiuni. Îți spunem pentru ce."
+    static let permBluetoothTitle = "Bluetooth"
+    static let permBluetoothWhy = "Ca telefoanele să-și trimită poziția între ele, fără internet."
+    static let permLocationTitle = "Locație"
+    static let permLocationWhy = "Ca prietenii să te găsească și când telefonul e în buzunar."
+    static let permLocationAdvice = "Când te întreabă a doua oară, alege «Permite mereu» (în engleză, «Always Allow»)."
+    static let permNotificationsTitle = "Notificări"
+    static let permNotificationsWhy = "Ca să afli când te caută cineva."
+    static let permCameraNote = "Camera e cerută doar când scanezi un cod."
+    static let permContinue = "Continuă"
+    static let permNext = "Mai departe"
+    static let permAsk = "Cere permisiunea"
+    static let permOK = "în regulă"
+    static let permWarning = "atenție"
+    static let permProblem = "problemă"
+    static let permWaiting = "în așteptare"
+    static let permBluetoothReady = "Bluetooth e pregătit."
+    static let permBluetoothChecking = "Verificăm Bluetooth-ul."
+    static let permBluetoothUnsupported = "Telefonul acesta nu are Bluetooth, deci aplicația nu poate găsi prieteni."
+    static let permLocationAlways = "Locația e permisă mereu."
+    static let permLocationWhenInUse = "Locația merge doar cât ai aplicația deschisă. Ca prietenii să te găsească și cu telefonul în buzunar, alege «Permite mereu» în Settings."
+    static let permLocationUnset = "Încă nu ai ales pentru locație."
+    static let permNotificationsAllowed = "Notificările sunt permise."
+    static let permNotificationsDenied = "Notificările sunt oprite. Vei vedea cine te caută doar cât ai aplicația deschisă."
+    static let permNotificationsUnset = "Încă nu ai ales pentru notificări."
+    static let permNotificationsChecking = "Verificăm notificările."
 
     // Diagnostics
     static let diagnosticsTitle = "Diagnostic"
@@ -115,8 +188,8 @@ enum Strings {
     static let diagNever = "niciodată"
     static let yes = "da"
     static let no = "nu"
-    static let sharingOn = "activă"
-    static let sharingPaused = "în pauză"
+    static let diagSharingOn = "activă"
+    static let diagSharingPaused = "în pauză"
     static func diagLink(rssi: Int?, writeLimit: Int?) -> String {
         let signal = rssi.map { "\($0) dBm" } ?? "— dBm"
         let limit = writeLimit.map { "\($0) B" } ?? "— B"

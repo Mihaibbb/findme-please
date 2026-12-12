@@ -67,7 +67,7 @@ struct DiagnosticsScreen: View {
             row(Strings.diagLocation, Strings.diagLocationStatus(status.location))
             row(Strings.diagInternet, Strings.yesNo(status.internetReachable))
             row(Strings.diagOpenLinks, "\(status.nearbyLinkCount)")
-            row(Strings.diagSharing, status.isSharing ? Strings.sharingOn : Strings.sharingPaused)
+            row(Strings.diagSharing, status.isSharing ? Strings.diagSharingOn : Strings.diagSharingPaused)
             if let group = status.group {
                 row(Strings.diagGroupTag, group.tag.description, monospaced: true)
                 row(Strings.diagMyID, group.myID.description, monospaced: true)

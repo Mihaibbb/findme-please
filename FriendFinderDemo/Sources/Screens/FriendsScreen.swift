@@ -2,12 +2,28 @@ import FriendFinderKit
 import SwiftUI
 
 struct FriendsScreen: View {
-    let model: AppModel
+    @Bindable var model: AppModel
     @State private var confirmLeave = false
+    @State private var showsPermissions = false
+
+    private var showsLocationHint: Bool {
+        model.status.location == .whenInUse && model.status.group != nil && !model.locationHintDismissed
+    }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $model.path) {
             List {
+                if model.status.isSharing {
+                    Section { SharingMenu(model: model) }
+                }
+                if showsLocationHint {
+                    Section {
+                        LocationUpgradeHint(
+                            onOpenSettings: { SystemSettings.open() },
+                            onDismiss: { model.locationHintDismissed = true }
+                        )
+                    }
+                }
                 if model.friends.isEmpty {
                     emptyState
                 }
@@ -15,9 +31,13 @@ struct FriendsScreen: View {
                     NavigationLink(value: friend.id) {
                         FriendRow(friend: friend, me: model.me)
                     }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        pingAction(for: friend)
+                    }
                 }
             }
             .connectionBanner(model)
+            .pausedBanner(model)
             .navigationTitle(Strings.friendsTitle)
             .navigationDestination(for: FriendID.self) { id in
                 CompassScreen(model: model, friendID: id)
@@ -28,6 +48,14 @@ struct FriendsScreen: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     DiagnosticsButton(model: model)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showsPermissions = true
+                    } label: {
+                        Image(systemName: "checkmark.shield")
+                    }
+                    .accessibilityLabel(Strings.permissionsOpen)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -44,7 +72,21 @@ struct FriendsScreen: View {
             } message: {
                 Text(Strings.leaveGroupConfirmMessage)
             }
+            .sheet(isPresented: $showsPermissions) {
+                PermissionsScreen(model: model, finishTitle: Strings.done) { showsPermissions = false }
+            }
         }
+    }
+
+    private func pingAction(for friend: FriendState) -> some View {
+        let sent = model.pings.isCoolingDown(friend.id, at: Date())
+        return Button {
+            model.pings.send(to: friend.id)
+        } label: {
+            Label(sent ? Strings.pingSent : Strings.pingButton, systemImage: sent ? "checkmark" : "hand.wave.fill")
+        }
+        .tint(.blue)
+        .disabled(sent)
     }
 }
 
@@ -54,6 +96,12 @@ extension FriendsScreen {
     fileprivate var emptyState: some View {
         if model.blocker != nil {
             Text(Strings.friendsEmptyBlocked).foregroundStyle(.secondary)
+        } else if model.isStarting && !model.status.isRunning {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text(Strings.friendsStarting).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 Text(Strings.friendsEmpty).foregroundStyle(.secondary)
@@ -71,7 +119,7 @@ private struct FriendRow: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             HStack(spacing: 12) {
-                FreshnessDot(freshness: friend.freshness(at: timeline.date))
+                FreshnessDot(freshness: friend.isPaused ? nil : friend.freshness(at: timeline.date))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(friend.name.isEmpty ? Strings.unnamedFriend : friend.name).font(.headline)
                     Text(detail(now: timeline.date)).font(.subheadline).foregroundStyle(.secondary)
@@ -82,8 +130,10 @@ private struct FriendRow: View {
     }
 
     private func detail(now: Date) -> String {
+        // A paused friend has no position worth showing, however old the last one is.
+        if friend.isPaused { return Strings.paused }
         guard let coordinate = friend.coordinate, let updatedAt = friend.updatedAt else {
-            return friend.isPaused ? Strings.paused : Strings.noPosition
+            return Strings.noPosition
         }
         let age = Strings.age(seconds: now.timeIntervalSince(updatedAt))
         guard let mine = me.coordinate else { return age }

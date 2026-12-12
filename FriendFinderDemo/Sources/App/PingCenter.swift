@@ -1,0 +1,209 @@
+import FriendFinderKit
+import Foundation
+import Observation
+import UIKit
+import UserNotifications
+
+/// What the system says about notifications for this app.
+enum NotificationPermission: Equatable {
+    /// Not asked the system yet.
+    case unknown
+    case notDetermined
+    case allowed
+    case denied
+}
+
+/// The in-app banner for a ping that arrived while the app is open.
+struct PingBanner: Equatable, Identifiable {
+    let id = UUID()
+    let friend: FriendID
+    /// Name to show; never empty.
+    let name: String
+}
+
+/// At most one notification per friend within `interval`. Pure, so it can be reasoned about alone.
+struct PingThrottle {
+    var interval: TimeInterval = 20
+    private var lastAllowed: [FriendID: Date] = [:]
+
+    /// True, and remembers `now`, when a notification for `friend` may go out.
+    mutating func allow(_ friend: FriendID, at now: Date) -> Bool {
+        if let last = lastAllowed[friend], now.timeIntervalSince(last) < interval, now >= last {
+            return false
+        }
+        lastAllowed[friend] = now
+        return true
+    }
+}
+
+/// Owns everything about pings on the app side: consumes the finder's events for the life of the
+/// app, shows the banner or a local notification, routes taps to a compass, and keeps the
+/// "sent" cooldown of the "Vino la mine" button. The package only reports and sends the pings.
+@MainActor @Observable
+final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
+    static let bannerLifetime: TimeInterval = 20
+    static let sentCooldown: TimeInterval = 10
+    private nonisolated static let friendIDKey = "friendID"
+    private static let explainedKey = "ff.pingExplained"
+
+    /// The banner on screen, if any.
+    private(set) var banner: PingBanner?
+    /// When each friend's button becomes available again.
+    private(set) var sentUntil: [FriendID: Date] = [:]
+    private(set) var notificationPermission: NotificationPermission = .unknown
+    /// False until the first ping was sent, so the one-line explanation shows once.
+    private(set) var hasSentPing: Bool
+
+    /// Set by the model: a friend's name from the friends list, for events that carry none.
+    @ObservationIgnored var friendName: (FriendID) -> String? = { _ in nil }
+    /// Set by the model: opens that friend's compass.
+    @ObservationIgnored var openFriend: (FriendID) -> Void = { _ in }
+
+    @ObservationIgnored private let finder: any FriendFinder
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let isInPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+    @ObservationIgnored private var throttle = PingThrottle()
+    @ObservationIgnored private var eventsTask: Task<Void, Never>?
+    @ObservationIgnored private var bannerTask: Task<Void, Never>?
+
+    init(finder: any FriendFinder, defaults: UserDefaults) {
+        self.finder = finder
+        self.defaults = defaults
+        hasSentPing = defaults.bool(forKey: Self.explainedKey)
+        super.init()
+        if isInPreview {
+            notificationPermission = .allowed
+        } else {
+            UNUserNotificationCenter.current().delegate = self
+            Task { await refreshPermission() }
+        }
+        // Started once, here, and kept for the life of the app.
+        eventsTask = Task { [weak self, finder] in
+            for await event in finder.events {
+                switch event {
+                case let .pingReceived(from, name, _):
+                    self?.receivePing(from: from, name: name)
+                }
+            }
+        }
+    }
+
+    // MARK: Sending
+
+    func isCoolingDown(_ friend: FriendID, at now: Date) -> Bool {
+        guard let until = sentUntil[friend] else { return false }
+        return now < until
+    }
+
+    /// Sends "Vino la mine" to a friend. Ignored during the cooldown.
+    func send(to friend: FriendID, now: Date = Date()) {
+        guard !isCoolingDown(friend, at: now) else { return }
+        sentUntil[friend] = now.addingTimeInterval(Self.sentCooldown)
+        sentUntil = sentUntil.filter { $0.value > now }
+        if !hasSentPing {
+            hasSentPing = true
+            defaults.set(true, forKey: Self.explainedKey)
+        }
+        Task { [finder] in await finder.ping(friend) }
+    }
+
+    // MARK: Receiving
+
+    /// Haptic and banner while the app is open, a local notification otherwise.
+    func receivePing(from friend: FriendID, name: String, isAppActive: Bool? = nil, now: Date = Date()) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let known = friendName(friend)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let shown = !trimmed.isEmpty ? trimmed : (!known.isEmpty ? known : Strings.unknownFriend)
+        let active = isAppActive ?? (UIApplication.shared.applicationState == .active)
+        if active {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            showBanner(PingBanner(friend: friend, name: shown))
+        } else if throttle.allow(friend, at: now) {
+            deliverNotification(friend: friend, name: shown)
+        }
+    }
+
+    private func showBanner(_ new: PingBanner) {
+        bannerTask?.cancel()
+        banner = new
+        AccessibilityNotification.Announcement(Strings.pingBannerTitle(name: new.name)).post()
+        bannerTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.bannerLifetime))
+            guard !Task.isCancelled, self?.banner?.id == new.id else { return }
+            self?.banner = nil
+        }
+    }
+
+    func dismissBanner() {
+        bannerTask?.cancel()
+        banner = nil
+    }
+
+    private func deliverNotification(friend: FriendID, name: String) {
+        guard !isInPreview else { return }
+        let content = UNMutableNotificationContent()
+        content.title = Strings.pingBannerTitle(name: name)
+        content.body = Strings.pingNotificationBody
+        content.sound = .default
+        content.threadIdentifier = friend.description
+        content.userInfo = [Self.friendIDKey: friend.description]
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { _ in }
+    }
+
+    // MARK: Permission
+
+    /// Asks the system for notification permission. The system shows its prompt only once.
+    func requestAuthorization() async {
+        guard !isInPreview else { return }
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        await refreshPermission()
+    }
+
+    func refreshPermission() async {
+        guard !isInPreview else { return }
+        notificationPermission = await Self.currentPermission()
+    }
+
+    private nonisolated static func currentPermission() async -> NotificationPermission {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        switch settings.authorizationStatus {
+        case .notDetermined: return .notDetermined
+        case .denied: return .denied
+        default: return .allowed
+        }
+    }
+
+    /// The person is looking at the app: pings that waited in Notification Center are stale now,
+    /// and the permission may have changed in Settings.
+    func appBecameActive() {
+        guard !isInPreview else { return }
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        Task { await refreshPermission() }
+    }
+
+    // MARK: UNUserNotificationCenterDelegate
+
+    /// A ping must never be silent, also while the app is in front on another screen.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
+    }
+
+    /// A tap on a ping notification opens that friend's compass.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let text = response.notification.request.content.userInfo[Self.friendIDKey] as? String
+        if let text, let raw = UInt64(text, radix: 16) {
+            let friend = FriendID(rawValue: raw)
+            Task { @MainActor in self.openFriend(friend) }
+        }
+        completionHandler()
+    }
+}

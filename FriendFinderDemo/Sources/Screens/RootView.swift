@@ -8,12 +8,18 @@ struct RootView: View {
         Group {
             if model.status.displayName.isEmpty {
                 NameScreen(model: model)
+            } else if model.status.group == nil && !model.permissionsCompleted {
+                PermissionsScreen(model: model, finishTitle: Strings.permNext, onFinish: {})
             } else if model.status.group == nil {
                 PairingScreen(model: model)
             } else {
                 FriendsScreen(model: model)
             }
         }
+        .overlay(alignment: .top) { pingBanner }
+        .overlay(alignment: .bottom) { noticeToast }
+        .animation(.default, value: model.pings.banner)
+        .animation(.default, value: model.notice)
         .sheet(isPresented: Binding(
             get: { model.shownInvitePayload != nil },
             set: { if !$0 { model.shownInvitePayload = nil } }
@@ -35,13 +41,45 @@ struct RootView: View {
             Button(Strings.done, role: .cancel) {}
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.retryStartIfNeeded() }
+            if phase == .active { model.appBecameActive() }
+        }
+    }
+
+    @ViewBuilder
+    private var pingBanner: some View {
+        if let banner = model.pings.banner {
+            PingBannerView(
+                banner: banner,
+                onShow: { model.openCompass(banner.friend) },
+                onDismiss: { model.pings.dismissBanner() }
+            )
+            .padding(.horizontal)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder
+    private var noticeToast: some View {
+        if let notice = model.notice {
+            Text(notice)
+                .font(.headline)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.regularMaterial, in: Capsule())
+                .shadow(radius: 6, y: 2)
+                .padding(.bottom, 24)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .accessibilityAddTraits(.updatesFrequently)
         }
     }
 }
 
 #Preview("Fără nume") {
     RootView(model: AppModel(finder: DemoFriendFinder()))
+}
+
+#Preview("Permisiuni") {
+    RootView(model: AppModel(finder: DemoFriendFinder(name: "Mihai"), defaults: UserDefaults(suiteName: "preview-fresh") ?? .standard))
 }
 
 #Preview("În grup") {

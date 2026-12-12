@@ -39,6 +39,10 @@ struct PairingScreen: View {
                 }
             }
             .buttonStyle(.bordered)
+            Text(Strings.pairingHelp)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             Spacer()
         }
         .controlSize(.large)
@@ -67,20 +71,19 @@ struct GroupCodeSheet: View {
                 QRCodeView(text: payload)
                     .frame(maxWidth: 320)
                 Text(Strings.groupCodeHint)
+                    .font(.title3)
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
                 Spacer()
+                Button(Strings.done, action: onDone)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
             }
             .padding()
             .navigationTitle(Strings.groupCodeTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(Strings.done, action: onDone)
-                }
-            }
         }
         .presentationDetents([.large])
+        .keepsScreenAwakeAndBright()
     }
 }
 

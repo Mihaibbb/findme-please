@@ -30,7 +30,7 @@ final class AutomationHooks {
     private static var hooks: AutomationHooks?
 
     private static let argumentKeys = [
-        "FFAutoName", "FFAutoCreate", "FFAutoJoin", "FFAutoLeave", "FFAutoStart", "FFLogToStdout",
+        "FFAutoName", "FFAutoCreate", "FFAutoJoin", "FFAutoLeave", "FFAutoStart", "FFLogToStdout", "FFAutoPing",
     ]
 
     /// Call once, right after the finder exists. Keeps the hooks alive for the process lifetime.
@@ -78,6 +78,8 @@ final class AutomationHooks {
         let join = defaults.string(forKey: "FFAutoJoin")
         let start = defaults.bool(forKey: "FFAutoStart")
 
+        let ping = defaults.bool(forKey: "FFAutoPing")
+
         monitor.start()
         observeStreams()
         observeLifecycle()
@@ -86,6 +88,17 @@ final class AutomationHooks {
         tasks.append(Task { [weak self] in
             await self?.tickLoop()
         })
+
+        if ping {
+            tasks.append(Task { [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    await self.pingEveryFriend()
+                    try? await Task.sleep(for: .seconds(30))
+                }
+            })
+        }
 
         tasks.append(Task { [weak self] in
             guard let self else { return }
@@ -164,6 +177,14 @@ final class AutomationHooks {
     }
 
     // MARK: - Actions
+
+    /// Pings every friend known right now, one after the other.
+    private func pingEveryFriend() async {
+        for friend in friends {
+            await finder.ping(friend.id)
+            Self.emit(["event": "pingSent", "to": friend.id.description])
+        }
+    }
 
     private func createIfNeeded() -> String {
         guard finder.currentInvite() == nil else { return "alreadyInGroup" }

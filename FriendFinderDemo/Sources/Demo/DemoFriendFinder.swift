@@ -8,6 +8,9 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         var status: FriendFinderStatus
         var invite: GroupInvite?
         var statusSubscribers: [UUID: AsyncStream<FriendFinderStatus>.Continuation] = [:]
+        var eventSubscribers: [UUID: AsyncStream<FriendFinderEvent>.Continuation] = [:]
+        /// Flips sharing back when a pause or a resume was given an end.
+        var sharingTimer: Task<Void, Never>?
     }
 
     private static let center = Coordinate(latitude: 44.4268, longitude: 26.1025)
@@ -15,6 +18,10 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     private let walkerID = FriendID(rawValue: 0xA1)
     private let staleID = FriendID(rawValue: 0xB2)
     private let myID = FriendID(rawValue: 0xC3)
+    private let closeID = FriendID(rawValue: 0xD4)
+    private let pausedID = FriendID(rawValue: 0xE5)
+    /// How long after `ping` the demo reports a ping coming back, as a friend would.
+    private static let pingEchoDelay: Duration = .seconds(4)
 
     /// A well-formed invite with a fixed, meaningless key. The demo never encrypts anything.
     static let demoInvitePayload = "ffk1:AUBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fBERlbW8"
@@ -103,7 +110,18 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     }
 
     var events: AsyncStream<FriendFinderEvent> {
-        AsyncStream { _ in }
+        let id = UUID()
+        return AsyncStream { continuation in
+            lock.lock()
+            state.eventSubscribers[id] = continuation
+            lock.unlock()
+            continuation.onTermination = { [weak self] _ in
+                guard let self else { return }
+                self.lock.lock()
+                self.state.eventSubscribers[id] = nil
+                self.lock.unlock()
+            }
+        }
     }
 
     var status: AsyncStream<FriendFinderStatus> {
@@ -126,10 +144,39 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         Self.ticking { now in Self.diagnostics(at: now) }
     }
 
+    // MARK: Ping and sharing
+
+    /// The demo has no remote phones: a few seconds after a ping, that friend "pings back".
+    func ping(_ friend: FriendID) async {
+        guard let name = friendStates(at: Date()).first(where: { $0.id == friend })?.name else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.pingEchoDelay)
+            self?.emit(.pingReceived(from: friend, name: name, at: Date()))
+        }
+    }
+
+    func setSharing(_ on: Bool, until: Date?) {
+        let timer: Task<Void, Never>? = until.map { end in
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
+                guard !Task.isCancelled else { return }
+                self?.update {
+                    $0.status.isSharing = !on
+                    $0.status.sharingResumesAt = nil
+                    $0.sharingTimer = nil
+                }
+            }
+        }
+        update {
+            $0.sharingTimer?.cancel()
+            $0.sharingTimer = timer
+            $0.status.isSharing = on
+            $0.status.sharingResumesAt = until
+        }
+    }
+
     // MARK: Unused in the demo
 
-    func ping(_ friend: FriendID) async {}
-    func setSharing(_ on: Bool, until: Date?) {}
     func setMeetingPoint(_ point: Coordinate) {}
     func sendSOS() async {}
 
@@ -154,11 +201,23 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
             longitude: Self.center.longitude
                 + Self.circleRadiusMeters * cos(angle) / (metersPerDegree * cos(Self.center.latitude * .pi / 180))
         )
+        let me = selfState(at: now).coordinate ?? Self.center
         return [
             FriendState(
                 id: walkerID, name: "Ana", coordinate: walkerPosition,
                 updatedAt: now.addingTimeInterval(-12), source: .bluetooth,
                 battery: 80, accuracyMeters: 8, isPaused: false
+            ),
+            FriendState(
+                id: closeID, name: "Vlad",
+                coordinate: Coordinate(latitude: me.latitude + 0.00003, longitude: me.longitude),
+                updatedAt: now.addingTimeInterval(-3), source: .bluetooth,
+                battery: 60, accuracyMeters: 6, isPaused: false
+            ),
+            FriendState(
+                id: pausedID, name: "Maria", coordinate: nil,
+                updatedAt: nil, source: .bridge,
+                battery: nil, accuracyMeters: nil, isPaused: true
             ),
             FriendState(
                 id: staleID, name: "Radu",
@@ -216,6 +275,13 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    private func emit(_ event: FriendFinderEvent) {
+        lock.lock()
+        let subscribers = Array(state.eventSubscribers.values)
+        lock.unlock()
+        for subscriber in subscribers { subscriber.yield(event) }
     }
 
     private func current<T>(_ read: (State) -> T) -> T {

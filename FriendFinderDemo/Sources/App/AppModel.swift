@@ -1,4 +1,5 @@
 import FriendFinderKit
+import Foundation
 import Observation
 
 /// A failed start, as far as the thrown error tells.
@@ -11,6 +12,22 @@ enum StartFailure: Equatable {
         switch error as? FriendFinderError {
         case .bluetoothUnauthorized, .locationUnauthorized: self = .permission
         default: self = .other
+        }
+    }
+}
+
+/// How long a pause lasts, as offered in the pause menu.
+enum PauseDuration: CaseIterable {
+    case quarterHour
+    case hour
+    case untilResumed
+
+    /// When sharing flips back on; `nil` for `untilResumed`.
+    func end(from now: Date) -> Date? {
+        switch self {
+        case .quarterHour: now.addingTimeInterval(15 * 60)
+        case .hour: now.addingTimeInterval(60 * 60)
+        case .untilResumed: nil
         }
     }
 }
@@ -30,12 +47,29 @@ final class AppModel {
     private(set) var isStarting = false
     /// QR text of the invite being shown, if any.
     var shownInvitePayload: String?
+    /// Friends the friends screen has pushed on its navigation stack; a ping opens a compass here.
+    var path: [FriendID] = []
+    /// True once the person has finished the permissions screen. UI state only.
+    private(set) var permissionsCompleted: Bool
+    /// The location hint was dismissed. Lasts until the app is launched again.
+    var locationHintDismissed = false
+    /// A short confirmation shown over the current screen, for example after joining a group.
+    private(set) var notice: String?
 
+    /// Received and sent pings, and the notifications around them.
+    @ObservationIgnored let pings: PingCenter
     @ObservationIgnored let finder: any FriendFinder
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var streamTasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
-    init(finder: any FriendFinder) {
+    private static let permissionsCompletedKey = "ff.permissionsCompleted"
+
+    init(finder: any FriendFinder, defaults: UserDefaults = .standard) {
         self.finder = finder
+        self.defaults = defaults
+        permissionsCompleted = defaults.bool(forKey: Self.permissionsCompletedKey)
+        pings = PingCenter(finder: finder, defaults: defaults)
         streamTasks = [
             Task { [weak self, finder] in
                 for await value in finder.friends { self?.friends = value }
@@ -50,6 +84,10 @@ final class AppModel {
                 for await value in finder.diagnostics { self?.diagnostics = value }
             },
         ]
+        pings.friendName = { [weak self] id in
+            self?.friends.first { $0.id == id }?.name
+        }
+        pings.openFriend = { [weak self] id in self?.openCompass(id) }
     }
 
     /// Called at launch: if a group was restored, start the transports again.
@@ -65,18 +103,68 @@ final class AppModel {
         start(reportsFailure: false)
     }
 
+    /// Called when the app comes to the foreground.
+    func appBecameActive() {
+        retryStartIfNeeded()
+        pings.appBecameActive()
+    }
+
     /// Starts the engine. Does nothing while an earlier start is still in flight.
     func start(reportsFailure: Bool = true) {
         guard !isStarting else { return }
+        Task { await performStart(reportsFailure: reportsFailure) }
+    }
+
+    private func performStart(reportsFailure: Bool) async {
+        guard !isStarting else { return }
         isStarting = true
+        do {
+            try await finder.start()
+            startFailure = nil
+        } catch {
+            if reportsFailure { startFailure = StartFailure(error) }
+        }
+        isStarting = false
+    }
+
+    /// The "Continuă" button of the permissions screen: starts the engine, which makes the
+    /// system ask for Bluetooth and location, then asks for notifications. One prompt at a time.
+    func requestPermissions() {
         Task {
-            do {
-                try await finder.start()
-                startFailure = nil
-            } catch {
-                if reportsFailure { startFailure = StartFailure(error) }
-            }
-            isStarting = false
+            await performStart(reportsFailure: false)
+            await pings.requestAuthorization()
+        }
+    }
+
+    func completePermissions() {
+        permissionsCompleted = true
+        defaults.set(true, forKey: Self.permissionsCompletedKey)
+    }
+
+    /// Opens a friend's compass from the friends screen, whatever is on the stack now.
+    func openCompass(_ id: FriendID) {
+        guard status.group != nil else { return }
+        shownInvitePayload = nil
+        pings.dismissBanner()
+        path = [id]
+    }
+
+    func pauseSharing(_ duration: PauseDuration) {
+        finder.setSharing(false, until: duration.end(from: Date()))
+    }
+
+    func resumeSharing() {
+        finder.setSharing(true, until: nil)
+    }
+
+    /// Shows `text` for a few seconds.
+    func showNotice(_ text: String) {
+        noticeTask?.cancel()
+        notice = text
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            self?.notice = nil
         }
     }
 
@@ -91,7 +179,9 @@ final class AppModel {
 
     func join(qrText: String) {
         do {
-            try finder.join(try GroupInvite(qrPayload: qrText))
+            let invite = try GroupInvite(qrPayload: qrText)
+            try finder.join(invite)
+            showNotice(Strings.joinedGroup(inviter: invite.inviterName))
             start()
         } catch FriendFinderError.invalidInvite {
             errorMessage = Strings.invalidInvite
@@ -107,5 +197,6 @@ final class AppModel {
     func leaveGroup() {
         finder.leaveGroup()
         shownInvitePayload = nil
+        path = []
     }
 }
