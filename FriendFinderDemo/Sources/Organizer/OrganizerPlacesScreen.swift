@@ -60,7 +60,7 @@ struct OrganizerPlacesScreen: View {
                 Button {
                     model.placeEditor = .edit(place)
                 } label: {
-                    PlaceRow(place: place)
+                    OrganizerPlaceRow(place: place)
                 }
                 .tint(.primary)
                 .swipeActions {
@@ -93,7 +93,7 @@ struct OrganizerPlacesScreen: View {
 }
 
 /// A place: icon, name, and its level with the count below.
-private struct PlaceRow: View {
+private struct OrganizerPlaceRow: View {
     let place: Place
 
     var body: some View {
