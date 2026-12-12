@@ -45,11 +45,23 @@ enum OrganizerStrings {
     static let busiestZonesEmpty = "Nicio zonă cu telefoane în jurul tău acum."
     static let announcementsInForce = "Anunțuri în vigoare"
     static let loadingStats = "Se încarcă cifrele…"
-    static let statsEmpty = "Niciun telefon nu raportează acum. Numărăm doar telefoanele care au acceptat să trimită aglomerația."
-    static let statsUnreachable = "Serverul nu răspunde, așa că nu avem cifre."
-    static func statsStale(age: String) -> String {
-        "Serverul nu răspunde. Mai jos sunt ultimele cifre primite, actualizate \(age)."
-    }
+    static let statsEmpty = "Niciun telefon nu raportează acum. Numărăm doar telefoanele care au ales să contribuie, anonim, la harta aglomerației."
+    /// The first line when the server cannot be reached and the phone has no internet.
+    static let statsOffline = "Fără internet. Numerele de pe server nu se pot actualiza."
+    /// The first line when the phone seems online but the server does not answer.
+    static let statsServerDown = "Serverul nu răspunde. Numerele de pe server nu se pot actualiza."
+    static let statsNeverLoaded = "Încă nu am primit niciun număr de la server."
+    /// "Numerele cu gri, mai jos, sunt ultimele primite: acum 2 minute."
+    static func statsStaleAge(_ age: String) -> String { "Numerele cu gri, mai jos, sunt ultimele primite: \(age)." }
+    static let statsAnnouncementsStillGo = "Anunțurile pleacă în continuare prin Bluetooth."
+    // Local section of the dashboard: needs no internet.
+    static let localSection = "În jurul tău, prin Bluetooth"
+    static let localFooter = "Aceste numere vin direct de la telefonul tău, fără internet."
+    static let nearbyPhones = "telefoane în jur"
+    static let nearbyPhonesHint = "telefoane cu aplicația auzite în ultimul minut"
+    static let nearbyLinks = "legături Bluetooth deschise"
+    static let nearbyLinksHint = "telefoane cu care al tău schimbă date acum"
+    static let bluetoothOff = "Bluetooth nu e pornit, așa că nu auzi telefoanele din jur."
     static func updated(age: String) -> String { "Actualizat \(age)" }
     static let notOrganizerAnymore = "Modul organizator nu mai este deblocat pe acest telefon."
     static let noServer = "Această versiune a aplicației nu are server, iar cifrele și locurile au nevoie de el. Anunțurile merg și fără server, din telefon în telefon."
@@ -66,7 +78,7 @@ enum OrganizerStrings {
     static let placesFooter = "Toată lumea vede aceste locuri pe hartă, cu cât de aglomerat e fiecare."
     static let delete = "Șterge"
     static let deletePlace = "Șterge locul"
-    static func deleteConfirmTitle(_ name: String) -> String { "Ștergi «\(name)»?" }
+    static func deleteConfirmTitle(_ name: String) -> String { "Ștergi „\(name)”?" }
     static let deleteConfirmMessage = "Locul dispare de pe hărțile tuturor."
     static let placeName = "Nume"
     static let placeNamePlaceholder = "de exemplu, Scena mare"
@@ -76,6 +88,7 @@ enum OrganizerStrings {
     static func meters(_ value: Int) -> String { "\(value) m" }
     static let placePosition = "Poziție"
     static let placePositionHint = "Mută harta până când crucea e în mijlocul locului."
+    static let placePositionMissing = "Alege întâi poziția: mută harta până când crucea e în mijlocul locului."
     static let placePositionUnknown = "Încă nu îți știm poziția. Mută harta până la locul dorit."
     static let placeMapLabel = "Hartă. Locul se pune în centrul hărții."
     static let me = "Tu"
@@ -85,6 +98,7 @@ enum OrganizerStrings {
     static let placeInvalid = "Locul nu poate fi salvat: verifică numele, raza și poziția."
     static let placeUnavailable = "Serverul nu răspunde, așa că nu s-a salvat nimic. Încearcă din nou când ai semnal."
     static let deleteUnavailable = "Serverul nu răspunde, așa că locul nu a fost șters. Încearcă din nou când ai semnal."
+    static let placesOffline = "Fără internet: locurile nu se pot adăuga, modifica sau șterge acum. Vezi ultima listă primită."
 
     static func category(_ category: PlaceCategory) -> String {
         switch category {
@@ -107,9 +121,17 @@ enum OrganizerStrings {
         }
     }
 
+    /// The server shows 0 for a place below its minimum, so 0 never means "empty".
+    static let belowMinimum = "prea puține telefoane pentru un număr"
+
+    /// "12 telefoane", or `belowMinimum` for 0.
+    static func placeCount(_ count: Int) -> String {
+        count == 0 ? belowMinimum : phones(count)
+    }
+
     /// "aglomerat, 12 telefoane".
     static func levelAndCount(_ level: CrowdLevel, count: Int) -> String {
-        "\(self.level(level)), \(phones(count))"
+        "\(self.level(level)), \(placeCount(count))"
     }
 
     // Zones
@@ -118,8 +140,10 @@ enum OrganizerStrings {
     static func zoneNear(_ placeName: String, meters: Int, side: String) -> String {
         "zona de lângă \(placeName), la \(meters) m \(side)"
     }
-    /// "zona de lângă Scena principală, spre nord (zona 4)".
-    static func zoneRanked(_ name: String, rank: Int) -> String { "\(name) (zona \(rank))" }
+    /// "zona 4 · lângă Scena principală, la 60 m spre nord", when two zones read the same.
+    static func zoneRanked(rank: Int, placeName: String, meters: Int, side: String) -> String {
+        "zona \(rank) · lângă \(placeName), la \(meters) m \(side)"
+    }
     static func zoneNumber(_ rank: Int) -> String { "zona \(rank)" }
     /// "la 220 m spre nord de tine".
     static func zoneFromMe(meters: Int, direction: String) -> String { "la \(meters) m \(direction) de tine" }
@@ -127,6 +151,10 @@ enum OrganizerStrings {
     static let east = "spre est"
     static let south = "spre sud"
     static let west = "spre vest"
+    static let northEast = "spre nord-est"
+    static let southEast = "spre sud-est"
+    static let southWest = "spre sud-vest"
+    static let northWest = "spre nord-vest"
 
     // Announcements
     static let announcementsTitle = "Anunțuri"
@@ -137,7 +165,7 @@ enum OrganizerStrings {
         if count >= 0 { return plural(count, one: "caracter rămas", few: "caractere rămase") }
         return "Prea lung cu " + plural(-count, one: "caracter", few: "caractere")
     }
-    static let budgetNote = "Literele cu diacritice (ă, â, î, ș, ț) ocupă cât două caractere, iar un emoji cel puțin cât patru."
+    static let budgetNote = "Literele cu diacritice (ă, â, î, ș, ț) se numără drept două caractere, iar un emoji drept cel puțin patru."
     static let kindLabel = "Tip"
     static let validityLabel = "Valabil"
     static func validity(minutes: Int) -> String {
@@ -160,7 +188,10 @@ enum OrganizerStrings {
     static let sent = "Trimis. Ajunge din telefon în telefon; poate dura câteva minute până la toți."
     static let sendNotOrganizer = "Modul organizator nu mai este deblocat, așa că anunțul nu a fost trimis."
     static let sendEmpty = "Scrie textul anunțului."
-    static let sendTooLong = "Textul este prea lung. Scurtează-l până când numărul de caractere rămase nu mai e negativ."
+    static let sendTooLong = "Textul este prea lung pentru un anunț. Scurtează-l puțin și încearcă din nou."
+    static let routeBoth = "Pleacă prin Bluetooth și prin server."
+    static let routeBluetoothOffline = "Fără internet: pleacă doar prin Bluetooth, din telefon în telefon."
+    static let routeBluetoothNoServer = "Pleacă prin Bluetooth, din telefon în telefon."
     static let sendInvalidDuration = "Durata aleasă nu este acceptată."
     static let sendFailed = "Anunțul nu a putut fi trimis. Încearcă din nou."
     static let inForceSection = "În vigoare acum"

@@ -1,7 +1,9 @@
 import FriendFinderKit
 import SwiftUI
 
-/// The organizer's places with how crowded each is; add, edit and delete them.
+/// The organizer's places with how crowded each is; add, edit and delete them. Those changes
+/// need the server: while it cannot be reached they are turned off, with the reason, and the
+/// last list received stays on screen.
 struct OrganizerPlacesScreen: View {
     @Bindable var model: OrganizerModel
 
@@ -14,7 +16,9 @@ struct OrganizerPlacesScreen: View {
                 if !model.status.venueAvailable {
                     OrganizerNote(text: OrganizerStrings.noServer, systemImage: "server.rack", tint: .orange)
                 } else {
-                    if let deleteError {
+                    if !model.canEditPlaces {
+                        OrganizerNote(text: OrganizerStrings.placesOffline, systemImage: "wifi.slash", tint: .orange)
+                    } else if let deleteError {
                         OrganizerNote(text: deleteError, systemImage: "wifi.exclamationmark", tint: .orange)
                     }
                     placesSection
@@ -30,6 +34,7 @@ struct OrganizerPlacesScreen: View {
                         } label: {
                             Label(OrganizerStrings.addPlace, systemImage: "plus")
                         }
+                        .disabled(!model.canEditPlaces)
                     }
                 }
             }
@@ -57,22 +62,28 @@ struct OrganizerPlacesScreen: View {
                 OrganizerNote(text: model.places.updatedAt == nil ? OrganizerStrings.placesLoading : OrganizerStrings.placesEmpty)
             }
             ForEach(model.places.places) { place in
-                Button {
-                    model.placeEditor = .edit(place)
-                } label: {
-                    OrganizerPlaceRow(place: place)
+                if model.canEditPlaces {
+                    Button {
+                        model.placeEditor = .edit(place)
+                    } label: {
+                        OrganizerPlaceRow(place: place, editable: true)
+                    }
+                    .tint(.primary)
+                    .swipeActions {
+                        Button(OrganizerStrings.delete, role: .destructive) { pendingDelete = place }
+                    }
+                    .accessibilityAction(named: OrganizerStrings.deletePlace) { pendingDelete = place }
+                } else {
+                    // Read only: still readable, without a chevron that promises an editor.
+                    OrganizerPlaceRow(place: place, editable: false)
                 }
-                .tint(.primary)
-                .swipeActions {
-                    Button(OrganizerStrings.delete, role: .destructive) { pendingDelete = place }
-                }
-                .accessibilityAction(named: OrganizerStrings.deletePlace) { pendingDelete = place }
             }
             Button {
                 model.placeEditor = .new
             } label: {
                 Label(OrganizerStrings.addPlace, systemImage: "plus.circle.fill")
             }
+            .disabled(!model.canEditPlaces)
         } footer: {
             Text(OrganizerStrings.placesFooter)
         }
@@ -95,6 +106,7 @@ struct OrganizerPlacesScreen: View {
 /// A place: icon, name, and its level with the count below.
 private struct OrganizerPlaceRow: View {
     let place: Place
+    let editable: Bool
 
     var body: some View {
         IconRowLayout {
@@ -108,21 +120,29 @@ private struct OrganizerPlaceRow: View {
                     CrowdLevelLine(level: place.level, count: place.count)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
+                if editable {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(place.name)
         .accessibilityValue("\(OrganizerStrings.category(place.category)), \(OrganizerStrings.levelAndCount(place.level, count: place.count))")
-        .accessibilityHint(OrganizerStrings.editPlace)
+        .accessibilityHint(editable ? OrganizerStrings.editPlace : "")
     }
 }
 
 #Preview("Locuri") {
+    OrganizerPreviewHost(preset: { $0.internetReachable = true }) { model in
+        OrganizerPlacesScreen(model: model)
+    }
+}
+
+#Preview("Locuri, fără internet") {
     OrganizerPreviewHost { model in
         OrganizerPlacesScreen(model: model)
     }

@@ -13,8 +13,11 @@ import SwiftUI
 /// - `-FFOrgConfirm YES`: shows the send confirmation.
 /// - `-FFOrgSend YES`: sends the draft, to show the line after sending.
 /// - `-FFOrgStatsFail YES`: the dashboard's refreshes after the first fail (pull to refresh).
-/// - `-FFOrgScroll inForce|send|zones`: scrolls the announcements tab to the ones in force or
-///   to the send button, or the dashboard to the busiest zones.
+/// - `-FFOrgOffline YES`: after the first statistics arrive the phone loses the internet and
+///   every later refresh fails, as without signal; announcements still go over Bluetooth.
+/// - `-FFOrgScroll inForce|send|zones|local`: scrolls the announcements tab to the ones in
+///   force or to the send button, or the dashboard to the busiest zones or to what is known
+///   over Bluetooth.
 /// - `-FFOrgShow YES`: with `organizerDebugSheet(finder:)` on the root view, presents this
 ///   screen in a sheet at launch.
 struct OrganizerDebugLaunch {
@@ -27,6 +30,7 @@ struct OrganizerDebugLaunch {
     var confirm = false
     var send = false
     var statsFail = false
+    var offline = false
     var scroll: String?
     /// Applied once, the first time the entry view appears.
     private var applied = false
@@ -54,6 +58,7 @@ struct OrganizerDebugLaunch {
         launch.confirm = defaults.bool(forKey: "FFOrgConfirm")
         launch.send = defaults.bool(forKey: "FFOrgSend")
         launch.statsFail = defaults.bool(forKey: "FFOrgStatsFail")
+        launch.offline = defaults.bool(forKey: "FFOrgOffline")
         launch.scroll = defaults.string(forKey: "FFOrgScroll")
         return launch
     }
@@ -72,6 +77,7 @@ struct OrganizerDebugLaunch {
         let confirm = confirm
         let send = send
         let statsFail = statsFail
+        let offline = offline
         Task { @MainActor [weak model] in
             // After the first places, position and layout, so sheets and alerts can present.
             try? await Task.sleep(for: .milliseconds(800))
@@ -83,6 +89,13 @@ struct OrganizerDebugLaunch {
             }
             if confirm { model.confirmsSend = true }
             if send { await model.send() }
+            if offline {
+                await model.refreshStats()
+                (model.finder as? DemoFriendFinder)?.setInternetReachable(false)
+                model.debugStatsFailAfterFirst = true
+                try? await Task.sleep(for: .milliseconds(300))
+                await model.refreshStats()
+            }
             if statsFail {
                 // A second refresh, which fails, without waiting 30 s.
                 try? await Task.sleep(for: .seconds(2))
