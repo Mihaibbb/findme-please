@@ -8,6 +8,8 @@ extension FriendFinderEngine: DropSyncing {
 
     var dropAccess: AsyncStream<DropAccess> { dropSync.dropAccess }
 
+    var dropClock: AsyncStream<DropClockSync> { dropSync.dropClock }
+
     @discardableResult
     func sendDrop(
         fireAt: Date,

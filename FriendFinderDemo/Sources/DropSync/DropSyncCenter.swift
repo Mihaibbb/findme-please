@@ -43,6 +43,9 @@ final class DropSyncCenter {
     /// Verified drops that have not ended, soonest first.
     private(set) var upcoming: [Drop] = []
     private(set) var access = DropAccess()
+    /// The clock correction between phones, for display only: the package already gives every
+    /// drop time in this phone's own clock.
+    private(set) var clockSync = DropClockSync()
     private(set) var isOrganizer = false
     /// The DJ screen is open.
     var showsDJ = false
@@ -97,6 +100,9 @@ final class DropSyncCenter {
             })
             tasks.append(Task { [weak self] in
                 for await value in syncing.dropAccess { self?.access = value }
+            })
+            tasks.append(Task { [weak self] in
+                for await value in syncing.dropClock { self?.clockSync = value }
             })
         }
         tasks.append(Task { [weak self, finder] in

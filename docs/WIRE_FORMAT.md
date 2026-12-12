@@ -33,6 +33,7 @@ Header size: 22. Maximum frame size for any type: **180** (enforced by a unit te
 | `0x30` | `announcement` | one signed announcement part (section 11), no `GroupTag` | 104–180 | Yes, unless the same part was already seen (rule 4a) |
 | `0x31` | `drop` | one signed drop (section 14), no `GroupTag` | 127–167 | Yes, unless the same drop was already seen (section 14) |
 | `0x32` | `dropPass` | one DJ pass signed by the organizer (section 14), no `GroupTag` | 128–152 | Yes, unless the same pass was already seen (section 14) |
+| `0x33` | `timeSync` | one clock exchange with a neighbour (section 14), no `GroupTag` | 56 | Never. Link-local. Sent with `ttl = 0`. |
 
 Group payload layout (`0x10`–`0x12`, `0x14`):
 
@@ -313,12 +314,13 @@ The same member clearing it one millisecond later:
 
 ## 14. Drop Sync
 
-At a moment chosen by the organizer or by a DJ the organizer allowed, every phone lights up together: full-screen colour, torch, a vibration (DECISIONS 57). Two frame types, neither with a `GroupTag`, neither encrypted, neither ever published or bridged to the internet: anyone may read a drop, and only the organizer or a DJ holding a pass can sign one. A phone of an older build drops both types as unknown and does not relay them.
+At a moment chosen by the organizer or by a DJ the organizer allowed, every phone lights up together: full-screen colour, torch, a vibration (DECISIONS 57 and 58). Three frame types, none with a `GroupTag`, none encrypted, none ever published or bridged to the internet: anyone may read a drop, and only the organizer or a DJ holding a pass can sign one. A phone of an older build drops these types as unknown and does not relay them.
 
 | Type | Name | Payload | Frame size | Relayed |
 | --- | --- | --- | --- | --- |
 | `0x31` | `drop` | one signed drop | 127–167 | Yes, unless the same drop was already seen (content key, as rule 4a) |
 | `0x32` | `dropPass` | one DJ pass, signed by the organizer | 128–152 | Yes, unless the same pass was already seen (content key, as rule 4a) |
+| `0x33` | `timeSync` | one clock request or reply | 56 | Never: sent with `ttl = 0`; a copy with another `ttl` is neither relayed nor used |
 
 Both are relayed like any accepted frame (rules 1 to 4), whether or not the relaying phone can verify them, with the TTL headroom Bitchat gives urgent posts. Their content keys are built as in rule 4a, with the marker types `0xB1` (drop) and `0xB2` (pass) instead of `0xB0`.
 
@@ -359,4 +361,22 @@ The organizer's phone makes the DJ key pair and the pass, and gives the DJ the *
 - **Accepting a drop.** In this order: not already held; not late (received more than **1 s** after `fireAt`: skipped, so no phone lights up after the moment); `fireAt` at most 3600 s + 120 s ahead and `sentAt` at most 120 s ahead; the signature verifies (signer 0 with the organizer key; signer 1 with the key of a held pass whose `keyID` matches and whose validity, from `validFrom` − 120 s to `validUntil`, covers `fireAt`); at least **3 s** between its interval `[fireAt, fireAt + duration]` and that of every drop held; at most 16 drops held. A signer-1 drop whose pass is not held yet waits for it (at most 16 waiting) until it would be late.
 - **Sending.** The sender requires `fireAt` 2 s to 3600 s ahead and applies the same rules to itself. It sends the drop at once and again after 0.5 s and 1.5 s, each copy a fresh frame; a DJ sends its pass before each copy of the drop. Every phone that holds a drop whose `fireAt` has not passed sends it, after its pass, to each new neighbour right after `hello`, on that link only, so phones that arrive later still get scheduled drops.
 - **Lighting up.** At `fireAt` by its own clock, the phone shows the colour for `durationMillis`; a phone that accepted the drop after `fireAt` (within the 1 s grace) lights up for what is left. A slow fade goes in and out over at most 1.5 s each (a third of a shorter drop), computed from the wall clock. The phone vibrates once, keeps the screen on and turns the torch on (unless the person turned light effects or the torch off); afterwards brightness, idle timer and torch are as they were.
-- **Clock.** Phones use their own wall clock, set by the network while they had signal. A correction between phones (exchanging times, as in NTP) is not implemented.
+- **Clock.** Every time on the wire (`sentAt`, `fireAt`, pass validity) is **mesh time**: the phone's wall clock plus its clock offset (below). A phone converts to its own clock only to arm its timers.
+
+### Clock correction (`0x33`), 34 bytes
+
+A simplified NTP with no server and no leader. Times are microseconds of mesh time since the Unix epoch, signed.
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 1 | `kind` | 0 request, 1 reply. |
+| 2 | 8 | `requestID` | Random, chosen by the asking phone; copied into the reply. |
+| 10 | 8 | `t1` | When the request was sent (asking phone); copied into the reply. |
+| 18 | 8 | `t2` | When the request arrived (answering phone). `0` in a request. |
+| 26 | 8 | `t3` | When the reply was sent (answering phone). `0` in a request. |
+
+- **Rounds.** The first round starts 1 to 3 s after the first neighbour, the next ones every 10 s plus a random 0 to 5 s. A round sends a request to all links, another 0.4 s later, and ends 2.5 s after it started. Replies to a request of an earlier round are ignored.
+- **Answering.** A phone answers every request (ttl 0) on the link it came over, with `t2` = when it heard the request and `t3` = now, both in its mesh time; at most 30 replies a second.
+- **Measuring.** With `t4` = when the reply arrived: round-trip delay `(t4 − t1) − (t3 − t2)`, neighbour offset `((t2 − t1) + (t3 − t4)) / 2`. A sample with a delay over 250 ms is dropped; per neighbour, the one with the smallest delay in the round is kept.
+- **Correcting.** At the end of a round with samples, the phone adds the median of {0, the neighbours' offsets} to its own offset, kept within ±5 s. Every phone moves towards its neighbours, so the mesh converges to one time; one neighbour lying about its time cannot move a phone that has others. A phone set wrong by hand by more than 5 s is not fully corrected.

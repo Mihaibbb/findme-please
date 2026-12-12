@@ -72,7 +72,15 @@ enum DropStrings {
     static let lightsToggle = "Efecte de lumină (ecranul în culoare)"
     static let torchToggle = "Lanterna"
     static let settingsFooter = "Fără efecte de lumină, telefonul doar vibrează și arată mesajul. Drop-urile nu clipesc niciodată: culoarea apare o singură dată sau trece lent, sub 3 schimbări pe secundă."
-    static let warningTitle = "Atenție: lumini puternice"
+    static let clockTitle = "Ceas sincronizat"
+    static func clockValue(_ sync: DropClockSync) -> String {
+        guard sync.neighbours > 0 || sync.offset != 0 else { return "încă fără vecini" }
+        let millis = Int((sync.offset * 1000).rounded())
+        let sign = millis > 0 ? "+" : ""
+        let phones = sync.neighbours == 1 ? "1 telefon" : "\(sync.neighbours) telefoane"
+        return "\(sign)\(millis) ms · \(phones)"
+    }
+    static let warningTitle ="Atenție: lumini puternice"
     static let warningText = "La un drop, ecranul se aprinde în culoare la luminozitate maximă, iar lanterna se aprinde. Fără clipiri rapide. Dacă ești sensibil la lumină sau ai epilepsie fotosensibilă, oprește efectele de lumină."
     static let warningAccept = "Am înțeles"
     static let warningDisable = "Fără efecte de lumină"

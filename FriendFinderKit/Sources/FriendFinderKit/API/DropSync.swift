@@ -119,6 +119,24 @@ public struct DropAccess: Sendable, Equatable {
     }
 }
 
+/// The clock correction between phones (a simplified NTP over Bluetooth, WIRE_FORMAT §14).
+/// Drops are timed on "mesh time", this phone's clock plus `offset`; the SDK already converts
+/// every time it hands out or takes, so the host app only shows this for diagnostics.
+public struct DropClockSync: Sendable, Equatable {
+    /// Mesh time minus this phone's clock, in seconds; at most ±5 s.
+    public var offset: TimeInterval
+    /// Neighbours that answered in the last round; 0 means no correction from them yet.
+    public var neighbours: Int
+    /// When a round last had answers (this phone's clock); nil before the first.
+    public var updatedAt: Date?
+
+    public init(offset: TimeInterval = 0, neighbours: Int = 0, updatedAt: Date? = nil) {
+        self.offset = offset
+        self.neighbours = neighbours
+        self.updatedAt = updatedAt
+    }
+}
+
 /// Why a drop or a pass could not be made.
 public enum DropError: Error, Sendable, Equatable {
     /// This phone is neither the unlocked organizer nor the holder of a valid DJ pass.
@@ -170,6 +188,10 @@ public protocol DropSyncing: AnyObject, Sendable {
 
     /// This phone's DJ pass. A new stream on each access; current value first.
     var dropAccess: AsyncStream<DropAccess> { get }
+
+    /// The clock correction between phones. A new stream on each access; current value first.
+    /// Every time in `upcomingDrops` and `sendDrop` is already in this phone's own clock.
+    var dropClock: AsyncStream<DropClockSync> { get }
 
     /// Signs and sends a drop to every phone over Bluetooth, at once and twice more within
     /// 1.5 s, and to each neighbour met later until `fireAt`.

@@ -314,6 +314,9 @@ struct DropDJScreen: View {
             Toggle(DropStrings.lightsToggle, isOn: $center.lightsEnabled)
             Toggle(DropStrings.torchToggle, isOn: $center.torchEnabled)
                 .disabled(!center.lightsEnabled)
+            if center.isAvailable {
+                LabeledContent(DropStrings.clockTitle, value: DropStrings.clockValue(center.clockSync))
+            }
         } header: {
             Text(DropStrings.settingsSection)
         } footer: {

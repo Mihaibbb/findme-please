@@ -43,18 +43,21 @@ enum MeshFrameType: UInt8, Sendable, CaseIterable {
     case drop = 0x31
     /// One DJ pass signed by the organizer (WIRE_FORMAT §14). No group tag.
     case dropPass = 0x32
+    /// Drop Sync clock exchange with a neighbour (WIRE_FORMAT §14). Link-local: sent with ttl 0.
+    case timeSync = 0x33
 
     /// Frames whose payload starts with a `GroupTag` followed by a sealed box.
     var isGroupFrame: Bool {
         switch self {
         case .position, .profile, .ping: return true
-        case .hello, .announcement, .drop, .dropPass: return false
+        case .hello, .announcement, .drop, .dropPass, .timeSync: return false
         }
     }
 
-    /// Drop Sync frames: handled by `DropSyncHub`, relayed with priority.
+    /// Drop Sync frames: handled by `DropSyncHub`. Drops and passes are relayed with priority;
+    /// `timeSync` has ttl 0 and is never relayed.
     var isDropSync: Bool {
-        self == .drop || self == .dropPass
+        self == .drop || self == .dropPass || self == .timeSync
     }
 }
 

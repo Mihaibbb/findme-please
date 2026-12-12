@@ -97,6 +97,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         /// Where Drop Sync keeps the DJ code (FriendFinderEngine+Drop.swift).
         var dropAccessStore: any DropAccessStore = KeychainDropAccessStore()
+        /// Whether Drop Sync asks its neighbours for their time (clock correction). Off by
+        /// default so unit tests see no extra traffic; `FriendFinderFactory` turns it on.
+        var dropClockSync = false
     }
 
     /// Group-level fate of the frames handed to `ingest`. For tests and diagnostics.
@@ -373,7 +376,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             clock: dependencies.clock,
             scheduler: dependencies.scheduler,
             organizerKey: effective.organizerPublicKeyHex.flatMap { OrganizerPublicKey(hex: $0) },
-            store: dependencies.dropAccessStore
+            store: dependencies.dropAccessStore,
+            clockSyncEnabled: dependencies.dropClockSync
         )
         self.tickTimer = RepeatingTick(scheduler: dependencies.scheduler)
 
@@ -1171,7 +1175,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         // Drop Sync frames have no group and are never bridged to the internet.
         if received.frame.header.type.isDropSync {
-            dropSync.receive(received.frame, at: received.receivedAt)
+            dropSync.receive(received.frame, at: received.receivedAt, link: received.link)
             return
         }
         courier?.offerForBridge(received.frame)
