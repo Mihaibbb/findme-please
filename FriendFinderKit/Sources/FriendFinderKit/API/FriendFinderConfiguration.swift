@@ -18,7 +18,9 @@ public struct FriendFinderConfiguration: Sendable, Equatable {
     public var keychainService: String
     /// The organizer's Ed25519 public key, 64 hex characters. Announcements are shown only when
     /// signed by it, and `FriendFinder.unlockOrganizer(code:)` succeeds only for the code it
-    /// belongs to. `nil` (the default): announcements are neither shown nor sendable.
+    /// belongs to. `nil` (the default): announcements are neither shown nor sendable. A value
+    /// that is not a valid key counts as `nil` (`FriendFinderStatus.announcementsAvailable`
+    /// is false).
     public var organizerPublicKeyHex: String?
 
     /// Creates the default configuration.

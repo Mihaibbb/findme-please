@@ -48,7 +48,9 @@ public protocol FriendFinder: AnyObject, Sendable {
     ///
     /// `pingReceived` arrives when a friend pings this device, at most once per friend per
     /// 10 seconds, with the friend's name as known so far (empty when no profile has
-    /// arrived yet). Events are not replayed to a stream opened later.
+    /// arrived yet). `announcementReceived` arrives once per organizer announcement, when it becomes
+    /// complete and verified on this device (never for one this device sent). Events are not
+    /// replayed to a stream opened later.
     var events: AsyncStream<FriendFinderEvent> { get }
 
     /// Permissions, connectivity and group status. A new stream on each access.

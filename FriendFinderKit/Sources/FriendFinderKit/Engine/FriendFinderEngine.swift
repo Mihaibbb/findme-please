@@ -37,6 +37,25 @@ import Foundation
 /// `setSharing`. Separately, `MeshRelay` counts the distinct sender sessions heard in the last
 /// 60 s; the engine copies that count into `status.nearbyPhoneCount` on each tick.
 ///
+/// Announcements (WIRE_FORMAT §2 and §11): with an organizer public key in the configuration,
+/// every announcement part that arrives (a mesh frame of type `announcement`, or a part the
+/// `VenueSync` fetched) is verified with that key and kept in an `AnnouncementStore`; a part
+/// that completes an announcement emits `announcementReceived` (never for one this phone
+/// sent) and updates `announcements`. Without a key every part is ignored, and the mesh still
+/// relays the frames. Parts spread without signal: every valid announcement goes to each new
+/// neighbour on its link, and every `announcementResendInterval` (plus up to
+/// `announcementResendJitter`) to all links; only the newest `announcementResendLimit` are
+/// sent again, a round less than `announcementResendMinimumGap` after the last one is
+/// skipped, and each copy is a fresh frame around the same signed bytes. The mesh drops a
+/// part it has already seen (`IngressLinkRegistry.announcementContentID`), so a copy never
+/// floods the mesh again. New parts fetched from the venue service also go out over
+/// Bluetooth at once: a phone with signal carries them to phones without.
+///
+/// Organizer mode: `unlockOrganizer(code:)` derives `OrganizerCredentials` and compares their
+/// public key with the configured one, until `lockOrganizer()`. `sendAnnouncement` signs,
+/// stores and sends at once and again after 2 s and 6 s, and hands the parts to `VenueSync`
+/// for upload. The code itself never leaves the engine, and is never logged.
+///
 /// Storage: when the store cannot be read (`GroupStoreLoad.unavailable`, for example before
 /// the first unlock after a boot) the engine comes up with no group and saves nothing,
 /// so it cannot overwrite the real state. It loads again on `start()`, on every tick while
@@ -60,6 +79,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var crowdConfig: CrowdConfig = .standard
         /// Places, backend announcements and organizer statistics; nil means none.
         var venue: (any VenueService)? = nil
+        var venueConfig: VenueSyncConfig = .standard
+        /// The extra delay of each announcement re-send round, in 0...`announcementResendJitter`
+        /// (clamped). Random by default; tests fix it.
+        var announcementJitter: @Sendable () -> TimeInterval = {
+            TimeInterval.random(in: 0...FriendFinderEngine.announcementResendJitter)
+        }
     }
 
     /// Group-level fate of the frames handed to `ingest`. For tests and diagnostics.
@@ -88,6 +113,30 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var pingEvents = 0
     }
 
+    /// The fate of the announcement parts that reached the engine. For tests and diagnostics.
+    struct AnnouncementCounters: Equatable, Sendable {
+        /// No organizer public key is configured: the part was not even decoded.
+        var ignoredWithoutKey = 0
+        /// Malformed, or the signature did not verify with the configured key.
+        var invalid = 0
+        /// Already held (the same signed content).
+        var duplicates = 0
+        /// Kept; its announcement still lacks parts.
+        var stored = 0
+        /// Completed an announcement.
+        var completed = 0
+        /// Refused by `AnnouncementStore` (expired, inconsistent, bad text, store full).
+        var rejected = 0
+        /// `announcementReceived` events emitted.
+        var events = 0
+        /// Re-send rounds to all links that sent something.
+        var rounds = 0
+        /// Rounds skipped because the last one was less than the minimum gap ago.
+        var roundsSkipped = 0
+        /// Announcement frames this engine handed to the mesh (first sends, copies and re-sends).
+        var framesSent = 0
+    }
+
     /// What asked for a position send.
     enum SendTrigger: Sendable, Equatable {
         /// The repeating timer.
@@ -114,6 +163,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private static let pingSendersTracked = 64
     /// A repeated crowd failure line is logged at most this often.
     private static let crowdFailureLogInterval: TimeInterval = 300
+    /// Announcement re-send rounds: every 120 s plus up to 20 s of jitter, never two within
+    /// 60 s, and only the newest 8 announcements.
+    static let announcementResendInterval: TimeInterval = 120
+    static let announcementResendJitter: TimeInterval = 20
+    static let announcementResendMinimumGap: TimeInterval = 60
+    static let announcementResendLimit = 8
+    /// An announcement this phone sends goes out at once and again after these delays.
+    static let announcementCopyDelays: [TimeInterval] = [2, 6]
+    /// Own announcement IDs remembered (so no event is emitted for them).
+    private static let ownAnnouncementsTracked = 64
     /// The timer may send this fraction of an interval early: it runs on the uptime clock
     /// while sends are timed on the wall clock, and the two drift apart slightly.
     private static let timerSlackFraction = 0.1
@@ -142,6 +201,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let courier: InternetCourier?
     /// Present when the dependencies carry a `CrowdService`.
     private let crowdReporter: CrowdReporter?
+    /// Present when the dependencies carry a `VenueService`.
+    private let venueSync: VenueSync?
+    /// The configured organizer public key; nil when none, or not a valid key.
+    private let organizerKey: OrganizerPublicKey?
+    private let announcementJitter: @Sendable () -> TimeInterval
     private let mesh: MeshRelay
     private let tickTimer: RepeatingTick
     private let queue = DispatchQueue(label: "app.findme.FriendFinderKit.engine")
@@ -152,12 +216,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let statusOut: Broadcaster<FriendFinderStatus>
     private let diagnosticsOut: Broadcaster<Diagnostics>
     private let crowdOut: Broadcaster<CrowdSnapshot>
-    // Stub: implemented in the engine wiring commit.
     private let announcementsOut: Broadcaster<[Announcement]>
-    // Stub: implemented in the engine wiring commit.
     private let placesOut: Broadcaster<PlacesSnapshot>
-    /// The venue service from the dependencies; nil means no places or statistics.
-    private let venue: (any VenueService)?
 
     // MARK: Queue-confined state
 
@@ -202,6 +262,20 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// While stopped with a timed share or pause: the job that flips it on time.
     private var sharingFlipWork: MeshScheduledWork?
     private var sharingFlipGeneration: UInt64 = 0
+    /// The unlocked organizer credentials; nil while locked. Never logged.
+    private var organizer: OrganizerCredentials?
+    private var announcementStore = AnnouncementStore()
+    /// The list last given to `announcementsOut`.
+    private var publishedAnnouncements: [Announcement] = []
+    /// IDs of announcements this phone signed: no `announcementReceived` for them.
+    private var ownAnnouncementIDs: [UInt64] = []
+    private var announcementCounters = AnnouncementCounters()
+    /// When the last re-send round to all links went out (wall clock).
+    private var lastAnnouncementRoundAt: Date?
+    private var announcementRoundWork: MeshScheduledWork?
+    /// The later copies of announcements this phone sent, by an ID of their own.
+    private var pendingAnnouncementCopies: [UInt64: MeshScheduledWork] = [:]
+    private var nextAnnouncementCopyID: UInt64 = 0
 
     // MARK: - Init
 
@@ -236,6 +310,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 config: dependencies.crowdConfig
             )
         }
+        self.venueSync = dependencies.venue.map { service in
+            VenueSync(
+                service: service,
+                clock: dependencies.clock,
+                scheduler: dependencies.scheduler,
+                config: dependencies.venueConfig
+            )
+        }
+        self.organizerKey = effective.organizerPublicKeyHex.flatMap { OrganizerPublicKey(hex: $0) }
+        self.announcementJitter = dependencies.announcementJitter
         self.internetCadence = InternetPositionCadence(
             interval: effective.internetSendInterval,
             moveThresholdMeters: effective.internetMoveThresholdMeters
@@ -267,11 +351,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         self.statusOut = Broadcaster(initial: FriendFinderStatus(), replaysLatest: true, bufferSize: 1)
         self.diagnosticsOut = Broadcaster(initial: Diagnostics(), replaysLatest: true, bufferSize: 1)
         self.crowdOut = Broadcaster(initial: CrowdSnapshot.empty, replaysLatest: true, bufferSize: 1)
-        // Stub: implemented in the engine wiring commit.
         self.announcementsOut = Broadcaster(initial: [], replaysLatest: true, bufferSize: 1)
-        // Stub: implemented in the engine wiring commit.
         self.placesOut = Broadcaster(initial: PlacesSnapshot.empty, replaysLatest: true, bufferSize: 1)
-        self.venue = dependencies.venue
 
         mesh.setFrameHandler { [weak self] received in
             self?.hop { $0.handleMeshFrame(received) }
@@ -303,10 +384,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         crowdReporter?.setFailureHandler { [weak self] line in
             self?.hop { $0.noteCrowdFailure(line) }
         }
+        venueSync?.setAnnouncementPartsHandler { [weak self] parts in
+            self?.hop { $0.handleVenueAnnouncements(parts) }
+        }
 
         queue.sync {
             if !storeReadable {
                 appendLog("stored state unavailable: no group and no saving until it can be read")
+            }
+            if effective.organizerPublicKeyHex != nil, organizerKey == nil {
+                appendLog("organizer public key is not a valid key: announcements off")
             }
             courier?.setGroup(group?.cipher.tag)
             applyCrowdSharing()
@@ -324,12 +411,15 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         // No other reference exists, so the confined state is safe to read here.
         tickTimer.cancel()
         sharingFlipWork?.cancel()
+        announcementRoundWork?.cancel()
         for work in pendingPingCopies.values { work.cancel() }
+        for work in pendingAnnouncementCopies.values { work.cancel() }
         if isRunning {
             mesh.stop()
             location.stop()
             courier?.stop()
             crowdReporter?.stop()
+            venueSync?.stop()
         }
         friendsOut.finish()
         meOut.finish()
@@ -337,6 +427,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         statusOut.finish()
         diagnosticsOut.finish()
         crowdOut.finish()
+        announcementsOut.finish()
+        placesOut.finish()
     }
 
     // MARK: - FriendFinder
@@ -420,7 +512,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     var me: AsyncStream<SelfState> { meOut.stream() }
 
-    /// Emits `pingReceived` for pings addressed to this phone (see the type's documentation).
+    /// Emits `pingReceived` for pings addressed to this phone and `announcementReceived` for
+    /// each announcement completed here (see the type's documentation).
     var events: AsyncStream<FriendFinderEvent> { eventsOut.stream() }
 
     var status: AsyncStream<FriendFinderStatus> { statusOut.stream() }
@@ -477,34 +570,54 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     // MARK: Announcements, places and organizer mode
 
-    // Stub: implemented in the engine wiring commit.
+    /// Complete, verified announcements valid now, newest first (see the type's documentation).
     var announcements: AsyncStream<[Announcement]> { announcementsOut.stream() }
 
-    // Stub: implemented in the engine wiring commit.
+    // Stub: implemented with places and organizer mode.
     var places: AsyncStream<PlacesSnapshot> { placesOut.stream() }
 
-    // Stub: implemented in the engine wiring commit.
-    func unlockOrganizer(code: String) -> Bool { false }
-
-    // Stub: implemented in the engine wiring commit.
-    func lockOrganizer() {}
-
-    // Stub: implemented in the engine wiring commit.
-    func sendAnnouncement(text: String, kind: AnnouncementKind, validMinutes: Int) async throws -> Announcement {
-        throw AnnouncementError.notOrganizer
+    /// True when the public key derived from `code` is the configured organizer key; unlocked
+    /// until `lockOrganizer()`. Never logs the code.
+    func unlockOrganizer(code: String) -> Bool {
+        queue.sync {
+            guard let credentials = Self.organizerCredentials(code: code, matching: organizerKey) else {
+                appendLog("organizer code refused")
+                return false
+            }
+            organizer = credentials
+            appendLog("organizer mode unlocked")
+            publishStatus()
+            return true
+        }
     }
 
-    // Stub: implemented in the engine wiring commit.
+    func lockOrganizer() {
+        queue.sync {
+            guard organizer != nil else { return }
+            organizer = nil
+            appendLog("organizer mode locked")
+            publishStatus()
+        }
+    }
+
+    /// Signs the announcement with a random ID, issued now; stores it (no event for it here);
+    /// sends every part over Bluetooth at once and again after 2 s and 6 s (while running);
+    /// and hands the parts to `VenueSync` for upload when there is a venue service.
+    func sendAnnouncement(text: String, kind: AnnouncementKind, validMinutes: Int) async throws -> Announcement {
+        try queue.sync { try sendAnnouncementOnQueue(text: text, kind: kind, validMinutes: validMinutes) }
+    }
+
+    // Stub: implemented with places and organizer mode.
     func savePlace(_ draft: PlaceDraft, id: String?) async throws -> String {
         throw VenueError.unavailable
     }
 
-    // Stub: implemented in the engine wiring commit.
+    // Stub: implemented with places and organizer mode.
     func deletePlace(id: String) async throws {
         throw VenueError.unavailable
     }
 
-    // Stub: implemented in the engine wiring commit.
+    // Stub: implemented with places and organizer mode.
     func venueStats() async throws -> VenueStats {
         throw VenueError.unavailable
     }
@@ -572,6 +685,30 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         crowdReporter?.counters()
     }
 
+    /// Returns once the venue sync has no service call running. Tests only.
+    func waitUntilVenueIdle() async {
+        await venueSync?.waitUntilIdle()
+    }
+
+    /// The venue sync's counters; nil without a venue service.
+    func currentVenueCounters() -> VenueSyncCounters? {
+        venueSync?.counters()
+    }
+
+    func currentAnnouncementCounters() -> AnnouncementCounters {
+        queue.sync { announcementCounters }
+    }
+
+    func currentAnnouncements() -> [Announcement] {
+        queue.sync { publishedAnnouncements }
+    }
+
+    /// Runs one re-send round now, as the round timer would. Returns whether it sent anything.
+    @discardableResult
+    func runAnnouncementRoundForTesting() -> Bool {
+        queue.sync { runAnnouncementRound() }
+    }
+
     // MARK: - Start and stop (queue)
 
     private func startOnQueue() throws {
@@ -626,10 +763,13 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         applyCrowdSharing()
         feedCrowdFix()
         crowdReporter?.start()
+        venueSync?.start()
         updateBluetooth(Self.bluetoothStatus(link.availability))
         restartTimer()
+        scheduleAnnouncementRound()
         appendLog(logText)
         applySharingFlipIfDue()
+        pruneAnnouncements()
         publishStatus()
         refreshDiagnostics()
     }
@@ -655,10 +795,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         runGeneration &+= 1
         tickTimer.cancel()
         cancelPendingPingCopies()
+        cancelAnnouncementSends()
         mesh.stop()
         location.stop()
         courier?.stop()
         crowdReporter?.stop()
+        venueSync?.stop()
         readyLinks.removeAll()
         nearbyPhoneCount = 0
         armSharingFlipJob()
@@ -764,9 +906,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         removeSilentFriends()
         reportDecryptFailuresIfDue(now: clock.now(), force: false)
+        pruneAnnouncements()
         publishStatus()
         refreshDiagnostics()
     }
+
 
     /// The one place that decides whether a position is due: running in a group, and the
     /// last position went out at least one interval ago (the timer gets a little slack, see
@@ -921,9 +1065,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // MARK: - Receiving (queue)
 
     /// A frame the mesh heard over Bluetooth (any group, ours or not): offered to the
-    /// bridge, then ingested.
+    /// bridge, then ingested. An announcement frame goes to the announcement path instead,
+    /// and is never offered to the bridge.
     private func handleMeshFrame(_ received: ReceivedFrame) {
         lastBluetoothFrameAt = received.receivedAt
+        if received.frame.header.type == .announcement {
+            acceptAnnouncementPart(received.frame.payload, now: received.receivedAt)
+            return
+        }
         courier?.offerForBridge(received.frame)
         ingest(received.frame, source: .bluetooth, at: received.receivedAt)
     }
@@ -1022,6 +1171,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 if let profile = profilePacket(), let frame = seal(profile) {
                     send(frame, toOnly: linkID)
                 }
+                // Announcements need no group: every phone passes them on.
+                resendAnnouncements(to: .only(linkID))
             }
         case .gone(let linkID):
             guard readyLinks.removeValue(forKey: linkID) != nil else { return }
@@ -1088,6 +1239,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         case .didBecomeActive:
             appendLog("app became active")
             reloadStoreIfUnavailable(trigger: "app became active")
+            pruneAnnouncements()
         case .didEnterBackground:
             appendLog("app entered background")
         }
@@ -1181,6 +1333,205 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         appendLog(line)
     }
 
+    // MARK: - Organizer (queue)
+
+    /// The credentials for `code` when their public key is `key`; nil otherwise, for an empty
+    /// code, and without a key.
+    private static func organizerCredentials(code: String, matching key: OrganizerPublicKey?) -> OrganizerCredentials? {
+        guard let key, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let credentials = OrganizerCredentials(code: code)
+        return credentials.publicKey == key.rawValue ? credentials : nil
+    }
+
+    private func sendAnnouncementOnQueue(text: String, kind: AnnouncementKind, validMinutes: Int) throws -> Announcement {
+        guard let organizer else { throw AnnouncementError.notOrganizer }
+        let now = clock.now()
+        let id = UInt64.random(in: UInt64.min...UInt64.max)
+        let parts = try AnnouncementCodec.makeParts(
+            id: id,
+            kind: kind,
+            text: text,
+            issuedAt: now,
+            validMinutes: validMinutes,
+            credentials: organizer
+        )
+        ownAnnouncementIDs.append(id)
+        if ownAnnouncementIDs.count > Self.ownAnnouncementsTracked {
+            ownAnnouncementIDs.removeFirst(ownAnnouncementIDs.count - Self.ownAnnouncementsTracked)
+        }
+        var sent: Announcement?
+        let key = organizer.verifyingKey
+        for raw in parts {
+            guard let part = AnnouncementCodec.decodePart(raw, key: key) else { continue }
+            if case .completed(let announcement) = announcementStore.accept(part, now: now) {
+                sent = announcement
+            }
+        }
+        publishAnnouncements()
+        appendLog("announcement sent: \(parts.count) parts")
+        sendAnnouncementParts(parts, to: .all)
+        let generation = runGeneration
+        for delay in Self.announcementCopyDelays {
+            nextAnnouncementCopyID &+= 1
+            let copyID = nextAnnouncementCopyID
+            pendingAnnouncementCopies[copyID] = scheduler.schedule(after: delay) { [weak self] in
+                self?.hop { $0.sendAnnouncementCopy(copyID, parts: parts, generation: generation) }
+            }
+        }
+        venueSync?.uploadAnnouncement(parts: parts)
+        let seconds = now.timeIntervalSince1970.rounded(.down)
+        let issuedAt = Date(timeIntervalSince1970: seconds)
+        return sent ?? Announcement(
+            id: id,
+            kind: kind,
+            text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            issuedAt: issuedAt,
+            expiresAt: issuedAt.addingTimeInterval(TimeInterval(validMinutes) * 60)
+        )
+    }
+
+    /// A later copy of an announcement this phone sent: only in the run it was sent in.
+    private func sendAnnouncementCopy(_ copyID: UInt64, parts: [Data], generation: UInt64) {
+        guard pendingAnnouncementCopies.removeValue(forKey: copyID) != nil,
+              isRunning, generation == runGeneration else { return }
+        sendAnnouncementParts(parts, to: .all)
+    }
+
+    // MARK: - Announcements (queue)
+
+    /// Verifies one part with the configured key and offers it to the store. Emits
+    /// `announcementReceived` when it completes an announcement this phone did not send.
+    /// Returns whether the part was new (kept, or completing).
+    @discardableResult
+    private func acceptAnnouncementPart(_ bytes: Data, now: Date) -> Bool {
+        guard let organizerKey else {
+            announcementCounters.ignoredWithoutKey += 1
+            return false
+        }
+        guard let part = AnnouncementCodec.decodePart(bytes, key: organizerKey) else {
+            announcementCounters.invalid += 1
+            return false
+        }
+        switch announcementStore.accept(part, now: now) {
+        case .duplicate:
+            announcementCounters.duplicates += 1
+            return false
+        case .rejected:
+            announcementCounters.rejected += 1
+            return false
+        case .stored:
+            announcementCounters.stored += 1
+            return true
+        case .completed(let announcement):
+            announcementCounters.completed += 1
+            if !ownAnnouncementIDs.contains(announcement.id) {
+                announcementCounters.events += 1
+                eventsOut.send(.announcementReceived(announcement))
+                appendLog("announcement received")
+            }
+            publishAnnouncements()
+            return true
+        }
+    }
+
+    /// Announcements the venue service fetched, newest first: verified and stored like
+    /// Bluetooth ones; the new parts of the newest `announcementResendLimit` then go out over
+    /// Bluetooth at once.
+    private func handleVenueAnnouncements(_ announcements: [[Data]]) {
+        let now = clock.now()
+        var fresh: [Data] = []
+        for (index, parts) in announcements.enumerated() {
+            for part in parts where acceptAnnouncementPart(part, now: now) {
+                if index < Self.announcementResendLimit {
+                    fresh.append(part)
+                }
+            }
+        }
+        guard isRunning, !fresh.isEmpty else { return }
+        sendAnnouncementParts(fresh, to: .all)
+    }
+
+    /// Each part in a fresh frame of its own (ttl from the mesh config).
+    private func sendAnnouncementParts(_ parts: [Data], to target: LinkTarget) {
+        guard isRunning else { return }
+        for part in parts {
+            let header = mesh.makeHeader(type: .announcement, payloadLength: part.count)
+            mesh.send(MeshFrame(header: header, payload: part), to: target)
+            announcementCounters.framesSent += 1
+        }
+    }
+
+    /// Every part of the newest `announcementResendLimit` valid announcements. Returns how
+    /// many parts went out.
+    @discardableResult
+    private func resendAnnouncements(to target: LinkTarget) -> Int {
+        guard isRunning else { return 0 }
+        let parts = announcementStore.rawParts(at: clock.now())
+            .prefix(Self.announcementResendLimit)
+            .flatMap { $0 }
+        sendAnnouncementParts(parts, to: target)
+        return parts.count
+    }
+
+    /// The next re-send round, `announcementResendInterval` plus jitter from now.
+    private func scheduleAnnouncementRound() {
+        announcementRoundWork?.cancel()
+        let generation = runGeneration
+        let jitter = min(Self.announcementResendJitter, max(0, announcementJitter()))
+        let delay = Self.announcementResendInterval + (jitter.isFinite ? jitter : 0)
+        announcementRoundWork = scheduler.schedule(after: delay) { [weak self] in
+            self?.hop { $0.announcementRoundFired(generation: generation) }
+        }
+    }
+
+    private func announcementRoundFired(generation: UInt64) {
+        guard isRunning, generation == runGeneration else { return }
+        announcementRoundWork = nil
+        runAnnouncementRound()
+        scheduleAnnouncementRound()
+    }
+
+    /// Re-sends the valid announcements to all links, unless the last round was less than
+    /// `announcementResendMinimumGap` ago (a clock that went back does not block it). A round
+    /// with no neighbour or nothing to send does not count. Returns whether it sent anything.
+    @discardableResult
+    private func runAnnouncementRound() -> Bool {
+        guard isRunning else { return false }
+        let now = clock.now()
+        if let last = lastAnnouncementRoundAt {
+            let elapsed = now.timeIntervalSince(last)
+            if elapsed >= 0, elapsed < Self.announcementResendMinimumGap {
+                announcementCounters.roundsSkipped += 1
+                return false
+            }
+        }
+        pruneAnnouncements()
+        guard !readyLinks.isEmpty, resendAnnouncements(to: .all) > 0 else { return false }
+        lastAnnouncementRoundAt = now
+        announcementCounters.rounds += 1
+        return true
+    }
+
+    private func cancelAnnouncementSends() {
+        announcementRoundWork?.cancel()
+        announcementRoundWork = nil
+        for work in pendingAnnouncementCopies.values { work.cancel() }
+        pendingAnnouncementCopies.removeAll()
+    }
+
+    /// Drops expired announcements and publishes the list if it changed.
+    private func pruneAnnouncements() {
+        announcementStore.prune(now: clock.now())
+        publishAnnouncements()
+    }
+
+    private func publishAnnouncements() {
+        let current = announcementStore.active(at: clock.now())
+        guard current != publishedAnnouncements else { return }
+        publishedAnnouncements = current
+        announcementsOut.update(current)
+    }
+
     // MARK: - Timed sharing while stopped (queue)
 
     /// While stopped, no tick runs: a timed share or pause gets one job at its flip time,
@@ -1229,10 +1580,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             isCrowdSharing: persisted.crowdSharing,
             crowdAvailable: crowdReporter != nil,
             nearbyPhoneCount: isRunning ? nearbyPhoneCount : 0,
-            // Stub: implemented in the engine wiring commit.
-            isOrganizer: false,
-            venueAvailable: venue != nil,
-            announcementsAvailable: configuration.organizerPublicKeyHex != nil
+            isOrganizer: organizer != nil,
+            venueAvailable: venueSync != nil,
+            announcementsAvailable: organizerKey != nil
         )
     }
 

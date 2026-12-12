@@ -78,7 +78,7 @@ enum PacketSealer {
             case .position: return .packet(.position(try PositionPacket(decoding: plaintext)))
             case .profile: return .packet(.profile(try ProfilePacket(decoding: plaintext)))
             case .ping: return .packet(.ping(try PingPacket(decoding: plaintext)))
-            case .hello: return .notOurGroup
+            case .hello, .announcement: return .notOurGroup
             }
         } catch {
             return .malformed

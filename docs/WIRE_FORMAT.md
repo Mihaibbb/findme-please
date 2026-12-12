@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -29,6 +29,7 @@ Header size: 22. Maximum frame size for any type: **180** (enforced by a unit te
 | `0x10` | `position` | `GroupTag` + sealed box | 82 | Yes |
 | `0x11` | `profile` | `GroupTag` + sealed box | 78–102 | Yes |
 | `0x12` | `ping` | `GroupTag` + sealed box | 75 | Yes |
+| `0x30` | `announcement` | one signed announcement part (section 11), no `GroupTag` | 104–180 | Yes, unless the same part was already seen (rule 4a) |
 
 Group payload layout (`0x10`–`0x12`):
 
@@ -42,6 +43,17 @@ Group payload layout (`0x10`–`0x12`):
 The sealed box is exactly `ChaChaPoly.SealedBox.combined` from CryptoKit.
 
 `hello` is sent once on every new link, in each direction, as soon as the link can carry data. It tells the neighbour this phone's session `senderID`. The number of distinct neighbour session IDs is the "degree" used by the relay rule. Right after `hello`, the phone sends a fresh `position` and a `profile` on that link.
+
+### Announcement frames (`0x30`)
+
+The payload is exactly one signed part as laid out in section 11 (82 to 158 bytes), so the frame is 104 to 180 bytes. There is no `GroupTag` and nothing is encrypted: anyone may read an announcement, and only the organizer can sign one.
+
+- **Relay.** Every phone relays an announcement frame like any other accepted frame (rules 1 to 4, then the relay rule), whether or not it can verify it: a phone configured without the organizer key, or with another one, still carries it.
+- **Rule 4a, content duplicates.** Besides the frame key of rule 4, an announcement frame has a content key: the first 12 bytes of `SHA-256(payload)`, whatever the sender and `sentAt`. A frame whose content key was seen within the dedup lifetime (300 s), in a frame received or sent by this phone, is a duplicate: it is neither delivered nor relayed. So a part sent again in a fresh frame never floods the mesh a second time. The key covers the whole signed part, so a forged frame that copies a real announcement ID cannot shadow the real part.
+- **Accepting.** A phone configured with the organizer public key verifies the part (section 11) and keeps it; when the last part of an announcement arrives the announcement is shown, once. A part that does not verify is dropped (but was relayed). A part already held changes nothing and is not sent on.
+- **Spreading.** Every phone that holds valid, complete announcements sends every part of each of them to a neighbour right after its `hello`, on that link only, and to all links every 120 s plus a random 0 to 20 s. Only the 8 newest announcements (by `issuedAt`) are sent again, and a round less than 60 s after the previous one is skipped. Each copy is a fresh frame (new `sentAt`, this phone's `senderID`, `ttl` 7) around the same signed bytes. An expired announcement is never sent again.
+- **Sending.** The organizer's phone sends every part at once and again after 2 s and 6 s, each time in a fresh frame. A phone that fetches announcements from the backend (section 11) verifies them and sends each part it did not hold yet over Bluetooth at once, for the 8 newest announcements, so a phone with signal carries them to phones without.
+- **Never a group packet.** An announcement frame is never published or bridged as an internet packet (section 7); it reaches the backend only through the backend's announcement route, uploaded by the organizer's phone. An internet packet that holds an announcement frame is rejected.
 
 ## 3. Keys
 
@@ -105,6 +117,7 @@ Mesh level, for every frame heard over Bluetooth (group member or not):
 2. `senderID` is not this phone's own session ID.
 3. `|sentAt − now| ≤ 120 s`.
 4. Not a duplicate. The dedup key is the Bitchat one: `senderID`, `sentAt`, `type` and the first 4 bytes of `SHA-256(payload)`.
+4a. For `announcement` frames only: the signed part was not already seen in another frame (section 2, content key).
 
 Group level, after the frame decrypts with this phone's group key (Bluetooth or internet):
 
@@ -112,7 +125,7 @@ Group level, after the frame decrypts with this phone's group key (Bluetooth or 
 6. `sentAt` is strictly greater than the last accepted `sentAt` for the same `(memberID, type)`.
 7. From the internet only: `sentAt ≥ now − 600 s`.
 
-A frame that fails to decrypt belongs to another group or is forged. It is still relayed and bridged (rules 1–4), never shown.
+A frame that fails to decrypt belongs to another group or is forged. It is still relayed and bridged (rules 1–4), never shown. An `announcement` frame has no group: it passes rules 1 to 4a, is relayed, and is shown only when its part verifies against the organizer key (section 11).
 
 ## 7. Internet packet
 
@@ -123,7 +136,7 @@ The opaque `packet` given to `InternetTransport.publish(_:group:)`:
 | 0 | 1 | `flags` | bit 0: uploaded by a bridge (not by the originator). Informative, not authenticated. |
 | 1 | n | frame | The mesh frame from section 1, with the `ttl` byte set to `0`. |
 
-`group` is the `GroupTag` found in the frame payload. `hello` frames are never published.
+`group` is the `GroupTag` found in the frame payload. `hello` and `announcement` frames are never published.
 
 ## 8. Invite (QR text)
 
@@ -242,9 +255,9 @@ The signature covers the part, not the mesh frame around it. Any phone that hold
 
 ## 12. Not implemented yet
 
+The announcement frame and announcements over the internet are implemented (section 2). Instead of deduplicating by announcement ID and part index, as first planned, the mesh deduplicates by a hash of the whole signed part (rule 4a): an ID and index are not signed by themselves at mesh level, so a forged part carrying a real ID could otherwise block the real one.
+
 | Item | Intended design |
 | --- | --- |
-| Mesh frame for announcements | Frame type `0x30`, payload: one signed part from section 11. Frame size 104 to 180. Relayed like any group frame. Every phone keeps valid announcements and sends them to each new neighbour, and again every 2 minutes while they are valid. Deduplicated by announcement ID and part index, not only by the frame key. |
-| Announcements over the internet | A phone with signal fetches announcements from the backend, verifies them, shows them, and floods them over Bluetooth. An organizer phone uploads what it sends. |
 | Crowd reports over Bluetooth | Not designed. Without it, a place with no signal is not counted. See LATER.md. |
 
