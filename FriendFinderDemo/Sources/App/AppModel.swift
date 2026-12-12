@@ -649,7 +649,7 @@ final class AppModel {
     /// - after a failed attempt wait longer before the next one (4 s, 8 s, 16 s, 30 s).
     private func updatePrecision() {
         guard finder.isPrecisionSupported else { return }
-        let target = compassFriend ?? selectedFriend
+        let target = compassFriend ?? selectedFriend ?? automaticPrecisionTarget()
         guard let target, let friend = friends.first(where: { $0.id == target }), !friend.isPaused else {
             if precisionTarget != nil { precisionTarget = nil; preciseSample = nil; mapPrecise = nil; stopPrecision() }
             return
@@ -680,6 +680,30 @@ final class AppModel {
             precisionTarget = target
             startPrecision(target)
         }
+    }
+
+    /// With nobody selected, ultra-wideband still runs toward one friend within reach, so two
+    /// phones held together show their real distance on the map without anyone tapping. The one
+    /// already being ranged is kept while it stays within reach; otherwise the nearest friend
+    /// heard directly over Bluetooth, then the nearest by GPS.
+    private func automaticPrecisionTarget() -> FriendID? {
+        let candidates = friends.filter { !$0.isPaused }
+        func gpsDistance(_ friend: FriendState) -> Double? {
+            guard let mine = me.coordinate, let theirs = friend.coordinate else { return nil }
+            return Geo.distanceMeters(from: mine, to: theirs)
+        }
+        func withinReach(_ friend: FriendState) -> Bool {
+            if friend.source == .bluetooth { return true }
+            guard let distance = gpsDistance(friend) else { return false }
+            return distance - (me.accuracyMeters ?? 30) - (friend.accuracyMeters ?? 30) <= Self.precisionRangeMeters
+        }
+        if let current = precisionTarget, let friend = candidates.first(where: { $0.id == current }), withinReach(friend) {
+            return current
+        }
+        let reachable = candidates.filter(withinReach)
+        let direct = reachable.filter { $0.source == .bluetooth }
+        let pool = direct.isEmpty ? reachable : direct
+        return pool.min { (gpsDistance($0) ?? .infinity) < (gpsDistance($1) ?? .infinity) }?.id
     }
 
     private static let precisionAskedKey = "ff.precisionPermissionAsked"

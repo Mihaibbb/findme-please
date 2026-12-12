@@ -10,11 +10,17 @@ struct FriendPlace: Identifiable, Equatable {
     let bearing: Double?
     /// `distance` comes from ultra-wideband ranging, not from the two GPS positions.
     var isPrecise = false
+    /// Heard over Bluetooth while the GPS positions say kilometres apart: one of the fixes is
+    /// wrong (a phone indoors or without a SIM gets a very rough position), so no distance is
+    /// claimed and the friend is drawn close to me.
+    var isNearbyByRadio = false
+    /// Where the disc is drawn when the GPS position cannot be trusted or ultra-wideband knows better.
+    var shownCoordinate: Coordinate?
 
     var id: FriendID { friend.id }
     var name: String { friend.name.isEmpty ? Strings.unnamedFriend : friend.name }
     /// A paused friend's last position is not shown anywhere: it would be stale.
-    var mapCoordinate: Coordinate? { friend.isPaused ? nil : friend.coordinate }
+    var mapCoordinate: Coordinate? { friend.isPaused ? nil : (shownCoordinate ?? friend.coordinate) }
 
     /// "A", "AM" for "Ana Maria": what fits in a marker.
     var initials: String {
@@ -42,7 +48,8 @@ struct FriendPlace: Identifiable, Equatable {
 
     /// Distance in words, if known.
     var distanceText: String? {
-        distance.map { isPrecise ? Strings.preciseDistance(meters: $0) : Strings.distance(meters: $0) }
+        if isNearbyByRadio { return Strings.nearbyByRadio }
+        return distance.map { isPrecise ? Strings.preciseDistance(meters: $0) : Strings.distance(meters: $0) }
     }
 
     /// Where the friend is, in words: relative to the way the phone points when it gives a heading,
@@ -70,15 +77,30 @@ enum FriendPlaces {
             // Ultra-wideband knows the distance far better than two GPS fixes a few metres apart.
             if let precise, precise.friend == friend.id, !friend.isPaused, now.timeIntervalSince(precise.at) <= 5 {
                 var bearing: Double?
-                if let target = friend.coordinate, let mine = me.coordinate {
-                    bearing = RadarGeometry.polar(from: mine, to: target).bearing
+                var shown: Coordinate?
+                if let mine = me.coordinate {
+                    if let target = friend.coordinate {
+                        let polar = RadarGeometry.polar(from: mine, to: target)
+                        // A GPS direction is worth keeping only when the GPS distance is believable.
+                        if polar.distance <= implausibleMeters { bearing = polar.bearing }
+                    }
+                    // Draw the disc at the measured distance from me, not where a rough GPS fix says.
+                    shown = destination(from: mine, bearing: bearing ?? 45, meters: max(precise.meters, 1))
                 }
-                return FriendPlace(friend: friend, distance: precise.meters, bearing: bearing, isPrecise: true)
+                return FriendPlace(friend: friend, distance: precise.meters, bearing: bearing, isPrecise: true, shownCoordinate: shown)
             }
             guard !friend.isPaused, let target = friend.coordinate, let mine = me.coordinate else {
                 return FriendPlace(friend: friend, distance: nil, bearing: nil)
             }
             let polar = RadarGeometry.polar(from: mine, to: target)
+            if friend.source == .bluetooth, polar.distance > implausibleMeters {
+                // Bluetooth reaches tens of metres, a few hundred through other phones: a
+                // position kilometres away is a bad fix on one side, not a friend in another town.
+                return FriendPlace(
+                    friend: friend, distance: nil, bearing: nil, isNearbyByRadio: true,
+                    shownCoordinate: destination(from: mine, bearing: 45, meters: 15)
+                )
+            }
             return FriendPlace(friend: friend, distance: polar.distance, bearing: polar.bearing)
         }
         return places.sorted { a, b in
@@ -89,7 +111,21 @@ enum FriendPlaces {
         }
     }
 
+    /// Farther than Bluetooth can carry even through seven other phones.
+    static let implausibleMeters = 1000.0
+
+    /// The point `meters` from `origin` in direction `bearing` (degrees clockwise from north).
+    /// Flat-earth arithmetic: exact enough for the tens of metres it is used for.
+    static func destination(from origin: Coordinate, bearing: Double, meters: Double) -> Coordinate {
+        let radians = bearing * .pi / 180
+        let north = meters * cos(radians), east = meters * sin(radians)
+        let latitude = origin.latitude + north / 111_320
+        let longitude = origin.longitude + east / (111_320 * max(0.01, cos(origin.latitude * .pi / 180)))
+        return Coordinate(latitude: latitude, longitude: longitude)
+    }
+
     private static func rank(_ place: FriendPlace) -> Int {
+        if place.isNearbyByRadio { return 0 }
         if place.distance != nil { return 0 }
         if place.mapCoordinate != nil { return 1 }
         return 2
@@ -129,6 +165,8 @@ struct MapPrecise: Equatable {
 extension Strings {
     /// After "Primită prin": the distance on screen comes from ultra-wideband ranging.
     static let sourcePrecise = "căutare precisă (UWB)"
+    /// In place of a distance, for a friend heard over Bluetooth whose GPS position is not believable.
+    static let nearbyByRadio = "aproape, prin Bluetooth"
     static var cardSourcePrecise: String { "\(sourceLabel) \(sourcePrecise)" }
 
     /// "0,4 m", "3,2 m" under ten metres; whole metres above. For ultra-wideband distances.

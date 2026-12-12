@@ -23,6 +23,8 @@ struct RootView: View {
                 // At the top, so it does not cover the friends panel at the bottom of the map.
                 noticeToast
             }
+            // Below the map's own top row (the Hartă / Radar switch and the round buttons).
+            .padding(.top, 64)
         }
         .animation(.default, value: model.pings.banner)
         .animation(.default, value: model.notice)
