@@ -57,6 +57,7 @@ struct RadarView: View {
                         RadarCrowdLayer(cells: crowdCells, me: mine, scale: scale, radius: radius, center: center)
                     }
                     selectedLine(radius: radius, center: center)
+                    MeetingPointRadarLayer(me: mine, scale: scale, radius: radius, origin: center)
                     ForEach(visibleSpots) { spot in
                         placePin(spot, radius: radius, center: center)
                     }

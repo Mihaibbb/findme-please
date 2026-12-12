@@ -51,34 +51,27 @@ struct CompassScreen: View {
                 .accessibilityValue(Strings.direction(relativeAngle: relative))
         }
         distanceText(Strings.preciseDistance(meters: range.distanceMeters))
+        nextToLine(range, name: name)
     }
+
+    /// "Ești lângă Ana": the two phones are within half a metre of each other.
+    @ViewBuilder
+    private func nextToLine(_ range: PreciseRange, name: String) -> some View {
+        if range.distanceMeters < Self.nextToMeters {
+            Text(Strings.precisionNextTo(name: name))
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.tint)
+        }
+    }
+
+    private static let nextToMeters = 0.5
 
     /// One quiet line about ultra-wideband ranging: searching, measuring, or why it cannot.
     @ViewBuilder
     private func precisionNote(_ precision: PrecisionState) -> some View {
-        if precision.friend == friendID {
-            let text: String? = {
-                switch precision.availability {
-                case .searching: return "Caut cu precizie… ține telefoanele aproape, cu aplicația deschisă."
-                case .ranging:
-                    let needsCamera = precision.reading?.directionNeedsCamera ?? false
-                    let hasDirection = precision.reading?.directionDegrees != nil
-                    if hasDirection { return "Măsurare precisă (UWB)." }
-                    return needsCamera ? "Măsurare precisă (UWB). Pentru direcție, ține telefonul vertical și mișcă-l încet." : "Măsurare precisă (UWB), doar distanță."
-                case .unavailable(let reason):
-                    switch reason {
-                    case .friendUnsupported: return "Telefonul celuilalt nu are măsurare precisă."
-                    case .friendNotReachable: return "Măsurare precisă: celălalt telefon nu răspunde încă."
-                    case .appInBackground: return nil
-                    case .friendAppInBackground: return "Măsurare precisă: celălalt trebuie să aibă aplicația deschisă."
-                    case .sessionFailed: return "Măsurarea precisă nu a pornit. Verifică permisiunea „Interacțiuni în apropiere”."
-                    }
-                case .unsupported: return nil
-                }
-            }()
-            if let text {
-                Text(text).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
+        if precision.friend == friendID,
+           let text = Strings.precisionNote(precision.availability, reading: precision.reading) {
+            Text(text).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
 
@@ -152,7 +145,7 @@ struct CompassScreen: View {
     private func direction(_ reading: FriendCompassReading, name: String) -> some View {
         let opacity = Self.opacity(for: reading.freshness)
         if let precise = reading.precise {
-            // Ultra-wideband ranging, once the package provides it (decision 46).
+            // Ultra-wideband ranging (decision 46); the model starts and stops it by itself.
             if let relative = precise.relativeDirectionDegrees {
                 // A reading relative to the phone: the rose would claim a north that is not there.
                 CompassArrow(bearing: relative, heading: 0, showsRose: false)
@@ -161,17 +154,20 @@ struct CompassScreen: View {
                     .accessibilityLabel(Strings.arrowLabel(target: name))
                     .accessibilityValue(Strings.direction(relativeAngle: relative))
                 distanceText(Strings.preciseDistance(meters: precise.distanceMeters))
+                nextToLine(precise, name: name)
             } else if !reading.isClose {
                 // Precise distance, no precise direction: the GPS arrow still says which way.
                 DirectionDial(heading: model.heading, bearing: reading.bearing, targetName: name, opacity: opacity)
                 distanceText(Strings.preciseDistance(meters: precise.distanceMeters))
+                nextToLine(precise, name: name)
             } else {
                 // Too close for a GPS arrow and no precise direction yet: the ring, with the
                 // precise distance, and how to get the direction.
                 ProximityView(
-                    title: Strings.closeByTitle(name: name),
+                    title: precise.distanceMeters < Self.nextToMeters
+                        ? Strings.precisionNextTo(name: name) : Strings.closeByTitle(name: name),
                     distanceLine: Strings.preciseDistance(meters: precise.distanceMeters),
-                    explanation: "Ține telefonul vertical și mișcă-l încet ca să apară direcția.",
+                    explanation: Strings.precisionHint,
                     nearness: min(1, precise.distanceMeters / max(1, reading.closeLimit)),
                     opacity: opacity
                 )
@@ -419,6 +415,7 @@ private struct PrecisionReader<Content: View>: View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             let fresh = sample.flatMap { $0.friend == friendID && context.date.timeIntervalSince($0.at) <= 2 ? $0.range : nil }
             VStack(spacing: 24) { content(precision, fresh) }
+                .preciseHaptics(distance: fresh?.distanceMeters)
         }
     }
 }

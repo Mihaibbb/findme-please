@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #if DEBUG
         AutomationHooks.install(finder: model.finder)
         DemoLaunch.fromArguments()?.prepare(model)
+        DemoFeatureLaunch.prepare(model)
         #endif
         model.resumeIfInGroup()
         return true

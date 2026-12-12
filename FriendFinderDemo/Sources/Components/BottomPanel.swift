@@ -32,6 +32,7 @@ struct BottomPanel: View {
             }
             .contentShape(Rectangle())
             .simultaneousGesture(pull)
+            if segment == .people { MeetingPointPanelRow(model: model) }
             switch segment {
             case .people: people
             case .places: placeList

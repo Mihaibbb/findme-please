@@ -35,6 +35,16 @@ private struct FeatureHooks: ViewModifier {
                 model.seeks.isAppActive = phase == .active
             }
             .task(id: seekTrigger) { await runSeek(seekTrigger) }
+            .environment(\.meetingCenter, model.meeting)
+            .sheet(item: Binding(get: { model.meetingDraft }, set: { model.meetingDraft = $0 })) { draft in
+                MeetingPointSheet(
+                    onSet: { label in
+                        model.meeting.set(draft.coordinate, label: label)
+                        model.meetingDraft = nil
+                    },
+                    onCancel: { model.meetingDraft = nil }
+                )
+            }
     }
 
     /// Tells the friend after the delay and keeps the notice up until this task is cancelled by a
@@ -55,6 +65,12 @@ struct FeatureMenuRows: View {
 
     var body: some View {
         Section {
+            Button {
+                if let mine = model.me.coordinate { model.meetingDraft = MeetingDraft(coordinate: mine) }
+            } label: {
+                Label(Strings.meetingMenuRow, systemImage: "flag")
+            }
+            .disabled(model.me.coordinate == nil)
             Toggle(isOn: Binding(get: { model.seeks.announces }, set: { model.seeks.announces = $0 })) {
                 Label(Strings.seekToggle, systemImage: "bell.badge")
             }
@@ -76,5 +92,19 @@ extension AppModel {
             self?.pings.deliver(title: title, body: body, friend: friend, extra: [SeekCenter.notificationKey: "1"])
         }
         pings.acknowledgeSeek = { [weak self] id in self?.seeks.acknowledge(id) }
+    }
+
+    /// Connects the meeting point center to the rest of the app. Called once from `init`.
+    func wireMeeting() {
+        meeting.friendName = { [weak self] id in self?.friendName(id) }
+        meeting.clearOtherSelection = { [weak self] in self?.select(nil) }
+        meeting.askLabel = { [weak self] coordinate in self?.meetingDraft = MeetingDraft(coordinate: coordinate) }
+    }
+
+    /// Opens the compass toward the meeting point.
+    func openMeetingCompass() {
+        guard status.group != nil, meeting.point != nil else { return }
+        panelExpanded = false
+        path = [.meetingPoint]
     }
 }
