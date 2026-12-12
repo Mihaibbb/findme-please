@@ -233,6 +233,33 @@ public protocol FriendFinder: AnyObject, Sendable {
     /// take over by itself when a friend comes close.
     func requestPrecisionPermission() async
 
+    // MARK: Joining by bringing two phones together
+
+    /// Opens the pairing mode for 60 seconds, in the foreground only: this phone looks for another
+    /// phone in the opposite mode held next to it, and both people compare four digits (see
+    /// `PairingPhase`). `.inviter` needs a group; `.joiner` may be in one, and then the engine
+    /// leaves it before joining the other (the screen asks first). Starting while a mode is
+    /// open ends that one first. Does nothing when the finder is not running, or, for an
+    /// inviter, when it is in no group.
+    func startPairing(_ role: PairingRole) async
+
+    /// This person looked at the OTHER phone and it shows the same four digits ("E același cod").
+    /// Acts only while `PairingPhase.showingCode` is the phase.
+    func confirmPairingCode() async
+
+    /// This person sees different digits ("E alt cod"). Ends the attempt as
+    /// `PairingFailure.codeRejected` and tells the other phone. Acts only while a code is shown.
+    func rejectPairingCode() async
+
+    /// Ends the mode: after it the phase is `.idle`. Also the way to clear a finished attempt
+    /// (`.done`, `.failed`) after the screen has shown it. Does nothing when idle.
+    func cancelPairing() async
+
+    /// What the pairing screen shows. Replays the current phase to each new subscriber; `.idle`
+    /// when nothing runs. A finished attempt (`.done`, `.failed`) stays until the next
+    /// `startPairing` or `cancelPairing`. The code in `.showingCode` is shown on screen only.
+    var pairing: AsyncStream<PairingPhase> { get }
+
     /// Sends an SOS to the group.
     /// Out of scope for the demo: not implemented, and calling it does nothing.
     func sendSOS() async

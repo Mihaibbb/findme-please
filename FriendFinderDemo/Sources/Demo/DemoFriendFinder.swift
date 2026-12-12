@@ -67,7 +67,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
 
     /// A well-formed invite with a fixed, meaningless key. The demo never encrypts anything.
     static let demoInvitePayload = "ffk1:AUBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fBERlbW8"
-    private static let demoInvite: GroupInvite = {
+    static let demoInvite: GroupInvite = {
         guard let invite = try? GroupInvite(qrPayload: demoInvitePayload) else {
             preconditionFailure("The built-in demo invite must parse")
         }
@@ -80,6 +80,8 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     private let hasHeading: Bool
     /// Ana stands 6 m away instead of 40 m, inside the GPS limit (downtown scene).
     private let friendIsNear: Bool
+    /// How a pairing by proximity ends (see `DemoFriendFinder+Pairing.swift`).
+    let pairingEnding: PairingRehearsal.Ending
     private let lock = NSLock()
     private var state: State
     /// Meeting point, seeking and precision fakes; see `DemoFriendFinder+Features.swift`.
@@ -93,6 +95,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     ///   - hasHeading: False plays a phone whose compass gives no heading.
     ///   - friendIsNear: In the downtown scene, Ana stands 6 m away instead of 40 m.
     ///   - announcesAfter: When "the organizer" sends the third announcement; `nil` never.
+    ///   - pairingEnding: How "Adaugă prin apropiere" and "Intră prin apropiere" end.
     ///   - preset: Adjusts the initial status last, for example to preview a banner state.
     init(
         name: String = "",
@@ -102,6 +105,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         hasHeading: Bool = true,
         friendIsNear: Bool = false,
         announcesAfter: Duration? = DemoFriendFinder.announcementArrivalDelay,
+        pairingEnding: PairingRehearsal.Ending = .success,
         preset: (inout FriendFinderStatus) -> Void = { _ in }
     ) {
         let scene = VenueDemo.resolved(scene)
@@ -117,11 +121,13 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         status.crowdAvailable = true
         status.venueAvailable = true
         status.announcementsAvailable = true
+        status.pairingAvailable = true
         preset(&status)
         self.hasFriends = hasFriends
         self.scene = scene
         self.hasHeading = hasHeading
         self.friendIsNear = friendIsNear
+        self.pairingEnding = pairingEnding
         let now = Date()
         state = State(
             status: status,
@@ -176,6 +182,9 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     func currentInvite() -> GroupInvite? {
         current { $0.invite }
     }
+
+    /// The name this phone shows, for the fakes that need it.
+    var displayNameNow: String { current { $0.status.displayName } }
 
     func setDisplayName(_ name: String) {
         update { $0.status.displayName = name }

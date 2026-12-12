@@ -1,7 +1,7 @@
 import FriendFinderKit
 import Foundation
 
-/// Fake state for the meeting point, seeking and precision finding.
+/// Fake state for the meeting point, seeking, precision finding and pairing.
 final class DemoFeatures: @unchecked Sendable {
     private let lock = NSLock()
     var meetingPoint: MeetingPoint?
@@ -10,6 +10,10 @@ final class DemoFeatures: @unchecked Sendable {
     var precision = PrecisionState.idle
     var seekTask: Task<Void, Never>?
     var precisionTask: Task<Void, Never>?
+    /// The pairing rehearsal that runs, its clock, and the phase last published (`.idle` when none).
+    var pairing = PairingPhase.idle
+    var pairingRehearsal: PairingRehearsal?
+    var pairingTask: Task<Void, Never>?
     private var subscribers: [UUID: @Sendable () -> Void] = [:]
 
     func locked<T>(_ body: (DemoFeatures) -> T) -> T {

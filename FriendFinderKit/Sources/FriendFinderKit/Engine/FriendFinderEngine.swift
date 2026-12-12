@@ -298,6 +298,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let crowdOut: Broadcaster<CrowdSnapshot>
     private let announcementsOut: Broadcaster<[Announcement]>
     private let precisionOut = Broadcaster<PrecisionState>(initial: .idle, replaysLatest: true, bufferSize: 1)
+    // WIRING: pairing. The engine must publish the phase of its `PairingSession` here.
+    private let pairingOut = Broadcaster<PairingPhase>(initial: .idle, replaysLatest: true, bufferSize: 1)
     private let precisionRanging: any PrecisionRanging = makePrecisionRanging()
     /// Made on first use for the current member ID; engine queue only.
     private var precisionSession: PrecisionSession?
@@ -591,6 +593,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         meetingPointOut.finish()
         seekingOut.finish()
         incomingSeeksOut.finish()
+        pairingOut.finish()
     }
 
     // MARK: - FriendFinder
@@ -863,6 +866,19 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         queue.sync { publishIncomingSeeks() }
         return incomingSeeksOut.stream()
     }
+
+    // WIRING: pairing. Stubs with the behaviour of an engine that cannot pair: nothing starts, the
+    // phase stays `.idle`, and `FriendFinderStatus.pairingAvailable` stays false. See
+    // docs/NEXT_STEPS.md for what the real calls are.
+    func startPairing(_ role: PairingRole) async {}
+
+    func confirmPairingCode() async {}
+
+    func rejectPairingCode() async {}
+
+    func cancelPairing() async {}
+
+    var pairing: AsyncStream<PairingPhase> { pairingOut.stream() }
 
     func startPrecisionFinding(_ friend: FriendID) async {
         queue.sync {

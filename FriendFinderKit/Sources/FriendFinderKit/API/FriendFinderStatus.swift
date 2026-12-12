@@ -64,9 +64,13 @@ public struct FriendFinderStatus: Sendable, Equatable {
     public var venueAvailable: Bool
     /// Whether an organizer public key is configured, so announcements can be shown and sent.
     public var announcementsAvailable: Bool
+    /// Whether joining a group by bringing two phones together works on this finder. The app
+    /// shows its "prin apropiere" entries only when this is true, so a build whose engine does
+    /// not do pairing yet has no button that leads nowhere.
+    public var pairingAvailable: Bool
 
     /// Creates a status; defaults are false, .unknown, .notDetermined, false, 0, true, nil, "",
-    /// nil, false, false, 0, false, false, false.
+    /// nil, false, false, 0, false, false, false, false.
     public init(
         isRunning: Bool = false,
         bluetooth: BluetoothStatus = .unknown,
@@ -82,7 +86,8 @@ public struct FriendFinderStatus: Sendable, Equatable {
         nearbyPhoneCount: Int = 0,
         isOrganizer: Bool = false,
         venueAvailable: Bool = false,
-        announcementsAvailable: Bool = false
+        announcementsAvailable: Bool = false,
+        pairingAvailable: Bool = false
     ) {
         self.isRunning = isRunning
         self.bluetooth = bluetooth
@@ -99,5 +104,6 @@ public struct FriendFinderStatus: Sendable, Equatable {
         self.isOrganizer = isOrganizer
         self.venueAvailable = venueAvailable
         self.announcementsAvailable = announcementsAvailable
+        self.pairingAvailable = pairingAvailable
     }
 }
