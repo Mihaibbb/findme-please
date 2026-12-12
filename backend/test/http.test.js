@@ -182,16 +182,20 @@ test('configuration from the environment', () => {
   assert.equal(d.apiKey, '');
   assert.equal(d.minCount, 3);
   assert.equal(d.trustProxy, false);
-  assert.equal(d.ratePerSec, 20);
-  assert.equal(d.rateBurst, 60);
+  assert.equal(d.ratePerSec, 300);
+  assert.equal(d.rateBurst, 600);
+  assert.equal(d.tagRatePerSec, 40);
+  assert.equal(d.tagRateBurst, 120);
   const c = loadConfig({
     PORT: '9000', HOST: '127.0.0.1', FF_API_KEY: 'k', FF_MIN_COUNT: '1', FF_TRUST_PROXY: '1',
-    FF_RATE_PER_SEC: '5', FF_RATE_BURST: '10',
+    FF_RATE_PER_SEC: '5', FF_RATE_BURST: '10', FF_TAG_RATE_PER_SEC: '0', FF_TAG_RATE_BURST: '7',
   });
   assert.deepEqual(
-    [c.port, c.host, c.apiKey, c.minCount, c.trustProxy, c.ratePerSec, c.rateBurst],
-    [9000, '127.0.0.1', 'k', 1, true, 5, 10],
+    [c.port, c.host, c.apiKey, c.minCount, c.trustProxy, c.ratePerSec, c.rateBurst, c.tagRatePerSec, c.tagRateBurst],
+    [9000, '127.0.0.1', 'k', 1, true, 5, 10, 0, 7],
   );
+  assert.equal(loadConfig({ FF_TAG_RATE_PER_SEC: 'x', FF_TAG_RATE_BURST: '0' }).tagRatePerSec, 40);
+  assert.equal(loadConfig({ FF_TAG_RATE_BURST: '0' }).tagRateBurst, 120);
   assert.equal(loadConfig({ PORT: 'abc', FF_MIN_COUNT: '0' }).port, 8787);
   assert.equal(loadConfig({ FF_MIN_COUNT: '0' }).minCount, 3);
 });

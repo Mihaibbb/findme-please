@@ -1,4 +1,5 @@
-// Token bucket per client address. A rate of 0 disables limiting.
+// Token buckets: one per client address, and one per group tag on the packet
+// routes (see app.js). A rate of 0 disables limiting.
 
 import net from 'node:net';
 
@@ -33,8 +34,12 @@ export function rateKey(address) {
 }
 
 export class RateLimiter {
-  constructor({ now, ratePerSec = 20, burst = 60, maxClients = 100_000 } = {}) {
+  // `keyOf` maps what is passed to take() to the bucket key; by default a
+  // client address is folded with rateKey(). `maxClients` caps the table: when
+  // it is full, the least recently seen bucket is dropped.
+  constructor({ now, ratePerSec = 300, burst = 600, maxClients = 100_000, keyOf = rateKey } = {}) {
     this.now = now ?? Date.now;
+    this.keyOf = keyOf;
     this.rate = ratePerSec;
     this.burst = burst;
     this.maxClients = maxClients;
@@ -42,9 +47,10 @@ export class RateLimiter {
   }
 
   // Returns { ok: true } or { ok: false, retryAfter: <whole seconds> }.
+  // retryAfter is the time until one token is back, rounded up, at least 1.
   take(rawAddress) {
     if (!(this.rate > 0)) return { ok: true };
-    const address = rateKey(rawAddress);
+    const address = this.keyOf(rawAddress);
     const t = this.now();
     let b = this.buckets.get(address);
     if (b) {
@@ -65,7 +71,8 @@ export class RateLimiter {
     return { ok: false, retryAfter: Math.max(1, Math.ceil((1 - b.tokens) / this.rate)) };
   }
 
-  // Forget clients whose bucket has refilled completely.
+  // Forget buckets that have refilled completely: a new bucket would start
+  // full anyway, so nothing is lost.
   sweep() {
     const t = this.now();
     for (const [address, b] of this.buckets) {

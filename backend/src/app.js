@@ -21,6 +21,14 @@ export function createApp(options = {}) {
   const packets = new PacketStore({ now });
   const crowd = new CrowdStore({ now });
   const limiter = new RateLimiter({ now, ratePerSec: config.ratePerSec, burst: config.rateBurst });
+  // Group tags are already canonical (16 lowercase hex), so they are used as
+  // they are.
+  const tagLimiter = new RateLimiter({
+    now,
+    ratePerSec: config.tagRatePerSec,
+    burst: config.tagRateBurst,
+    keyOf: (tag) => tag,
+  });
   const announcements = new AnnouncementStore({ now });
   const places = new PlaceStore({ crowd });
   const history = new History({
@@ -52,7 +60,7 @@ export function createApp(options = {}) {
       connectionsCheckingInterval: Math.min(1_000, config.headersTimeoutMs),
       maxHeaderSize: 16 * 1024,
     },
-    createHandler({ config, packets, crowd, limiter, announcements, places, history, organizerKey, persist, now }),
+    createHandler({ config, packets, crowd, limiter, tagLimiter, announcements, places, history, organizerKey, persist, now }),
   );
   server.keepAliveTimeout = 5_000;
   server.on('clientError', (err, socket) => {
@@ -71,6 +79,7 @@ export function createApp(options = {}) {
     packets.sweep();
     crowd.sweep();
     limiter.sweep();
+    tagLimiter.sweep();
     announcements.sweep();
     history.tick();
   }
@@ -83,6 +92,7 @@ export function createApp(options = {}) {
     packets,
     crowd,
     limiter,
+    tagLimiter,
     announcements,
     places,
     history,

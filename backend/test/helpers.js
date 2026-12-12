@@ -7,7 +7,7 @@ export const T0 = 1_700_000_000_000;
 export async function startServer(config = {}, { t = T0, log } = {}) {
   const clock = { t };
   const app = createApp({
-    config: { ratePerSec: 1000, rateBurst: 100_000, minCount: 1, ...config },
+    config: { ratePerSec: 1000, rateBurst: 100_000, tagRatePerSec: 1000, tagRateBurst: 100_000, minCount: 1, ...config },
     now: () => clock.t,
     log,
   });

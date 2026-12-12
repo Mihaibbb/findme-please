@@ -18,7 +18,7 @@ Packets, crowd reports and the stats history are kept in memory only, and a rest
 - Announcements: the signed parts exactly as posted, deleted when they expire. At most 50 (when full, the one issued longest ago goes first).
 - Places: at most 200, as the organizer defined them.
 - Stats history: one number per minute (active crowd tokens) for the last 60 minutes.
-- Rate limiting: a counter per client address, forgotten once it has refilled.
+- Rate limiting: a counter per client address and one per group tag used on the packet routes, each forgotten once it has refilled; at most 100000 of each (the one seen longest ago goes first).
 
 With `FF_DATA_FILE`, every change to places or announcements rewrites that file: the JSON is written to a temporary file in the same directory, flushed and renamed over the old one, so a crash leaves the old or the new version, never half of one. At start the file is read back; every announcement in it is verified again (expired ones and ones the configured key does not verify are dropped) and every place is validated again. A missing file starts empty and prints one line. A file that exists but cannot be parsed is first renamed to `<name>.corrupt-<unix ms>` (next to it, so it is kept for the operator and never overwritten), then the server starts empty and prints one line that names the new file but none of its contents. If a save fails (disk full, directory not writable), the request that caused it answers 500 `{"error":"storage"}` and the change is undone in memory, so memory and the file agree and the organizer sees the failure. The directory must be writable by the server.
 
@@ -57,13 +57,28 @@ Behind a reverse proxy or a tunnel (nginx, Caddy, Cloudflare Tunnel and so on), 
 | `FF_API_KEY` | unset | If set, every request except `/healthz` must send it in the `X-FF-Key` header. |
 | `FF_MIN_COUNT` | `3` | Cells with fewer phones are left out of `/v1/crowd/cells`. A demo with three phones sets `1`. |
 | `FF_TRUST_PROXY` | `0` | `1`: take the client address from `CF-Connecting-IP`, else the first `X-Forwarded-For` entry. |
-| `FF_RATE_PER_SEC` | `20` | Requests per second per client address (refill rate). `0` turns limiting off. |
-| `FF_RATE_BURST` | `60` | Requests a client can make in a burst. |
+| `FF_RATE_PER_SEC` | `300` | Requests per second per client address (refill rate). `0` turns this limit off. See "Rate limiting". |
+| `FF_RATE_BURST` | `600` | Requests one client address can make in a burst. |
+| `FF_TAG_RATE_PER_SEC` | `40` | Requests per second per group tag on `/v1/groups/{tag}/packets`, from all addresses together. `0` turns this limit off. |
+| `FF_TAG_RATE_BURST` | `120` | Requests one group tag can take in a burst. |
 | `FF_ORGANIZER_PUBKEY` | unset | The organizer's Ed25519 public key, 64 hex characters. Without it (or if it is not a valid key) the announcement and organizer routes answer 503 `{"error":"disabled"}`. |
 | `FF_ORGANIZER_TOKEN` | unset | The organizer's backend token, 64 hex characters: the expected `X-FF-Organizer` header. Without it the organizer-only routes answer 503; announcements still work. |
 | `FF_DATA_FILE` | unset | Path of a JSON file where places and unexpired announcements are kept across restarts. Unset: memory only. |
 
 Invalid values fall back to the defaults.
+
+## Rate limiting
+
+Two token buckets, both in memory only, keyed by values that are never logged or stored:
+
+- **Per client address**, on every route except `/healthz`, checked before the API key. A phone makes about 0.4 requests per second (a fetch every 5 s, a publish every 9 s, plus crowd, places and announcements), and at an event hundreds or thousands of phones share one address: the venue Wi-Fi or a mobile operator's carrier-grade NAT. The default, 300 per second with a burst of 600, is about 700 phones behind one address, and all of them can reconnect at the same instant. Where phones do not share addresses (a small test) it can be lowered.
+- **Per group tag**, on `GET` and `POST /v1/groups/{tag}/packets` only, counted after the API key and the tag format are checked, so a request without the key or with a malformed tag uses none of a group's tokens. It counts every request for that tag, whatever address it comes from. A group of 10 phones makes about 3 requests per second (10 / 5 s + 10 / 9 s); a full group of 64 makes about 20. Phones with signal also upload ("bridge") frames heard over Bluetooth, at most 2 per second per tag each (burst 6). The default, 40 per second with a burst of 120, covers a full group with three bridging phones (about 26 per second) and a whole group reconnecting at once. It also keeps a flood of one tag from pushing a real packet out of the 500-packet store before every member has fetched it: at 40 per second a packet stays at least 12.5 s, more than two 5 s fetches.
+
+When either bucket is empty the answer is 429 `{"error":"rate_limited"}` with `Retry-After`: the whole seconds until one token is back in that bucket, at least 1. A refused request is not processed (a refused `POST` stores nothing).
+
+Each table holds at most 100000 buckets; when it is full, the bucket seen longest ago is dropped, and every 5 s the buckets that have refilled completely are dropped (a new one would start full anyway).
+
+What this costs: one address can now make 300 requests per second, where it could make 20. On a single small vCPU that is a modest share of the CPU for most routes, but a `GET` of a full tag returns up to 500 packets (about 170 kB), so one address that fills tags and fetches them can send out tens of MB per second. Anyone who knows a group's tag can also keep that tag's bucket empty and the group's phones off the relay while they keep sending, from one address. See decision 55 in `docs/DECISIONS.md`.
 
 ## API, version 1
 
@@ -262,6 +277,7 @@ To update, copy the folder again (the host's `deploy/.env` is not overwritten) a
 How the pieces fit:
 
 - The backend's port is not published on the host, so every request comes through Caddy, and `FF_TRUST_PROXY=1` is safe. Caddy sets `X-Forwarded-For` to the real peer and the Caddyfile drops `CF-Connecting-IP`, which the backend would otherwise prefer and a client could forge to dodge rate limiting.
+- The rate limits are the defaults (300 per second per address, 40 per second per group tag; see "Rate limiting"); neither `docker-compose.yml` nor `.env.example` sets them. To change them, add `FF_RATE_PER_SEC`, `FF_RATE_BURST`, `FF_TAG_RATE_PER_SEC` or `FF_TAG_RATE_BURST` to `deploy/.env` and run `docker compose up -d` again. A host whose `.env` still sets `FF_RATE_PER_SEC=20` keeps the old limit, which phones behind a shared address reach at about 50 phones.
 - `FF_API_KEY` is in every app build, so it keeps out scanners, not a determined client. The organizer token and the signatures are what protect places and announcements.
 - The apps need three values from this host: the base URL, the API key and the organizer public key (`FF_BACKEND_URL`, `FF_BACKEND_KEY`, `FF_ORGANIZER_PUBKEY` in `FriendFinderDemo/Config/Local.xcconfig`).
 - `FF_MIN_COUNT=1` suits a test with a few phones. For an event use 3 or more, so that a count never describes one phone.

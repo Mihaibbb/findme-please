@@ -112,6 +112,7 @@ export function createHandler({
   packets,
   crowd,
   limiter,
+  tagLimiter,
   announcements,
   places,
   history,
@@ -320,6 +321,12 @@ export function createHandler({
       allow(req, 'GET', 'POST');
       const tag = pm[1];
       if (!TAG_RE.test(tag)) throw new HttpError(400, 'tag');
+      // A second bucket per group tag, after the key check so that only
+      // requests with the key can use up a group's tokens.
+      const tagVerdict = tagLimiter.take(tag);
+      if (!tagVerdict.ok) {
+        throw new HttpError(429, 'rate_limited', { 'Retry-After': String(tagVerdict.retryAfter) });
+      }
       if (req.method === 'POST') await postPacket(req, res, tag);
       else getPackets(res, tag, url);
       return;

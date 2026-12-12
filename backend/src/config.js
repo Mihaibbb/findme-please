@@ -27,8 +27,15 @@ export const DEFAULTS = Object.freeze({
   apiKey: '',
   minCount: 3,
   trustProxy: false,
-  ratePerSec: 20,
-  rateBurst: 60,
+  // Per client address. Sized for a shared address (venue Wi-Fi, carrier
+  // NAT): a phone makes about 0.4 requests per second, so 300/s is about 700
+  // phones behind one address. See README, "Rate limiting".
+  ratePerSec: 300,
+  rateBurst: 600,
+  // Per group tag, on /v1/groups/{tag}/packets only. A full group of 64
+  // phones makes about 20/s; see README, "Rate limiting".
+  tagRatePerSec: 40,
+  tagRateBurst: 120,
   headersTimeoutMs: 10_000,
   bodyTimeoutMs: 10_000,
   organizerPubkey: '',
@@ -45,6 +52,8 @@ export function loadConfig(env = process.env) {
     trustProxy: env.FF_TRUST_PROXY === '1' || env.FF_TRUST_PROXY === 'true',
     ratePerSec: numberFrom(env.FF_RATE_PER_SEC, DEFAULTS.ratePerSec, 0, 1_000_000),
     rateBurst: numberFrom(env.FF_RATE_BURST, DEFAULTS.rateBurst, 1, 1_000_000),
+    tagRatePerSec: numberFrom(env.FF_TAG_RATE_PER_SEC, DEFAULTS.tagRatePerSec, 0, 1_000_000),
+    tagRateBurst: numberFrom(env.FF_TAG_RATE_BURST, DEFAULTS.tagRateBurst, 1, 1_000_000),
     headersTimeoutMs: DEFAULTS.headersTimeoutMs,
     bodyTimeoutMs: DEFAULTS.bodyTimeoutMs,
     organizerPubkey: hex64From(env.FF_ORGANIZER_PUBKEY),
