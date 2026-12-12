@@ -179,10 +179,12 @@ final class OrganizerModel {
     /// Why the latest refresh failed; `nil` after a success.
     private(set) var statsError: VenueError?
     private(set) var isLoadingStats = false
-    /// Whether our server answers, as far as the public API tells: the outcome of the latest
-    /// `venueStats()` call, or a later change of `status.internetReachable`, whichever came
-    /// last. Places and statistics need it; announcements do not.
-    private(set) var serverReachable = false
+    /// Whether our server answers, as far as the public API tells (`ServerReachability`): the
+    /// latest call to it, a change of `status.internetReachable`, or a list of places that
+    /// arrived since the last failure, whichever came last. Places and statistics need it;
+    /// announcements do not. Any tab can bring it back: see `retryServer()`.
+    var serverReachable: Bool { reachability.isReachable }
+    private var reachability = ServerReachability(now: Date())
 
     var tab: OrganizerTab = .dashboard
     var draftText = ""
@@ -247,6 +249,7 @@ final class OrganizerModel {
                 for await value in finder.places {
                     guard let self else { return }
                     if self.places != value { self.places = value }
+                    if !self.serverReachable { self.reachability.placesArrived(updatedAt: value.updatedAt) }
                 }
             },
             Task { [weak self, finder] in
@@ -279,7 +282,7 @@ final class OrganizerModel {
         if value.isOrganizer { unlockPending = false }
         // A change of the internet state is newer evidence than the latest statistics call.
         if !hasStatus || value.internetReachable != status.internetReachable {
-            serverReachable = value.internetReachable
+            reachability.internetChanged(to: value.internetReachable, at: Date())
         }
         if status != value { status = value }
         hasStatus = true
@@ -317,22 +320,32 @@ final class OrganizerModel {
         #if DEBUG
         if debugStatsFailAfterFirst, stats != nil {
             statsError = .unavailable
-            serverReachable = false
+            reachability.serverFailed(at: Date())
             return
         }
         #endif
         do {
             stats = try await finder.venueStats()
             statsError = nil
-            serverReachable = true
+            reachability.serverAnswered()
         } catch {
             // Leaving the dashboard cancels a refresh; that is not a failure to show.
             if error is CancellationError || Task.isCancelled { return }
             let venueError = (error as? VenueError) ?? .unavailable
             statsError = venueError
             // A refusal for a locked organizer still came from the server.
-            serverReachable = venueError == .notOrganizer
+            if venueError == .notOrganizer {
+                reachability.serverAnswered()
+            } else {
+                reachability.serverFailed(at: Date())
+            }
         }
+    }
+
+    /// Asks the server again, from whichever tab is open: the answer (or its absence) is what
+    /// `serverReachable` follows, so a tab that was left read-only by one failed call can recover.
+    func retryServer() async {
+        await refreshStats()
     }
 
     // MARK: Places
@@ -349,9 +362,9 @@ final class OrganizerModel {
     private func reportingReachability(_ call: (any FriendFinder) async throws -> Void) async throws {
         do {
             try await call(finder)
-            serverReachable = true
+            reachability.serverAnswered()
         } catch {
-            if (error as? VenueError) == .unavailable { serverReachable = false }
+            if (error as? VenueError) == .unavailable { reachability.serverFailed(at: Date()) }
             throw error
         }
     }

@@ -97,7 +97,7 @@ struct OrganizerDashboardScreen: View {
                     lines: [
                         model.status.internetReachable ? OrganizerStrings.statsServerDown : OrganizerStrings.statsOffline,
                         model.stats.map {
-                            OrganizerStrings.statsStaleAge(OrganizerStrings.age(seconds: context.date.timeIntervalSince($0.fetchedAt)))
+                            OrganizerStrings.statsStaleAge(seconds: context.date.timeIntervalSince($0.fetchedAt))
                         } ?? OrganizerStrings.statsNeverLoaded,
                         OrganizerStrings.statsAnnouncementsStillGo,
                     ],
@@ -170,9 +170,12 @@ struct OrganizerDashboardScreen: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         return layout {
-            BigNumber(value: stats.activeTokens, label: OrganizerStrings.activePhones)
-            BigNumber(value: stats.activeGroups, label: OrganizerStrings.activeGroups)
-            BigNumber(value: stats.occupiedCells, label: OrganizerStrings.occupiedZones, hint: OrganizerStrings.occupiedZonesHint)
+            BigNumber(value: stats.activeTokens, label: OrganizerStrings.activePhones(stats.activeTokens))
+            BigNumber(value: stats.activeGroups, label: OrganizerStrings.activeGroups(stats.activeGroups))
+            BigNumber(
+                value: stats.occupiedCells, label: OrganizerStrings.occupiedZones(stats.occupiedCells),
+                hint: OrganizerStrings.occupiedZonesHint
+            )
         }
     }
 
@@ -269,25 +272,36 @@ struct OrganizerDashboardScreen: View {
     /// What this phone knows without the server.
     private var localSection: some View {
         DashboardCard(title: OrganizerStrings.localSection, footer: OrganizerStrings.localFooter) {
-            if model.status.bluetooth != .ready {
-                OrganizerNote(text: OrganizerStrings.bluetoothOff, systemImage: "antenna.radiowaves.left.and.right.slash", tint: .orange)
+            if let note = bluetoothNote {
+                OrganizerNote(text: note.text, systemImage: note.systemImage, tint: note.tint)
                 Divider()
             }
             LocalRow(
                 systemImage: "iphone.radiowaves.left.and.right",
                 value: model.status.nearbyPhoneCount,
-                label: OrganizerStrings.nearbyPhones,
+                label: OrganizerStrings.nearbyPhones(model.status.nearbyPhoneCount),
                 note: OrganizerStrings.nearbyPhonesHint
             )
             Divider()
             LocalRow(
                 systemImage: "point.3.connected.trianglepath.dotted",
                 value: model.status.nearbyLinkCount,
-                label: OrganizerStrings.nearbyLinks,
+                label: OrganizerStrings.nearbyLinks(model.status.nearbyLinkCount),
                 note: OrganizerStrings.nearbyLinksHint
             )
             Divider()
             announcementsRow
+        }
+    }
+
+    /// Why the phone is not listening, in the words of the state it is in; `nil` when it is.
+    private var bluetoothNote: (text: String, systemImage: String, tint: Color)? {
+        switch model.status.bluetooth {
+        case .ready: nil
+        case .poweredOff: (OrganizerStrings.bluetoothOff, "antenna.radiowaves.left.and.right.slash", .orange)
+        case .unauthorized: (OrganizerStrings.bluetoothUnauthorized, "hand.raised.slash", .orange)
+        case .unsupported: (OrganizerStrings.bluetoothUnsupported, "antenna.radiowaves.left.and.right.slash", .orange)
+        case .unknown: (OrganizerStrings.bluetoothStarting, "antenna.radiowaves.left.and.right", .secondary)
         }
     }
 
@@ -297,7 +311,12 @@ struct OrganizerDashboardScreen: View {
             model.tab = .announcements
         } label: {
             HStack {
-                Label(OrganizerStrings.announcementsInForce, systemImage: "megaphone")
+                Label {
+                    Text(OrganizerStrings.announcementsInForce)
+                } icon: {
+                    // The same tint as the icons of the rows above.
+                    Image(systemName: "megaphone").foregroundStyle(Color.accentColor)
+                }
                 Spacer()
                 Text(OrganizerStrings.number(model.announcements.count))
                     .font(.title3.weight(.semibold).monospacedDigit())

@@ -27,9 +27,11 @@ enum OrganizerStrings {
 
     // Dashboard
     static let dashboardRule = "Vezi numere, nu persoane."
-    static let activePhones = "telefoane active"
-    static let activeGroups = "grupuri active"
-    static let occupiedZones = "zone ocupate"
+    /// What a big number counts, in the right form for the number: "telefon activ", "telefoane
+    /// active", "de telefoane active".
+    static func activePhones(_ count: Int) -> String { noun(count, one: "telefon activ", few: "telefoane active") }
+    static func activeGroups(_ count: Int) -> String { noun(count, one: "grup activ", few: "grupuri active") }
+    static func occupiedZones(_ count: Int) -> String { noun(count, one: "zonă ocupată", few: "zone ocupate") }
     static let occupiedZonesHint = "zone de 50 m în care e cel puțin un telefon"
     static let chartTitle = "Telefoane active, ultima oră"
     static let chartAxisTime = "Ora"
@@ -51,17 +53,30 @@ enum OrganizerStrings {
     /// The first line when the phone seems online but the server does not answer.
     static let statsServerDown = "Serverul nu răspunde. Numerele de pe server nu se pot actualiza."
     static let statsNeverLoaded = "Încă nu am primit niciun număr de la server."
-    /// "Numerele cu gri, mai jos, sunt ultimele primite: acum 2 minute."
-    static func statsStaleAge(_ age: String) -> String { "Numerele cu gri, mai jos, sunt ultimele primite: \(age)." }
+    /// "Numerele gri de mai jos au fost primite acum 2 minute.", and under a minute, when "chiar
+    /// acum" would read as news next to "Fără internet": "Numerele gri de mai jos sunt ultimele
+    /// primite."
+    static func statsStaleAge(seconds: TimeInterval) -> String {
+        if seconds < 60 { return "Numerele gri de mai jos sunt ultimele primite." }
+        return "Numerele gri de mai jos au fost primite \(age(seconds: seconds))."
+    }
     static let statsAnnouncementsStillGo = "Anunțurile pleacă în continuare prin Bluetooth."
     // Local section of the dashboard: needs no internet.
     static let localSection = "În jurul tău, prin Bluetooth"
     static let localFooter = "Aceste numere vin direct de la telefonul tău, fără internet."
-    static let nearbyPhones = "telefoane în jur"
+    /// "1 telefon în jur" is built from the number and this: "telefon în jur", "telefoane în jur",
+    /// "de telefoane în jur".
+    static func nearbyPhones(_ count: Int) -> String { noun(count, one: "telefon în jur", few: "telefoane în jur") }
     static let nearbyPhonesHint = "telefoane cu aplicația auzite în ultimul minut"
-    static let nearbyLinks = "legături Bluetooth deschise"
-    static let nearbyLinksHint = "telefoane cu care al tău schimbă date acum"
-    static let bluetoothOff = "Bluetooth nu e pornit, așa că nu auzi telefoanele din jur."
+    static func nearbyLinks(_ count: Int) -> String {
+        noun(count, one: "legătură Bluetooth deschisă", few: "legături Bluetooth deschise")
+    }
+    static let nearbyLinksHint = "telefoane cu care telefonul tău schimbă date acum"
+    /// One line per Bluetooth state that is not ready.
+    static let bluetoothOff = "Bluetooth e oprit, așa că telefonul tău nu găsește telefoanele din jur."
+    static let bluetoothUnauthorized = "Aplicația nu are permisiunea de Bluetooth, așa că telefonul tău nu găsește telefoanele din jur. O poți da din Setări."
+    static let bluetoothUnsupported = "Acest telefon nu poate folosi Bluetooth, așa că nu găsește telefoanele din jur."
+    static let bluetoothStarting = "Se pornește Bluetooth…"
     static func updated(age: String) -> String { "Actualizat \(age)" }
     static let notOrganizerAnymore = "Modul organizator nu mai este deblocat pe acest telefon."
     static let noServer = "Această versiune a aplicației nu are server, iar cifrele și locurile au nevoie de el. Anunțurile merg și fără server, din telefon în telefon."
@@ -98,7 +113,9 @@ enum OrganizerStrings {
     static let placeInvalid = "Locul nu poate fi salvat: verifică numele, raza și poziția."
     static let placeUnavailable = "Serverul nu răspunde, așa că nu s-a salvat nimic. Încearcă din nou când ai semnal."
     static let deleteUnavailable = "Serverul nu răspunde, așa că locul nu a fost șters. Încearcă din nou când ai semnal."
-    static let placesOffline = "Fără internet: locurile nu se pot adăuga, modifica sau șterge acum. Vezi ultima listă primită."
+    static let placesOffline = "Fără internet: acum nu poți adăuga, modifica sau șterge locuri. Mai jos e ultima listă primită."
+    /// The phone seems online but the server does not answer.
+    static let placesServerDown = "Serverul nu răspunde: acum nu poți adăuga, modifica sau șterge locuri. Mai jos e ultima listă primită."
 
     static func category(_ category: PlaceCategory) -> String {
         switch category {
@@ -244,11 +261,18 @@ enum OrganizerStrings {
         plural(count, one: "telefon", few: "telefoane")
     }
 
+    /// The noun alone, in the form the number asks for: "telefon", "telefoane", "de telefoane".
+    /// One for exactly 1; "de" when the last two digits are 0 or at least 20 (20, 100, 120, 1.000);
+    /// plain plural otherwise (0, 2 to 19, 101, 119).
+    static func noun(_ count: Int, one: String, few: String) -> String {
+        if count == 1 { return one }
+        let lastTwo = abs(count) % 100
+        if count == 0 || (1...19).contains(lastTwo) { return few }
+        return "de \(few)"
+    }
+
     /// Romanian plural: "1 minut", "0 minute", "19 minute", "20 de minute", "101 minute".
     static func plural(_ count: Int, one: String, few: String) -> String {
-        if count == 1 { return "1 \(one)" }
-        let lastTwo = abs(count) % 100
-        if count == 0 || (1...19).contains(lastTwo) { return "\(number(count)) \(few)" }
-        return "\(number(count)) de \(few)"
+        "\(number(count)) \(noun(count, one: one, few: few))"
     }
 }

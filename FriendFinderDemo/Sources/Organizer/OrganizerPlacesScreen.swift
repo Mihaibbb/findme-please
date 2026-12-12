@@ -17,13 +17,14 @@ struct OrganizerPlacesScreen: View {
                     OrganizerNote(text: OrganizerStrings.noServer, systemImage: "server.rack", tint: .orange)
                 } else {
                     if !model.canEditPlaces {
-                        OrganizerNote(text: OrganizerStrings.placesOffline, systemImage: "wifi.slash", tint: .orange)
+                        offlineNote
                     } else if let deleteError {
                         OrganizerNote(text: deleteError, systemImage: "wifi.exclamationmark", tint: .orange)
                     }
                     placesSection
                 }
             }
+            .refreshable { await model.retryServer() }
             .navigationTitle(OrganizerStrings.placesTitle)
             .toolbar {
                 OrganizerCloseButton()
@@ -52,6 +53,23 @@ struct OrganizerPlacesScreen: View {
             } message: { _ in
                 Text(OrganizerStrings.deleteConfirmMessage)
             }
+        }
+    }
+
+    /// Why editing is off, and a way to ask the server again from this tab: only the dashboard
+    /// used to, so a tab left read-only by one failed call could not recover.
+    private var offlineNote: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            OrganizerNote(
+                text: model.status.internetReachable ? OrganizerStrings.placesServerDown : OrganizerStrings.placesOffline,
+                systemImage: model.status.internetReachable ? "wifi.exclamationmark" : "wifi.slash",
+                tint: .orange
+            )
+            Button(OrganizerStrings.tryAgain) {
+                Task { await model.retryServer() }
+            }
+            .buttonStyle(.bordered)
+            .disabled(model.isLoadingStats)
         }
     }
 
