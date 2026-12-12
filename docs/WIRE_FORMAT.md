@@ -1,0 +1,173 @@
+# Wire format v1
+
+Status: frozen for M1–M3. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+
+All integers are big-endian. Sizes are in bytes.
+
+## 1. Mesh frame (Bluetooth)
+
+The frame header keeps the Bitchat v1 `BinaryProtocol` layout so the lifted framing code works unchanged. No signature, recipient, route, compression or padding is ever used.
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | Always `1`. Any other value: drop. |
+| 1 | 1 | `type` | See section 2. Unknown type: drop, do not relay. |
+| 2 | 1 | `ttl` | Set to `7` by the originator. Changed by relays. Not authenticated. |
+| 3 | 8 | `sentAt` | Milliseconds since Unix epoch, taken when the frame is built. |
+| 11 | 1 | `flags` | Always `0`. Non-zero: drop. |
+| 12 | 2 | `payloadLength` | Length of `payload`. |
+| 14 | 8 | `senderID` | Random session ID, regenerated on every process start. Not an identity. |
+| 22 | n | `payload` | See section 2. |
+
+Header size: 22. Maximum frame size for any type: **180** (enforced by a unit test). A frame larger than the link's write limit is dropped and logged; there is no fragmentation.
+
+## 2. Frame types
+
+| Type | Name | Payload | Frame size | Relayed |
+| --- | --- | --- | --- | --- |
+| `0x01` | `hello` | empty | 22 | Never. Link-local. Sent with `ttl = 0`. |
+| `0x10` | `position` | `GroupTag` + sealed box | 82 | Yes |
+| `0x11` | `profile` | `GroupTag` + sealed box | 78–102 | Yes |
+| `0x12` | `ping` | `GroupTag` + sealed box | 75 | Yes |
+
+Group payload layout (`0x10`–`0x12`):
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 8 | `GroupTag` |
+| 8 | 12 | ChaChaPoly nonce (random) |
+| 20 | m | ciphertext, same length as the plaintext |
+| 20 + m | 16 | Poly1305 tag |
+
+The sealed box is exactly `ChaChaPoly.SealedBox.combined` from CryptoKit.
+
+`hello` is sent once on every new link, in each direction, as soon as the link can carry data. It tells the neighbour this phone's session `senderID`. The number of distinct neighbour session IDs is the "degree" used by the relay rule. Right after `hello`, the phone sends a fresh `position` and a `profile` on that link.
+
+## 3. Keys
+
+| Value | Derivation |
+| --- | --- |
+| Group key | 32 random bytes from `SymmetricKey(size: .bits256)`. Exists only in the QR invite and the Keychain. |
+| Encryption key | `HKDF<SHA256>(inputKeyMaterial: groupKey, salt: empty, info: "friendfinder/v1/enc", outputByteCount: 32)` |
+| `GroupTag` | `HKDF<SHA256>(inputKeyMaterial: groupKey, salt: empty, info: "friendfinder/v1/tag", outputByteCount: 8)` |
+
+`info` strings are ASCII, without a terminator.
+
+## 4. Authenticated data
+
+The AEAD additional data is 30 bytes: the 22-byte frame header **with the `ttl` byte set to 0**, followed by the 8-byte `GroupTag`.
+
+So `version`, `type`, `sentAt`, `flags`, `payloadLength`, `senderID` and the tag are all authenticated. Only `ttl` can change in transit.
+
+## 5. Plaintexts
+
+### Position (`0x10`), 24 bytes
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 8 | `memberID` | Random, generated when the member creates or joins the group. |
+| 9 | 4 | `fixTime` | Seconds since Unix epoch of the GPS fix. `0` when there is no fix. |
+| 13 | 4 | `latitude` | Signed. `round(degrees × 10^7)`. |
+| 17 | 4 | `longitude` | Signed. `round(degrees × 10^7)`. |
+| 21 | 1 | `accuracy` | Horizontal accuracy in metres, clamped to 0–254. `255` = unknown. |
+| 22 | 1 | `battery` | Percent, 0–100. `255` = unknown. |
+| 23 | 1 | `flags` | bit 0: sharing paused. bit 1: no fix yet. Other bits `0`. |
+
+When bit 0 or bit 1 is set, `fixTime`, `latitude`, `longitude` are `0` and `accuracy` is `255`; the receiver shows no coordinate.
+
+### Profile (`0x11`), 10–34 bytes
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 8 | `memberID` | |
+| 9 | 1 | `nameLength` | 0–24 |
+| 10 | n | `name` | UTF-8, truncated at a character boundary to at most 24 bytes. |
+
+Sent on every new link and with every 20th position frame.
+
+### Ping (`0x12`), 17 bytes
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `version` = `1` |
+| 1 | 8 | `from` member ID |
+| 9 | 8 | `to` member ID |
+
+A member who is not `to` ignores the ping after decrypting it.
+
+## 6. Acceptance rules
+
+Mesh level, for every frame heard over Bluetooth (group member or not):
+
+1. Decodes, `version == 1`, `flags == 0`, known type, size ≤ 180.
+2. `senderID` is not this phone's own session ID.
+3. `|sentAt − now| ≤ 120 s`.
+4. Not a duplicate. The dedup key is the Bitchat one: `senderID`, `sentAt`, `type` and the first 4 bytes of `SHA-256(payload)`.
+
+Group level, after the frame decrypts with this phone's group key (Bluetooth or internet):
+
+5. `sentAt ≤ now + 120 s`.
+6. `sentAt` is strictly greater than the last accepted `sentAt` for the same `(memberID, type)`.
+7. From the internet only: `sentAt ≥ now − 600 s`.
+
+A frame that fails to decrypt belongs to another group or is forged. It is still relayed and bridged (rules 1–4), never shown.
+
+## 7. Internet packet
+
+The opaque `packet` given to `InternetTransport.publish(_:group:)`:
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `flags` | bit 0: uploaded by a bridge (not by the originator). Informative, not authenticated. |
+| 1 | n | frame | The mesh frame from section 1, with the `ttl` byte set to `0`. |
+
+`group` is the `GroupTag` found in the frame payload. `hello` frames are never published.
+
+## 8. Invite (QR text)
+
+`ffk1:` followed by unpadded base64url of:
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | `version` = `1` |
+| 1 | 32 | group key |
+| 33 | 1 | `nameLength`, 0–24 |
+| 34 | n | inviter name, UTF-8 |
+
+## 9. Test vectors (encoding only)
+
+Position, member `0102030405060708`, fix `2026-12-12T12:00:00Z` (`1797076800`), 44.4267674° N, 26.1025384° E, accuracy 12 m, battery 87 %, flags 0:
+
+```
+0101020304050607086b1d37401a7afc9a0f8eee680c5700
+```
+
+Position, same member and time, −33.8567844°, −151.2152967°, accuracy unknown, battery unknown:
+
+```
+0101020304050607086b1d3740ebd1dd5ca5de6079ffff00
+```
+
+Profile, same member, name `Ioana`:
+
+```
+01010203040506070805496f616e61
+```
+
+Ping from `0102030405060708` to `1112131415161718`:
+
+```
+0101020304050607081112131415161718
+```
+
+Frame header, type `position`, `ttl` 7, `sentAt` `1797076800123`, payload length 60, sender `a1a2a3a4a5a6a7a8`:
+
+```
+011007000001a26a1fd27b00003ca1a2a3a4a5a6a7a8
+```
+
+The AAD for that frame with tag `T` (8 bytes) is the same header with byte 2 set to `00`, followed by `T`.
+
+Sealed-box vectors are added by the crypto task, since they depend on the nonce.
