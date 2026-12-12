@@ -33,9 +33,28 @@ Planul complet e în [PLAN.md](PLAN.md). Deciziile D1–D6 au fost confirmate de
 | 23 | Swift 5 ca mod de limbaj, cu verificare strictă de concurență. Teste cu Swift Testing. | Swift 6. | La fel ca Bitchat, ca fișierele preluate să se compileze cu modificări minime. |
 | 24 | `WIRE_FORMAT.md` e în engleză; restul documentelor în română. | — | Specificația e citită de subagenți și, mai târziu, de echipa Android. |
 
+## 12 dec 2026 · M1, după review-uri și primul test pe telefon
+
+| # | Decizie | Respins | Motiv |
+| --- | --- | --- | --- |
+| 25 | Anularea retransmisiei la auzirea unei copii e oprită implicit; rămâne în spatele unui comutator din `MeshConfig`. | Activă, ca în textul inițial al planului. | Bitchat însuși o exclude pentru tipurile pe care sincronizarea lui nu le stochează; toate cadrele noastre sunt de acest fel. Un telefon aflat „în spatele” unui releu nu are altă cale de a primi cadrul. |
+| 26 | Fiecare cadru pleacă pe toate legăturile deschise. O retransmisie ocolește doar legătura pe care a sosit cadrul. | O singură legătură per vecin, aleasă după sesiunea din salut. | Salutul nu e autentificat: un telefon care pretinde sesiunea unui vecin real îi putea tăia acestuia legătura. Costul: două telefoane cu două legături își trimit fiecare cadru de două ori; deduplicarea elimină copia. |
+| 27 | Limite de ritm: 60 de cadre pe secundă la intrare pe o legătură (rafală 120); la retransmisie 20 pe secundă per legătură de intrare și 2 pe secundă per expeditor. | 20 pe secundă la intrare, fără buget de retransmisie. | Limita veche era sub traficul cinstit dintr-o mulțime, iar un singur vecin care inunda sufoca toate legăturile din aval. |
+| 28 | Memoria de deduplicare ține 16.384 de intrări, cu cheie compactă. | 1.000 de intrări, ca în Bitchat. | La ritmul acceptat, 1.000 de intrări se goleau în 50 de secunde, iar un cadru vechi, încă valid 240 de secunde, putea fi reluat în toată rețeaua. |
+| 29 | Motorul trimite din temporizator, dar și la sosirea unei poziții sau a unui cadru din grup, dacă ultima trimitere e mai veche decât intervalul. | Doar din temporizator. | Plasă de siguranță pentru momentele în care iOS încetinește temporizatoarele unei aplicații din fundal. Ritmul nu crește: decizia „e timpul?” e una singură. |
+| 30 | O citire eșuată din Keychain nu mai e tratată ca „fără grup”: motorul nu salvează nimic și reîncearcă la deblocare. | Tratarea oricărui eșec ca stare goală. | După o relansare din fundal înainte de prima deblocare, starea goală ar fi suprascris grupul real. |
+| 31 | Interfața publică primește `FriendFinderFactory.make(configuration:internet:)`. | Construirea motorului din aplicație. | Aplicația gazdă nu trebuie să cunoască piesele interne. |
+| 32 | Aplicația are comenzi de automatizare doar în build-urile de depanare; `Tools/ffnode` rulează motorul real pe Mac, ca al doilea nod de test. | Teste doar manuale. | Proprietarul a cerut ca testele să fie făcute fără el, cât se poate. Nimic din acestea nu ajunge într-un build de lansare. |
+| 33 | Evenimentele Nostr folosesc un tip propriu (4313), nu tipul „courier drop” al Bitchat (1401). | Tipul 1401. | Testul pe relee reale a arătat că toate cele patru îl acceptă; nu amestecăm pachetele noastre cu ale utilizatorilor Bitchat. |
+| 34 | Iconița aplicației e desenată de un script din depozit (`scripts/make-app-icon.swift`), după schița primită de la proprietar. | Imagine adusă din afară. | Reproductibilă și fără drepturi de autor străine. |
+
 ### Limite cunoscute, acceptate în demo
 
 - Releele Nostr publice văd adresa IP a telefoanelor care publică sub un `GroupTag`. Conținutul rămâne necitibil. Dispare la M5.
 - Unele relee nu respectă expirarea; un pachet poate rămâne stocat peste 10 minute.
 - Un cadru cu TTL mic, sosit primul, poate bloca prin deduplicare copia cu TTL mare. Moștenit din Bitchat.
 - Un telefon cu ceasul greșit cu peste 120 de secunde nu e văzut.
+- Orice membru al grupului poate trimite pachete în numele altui membru: cheia e comună și nimic nu autentifică expeditorul.
+- Cine are o poză a codului QR poate citi și trimite pachete cât există grupul. Singura revocare e un grup nou.
+- Lungimea blocului criptat arată tipul pachetului și lungimea numelui.
+- Cu aplicația suspendată, nimic nu se citește de pe internet; pozițiile de pe internet sosesc la revenirea în față.

@@ -18,6 +18,20 @@ Nimic nu provine din `bitchat-android` (GPLv3).
 | `bitchat/Services/BLE/BLELogRateLimiter.swift` | `Bluetooth/BLELogRateLimiter.swift` | `BoundedCache` înlocuit cu un dicționar limitat la 256 de chei |
 | `bitchat/Services/BLE/BLEEngineScheduler.swift` | `Bluetooth/BLEEngineScheduler.swift` | Neschimbat |
 | `bitchat/Services/TransportConfig.swift` (constante) | `Bluetooth/BLEConfig.swift` | Doar constantele folosite; patru valori relaxate pentru demo, cu originalul în comentariu |
-| Testele pieselor de mai sus, din `bitchatTests/` | `Tests/FriendFinderKitTests/Bluetooth/`, `Support/BLEEngineManualScheduler.swift` | Două așteptări adaptate la valorile relaxate |
+| Testele pieselor BLE de mai sus, din `bitchatTests/` | `Tests/FriendFinderKitTests/Bluetooth/`, `Support/BLEEngineManualScheduler.swift` | Două așteptări adaptate la valorile relaxate |
+| `bitchat/Services/RelayController.swift` | `Mesh/RelayController.swift` | Logica neschimbată; constantele vin din `MeshConfig` |
+| `bitchat/Utils/BoundedCache.swift` | `Mesh/BoundedCache.swift` | Scoase metodele nefolosite |
+| `bitchat/Utils/MessageDeduplicator.swift` | `Mesh/MessageDeduplicator.swift` | Ceas injectat; cheie compactă |
+| `bitchat/Services/BLE/BLEScheduledRelayStore.swift` | `Mesh/ScheduledRelayStore.swift` | Generic după cheie; lucrează cu planificatorul injectat |
+| `bitchat/Services/BLE/BLEIngressLinkRegistry.swift` | `Mesh/IngressLinkRegistry.swift` | Păstrate evidența legăturilor și cheia de deduplicare; scoase verificările de identitate și semnătură |
+| `localPackages/BitFoundation/.../BinaryProtocol.swift` | `Mesh/MeshFrame.swift` | Doar antetul v1; fără semnătură, destinatar, rută, compresie, completare |
+| `bitchat/Services/BLE/BLEService+LinkLayerCentralRole.swift`, `BLEService.swift` (crearea managerilor), `BLEService+LinkEventsAndReception.swift` (scriere, fundal), `BLEService+Maintenance.swift` | `Bluetooth/BLECentralRole.swift`, `BLECentralRole+Delegate.swift`, `BLECentralLinkMachine.swift` | Aceeași ordine a apelurilor CoreBluetooth; lanțul descoperire–abonare ca mașină de stări; fără „announce”, identități, Noise |
+| `bitchat/Services/BLE/BLERadioController.swift` | `Bluetooth/BLERadioController.swift` | Scoase reclama, pauzele de fragmentare, modul de panică; temporizatoare injectate |
+| `bitchat/Services/BLE/BLELinkStateStore.swift` | `Bluetooth/BLECentralLinkStateStore.swift` | Doar partea de central; fără `PeerID` |
+| `bitchat/Services/NotificationStreamAssembler.swift` | `Bluetooth/NotificationStreamAssembler.swift` | Încadrare pe antetul nostru, limită de 180 de octeți, fără completare |
+| `bitchat/Services/BLE/BLEService+LinkLayerPeripheralRole.swift`, `BLEService+OutboundTransport.swift` (notificări) | `Bluetooth/BLEPeripheralRole.swift` | UUID-uri proprii; legături în loc de „announce” |
+| `bitchat/Services/BLE/BLEInboundWriteBuffer.swift` | `Bluetooth/BLEInboundWriteBuffer.swift` | Încadrare pe antetul nostru; limită de 512 octeți |
+| `bitchat/Views/VerificationViews.swift` (generare și scanare QR) | `FriendFinderDemo/Sources/Components/QRCodeView.swift`, `QRScannerView.swift` | Reduse la generatorul CoreImage și la `AVCaptureMetadataOutput` |
+| Testele pieselor de mai sus, din `bitchatTests/` | `Tests/FriendFinderKitTests/Mesh/`, `Bluetooth/` | Portate pe încadrarea și constantele noastre |
 
 Căile din coloana a doua sunt relative la `FriendFinderKit/Sources/FriendFinderKit/`, dacă nu încep cu `Tests/`.
