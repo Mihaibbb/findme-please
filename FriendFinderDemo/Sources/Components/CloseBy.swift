@@ -1,13 +1,27 @@
+import FriendFinderKit
 import SwiftUI
 
 /// The "close by" decision: when the friend is nearer than the phones can tell apart, the arrow
 /// is noise and the compass shows a calm ring instead.
 enum CloseBy {
     static let thresholdMeters = 10.0
+    /// A friend who is close stays close until the distance passes this multiple of the threshold,
+    /// so a distance that hovers around the limit does not flip the screen back and forth.
+    static let exitFactor = 1.5
 
-    /// True when `distance` is under 10 m or smaller than the larger of the two accuracies.
-    static func isClose(distance: Double, myAccuracy: Double?, friendAccuracy: Double?) -> Bool {
-        distance < max(thresholdMeters, myAccuracy ?? 0, friendAccuracy ?? 0)
+    /// True when `distance` is under 10 m or smaller than the larger of the two accuracies. Once
+    /// close (`wasClose`) it stays true up to `exitFactor` times that. Never true for a position
+    /// that is not live: an old fix says nothing about where the friend is now.
+    static func isClose(
+        distance: Double,
+        myAccuracy: Double?,
+        friendAccuracy: Double?,
+        freshness: Freshness?,
+        wasClose: Bool = false
+    ) -> Bool {
+        guard freshness == .live else { return false }
+        let threshold = max(thresholdMeters, myAccuracy ?? 0, friendAccuracy ?? 0)
+        return distance < (wasClose ? threshold * exitFactor : threshold)
     }
 
     /// "sub 10 m" below the threshold, otherwise "aproximativ N m", rounded to 5 m.

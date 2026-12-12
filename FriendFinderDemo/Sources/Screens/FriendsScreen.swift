@@ -4,7 +4,6 @@ import SwiftUI
 struct FriendsScreen: View {
     @Bindable var model: AppModel
     @State private var confirmLeave = false
-    @State private var showsPermissions = false
 
     private var showsLocationHint: Bool {
         model.status.location == .whenInUse && model.status.group != nil && !model.locationHintDismissed
@@ -38,6 +37,7 @@ struct FriendsScreen: View {
             }
             .connectionBanner(model)
             .pausedBanner(model)
+            .task { await model.requestNotificationsIfNeeded() }
             .navigationTitle(Strings.friendsTitle)
             .navigationDestination(for: FriendID.self) { id in
                 CompassScreen(model: model, friendID: id)
@@ -51,7 +51,7 @@ struct FriendsScreen: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        showsPermissions = true
+                        model.showsPermissions = true
                     } label: {
                         Image(systemName: "checkmark.shield")
                     }
@@ -72,8 +72,8 @@ struct FriendsScreen: View {
             } message: {
                 Text(Strings.leaveGroupConfirmMessage)
             }
-            .sheet(isPresented: $showsPermissions) {
-                PermissionsScreen(model: model, finishTitle: Strings.done) { showsPermissions = false }
+            .sheet(isPresented: $model.showsPermissions) {
+                PermissionsScreen(model: model, finishTitle: Strings.done) { model.showsPermissions = false }
             }
         }
     }
@@ -104,9 +104,12 @@ extension FriendsScreen {
             .accessibilityElement(children: .combine)
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                Text(Strings.friendsEmpty).foregroundStyle(.secondary)
-                Button(Strings.showGroupCode) { model.showGroupCode() }
-                    .buttonStyle(.borderedProminent)
+                Text(model.isGroupCreator ? Strings.friendsEmptyCreator : Strings.friendsEmpty)
+                    .foregroundStyle(.secondary)
+                if model.isGroupCreator {
+                    Button(Strings.showGroupCode) { model.showGroupCode() }
+                        .buttonStyle(.borderedProminent)
+                }
             }
         }
     }
@@ -177,6 +180,14 @@ struct FreshnessDot: View {
 
 #Preview("Listă goală") {
     FriendsScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, hasFriends: false)))
+}
+
+#Preview("Listă goală, cel care a creat grupul") {
+    let defaults = UserDefaults(suiteName: "preview-creator") ?? .standard
+    defaults.set(true, forKey: "ff.groupCreator")
+    return FriendsScreen(model: AppModel(
+        finder: DemoFriendFinder(name: "Mihai", inGroup: true, hasFriends: false), defaults: defaults
+    ))
 }
 
 #Preview("Listă goală, Bluetooth oprit") {

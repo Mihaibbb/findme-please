@@ -51,6 +51,13 @@ final class AppModel {
     var path: [FriendID] = []
     /// True once the person has finished the permissions screen. UI state only.
     private(set) var permissionsCompleted: Bool
+    /// The permissions checklist sheet and the diagnostics sheet are open. Kept here, not in the
+    /// views, so that opening a compass from a ping can close them.
+    var showsPermissions = false
+    var showsDiagnostics = false
+    /// This phone created the group it is in (it did not join). UI state only: it decides who is
+    /// told to show the code when the list is empty.
+    private(set) var isGroupCreator: Bool
     /// The location hint was dismissed. Lasts until the app is launched again.
     var locationHintDismissed = false
     /// A short confirmation shown over the current screen, for example after joining a group.
@@ -64,11 +71,14 @@ final class AppModel {
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
     private static let permissionsCompletedKey = "ff.permissionsCompleted"
+    private static let groupCreatorKey = "ff.groupCreator"
+    @ObservationIgnored private var askedNotificationsAtFriends = false
 
     init(finder: any FriendFinder, defaults: UserDefaults = .standard) {
         self.finder = finder
         self.defaults = defaults
         permissionsCompleted = defaults.bool(forKey: Self.permissionsCompletedKey)
+        isGroupCreator = defaults.bool(forKey: Self.groupCreatorKey)
         pings = PingCenter(finder: finder, defaults: defaults)
         streamTasks = [
             Task { [weak self, finder] in
@@ -136,6 +146,21 @@ final class AppModel {
         }
     }
 
+    /// For a person who was already in a group before the permissions screen existed: asks for
+    /// notifications once, when the friends screen first appears. Waits for a start in flight,
+    /// so two system prompts are never up together.
+    func requestNotificationsIfNeeded() async {
+        guard !permissionsCompleted, !askedNotificationsAtFriends else { return }
+        await pings.refreshPermission()
+        guard pings.notificationPermission == .notDetermined else { return }
+        while isStarting {
+            try? await Task.sleep(for: .milliseconds(500))
+            if Task.isCancelled { return }
+        }
+        askedNotificationsAtFriends = true
+        await pings.requestAuthorization()
+    }
+
     func completePermissions() {
         permissionsCompleted = true
         defaults.set(true, forKey: Self.permissionsCompletedKey)
@@ -145,6 +170,8 @@ final class AppModel {
     func openCompass(_ id: FriendID) {
         guard status.group != nil else { return }
         shownInvitePayload = nil
+        showsPermissions = false
+        showsDiagnostics = false
         pings.dismissBanner()
         path = [id]
     }
@@ -174,6 +201,7 @@ final class AppModel {
 
     func createGroup() {
         shownInvitePayload = finder.createGroup().qrPayload
+        setGroupCreator(true)
         start()
     }
 
@@ -181,6 +209,7 @@ final class AppModel {
         do {
             let invite = try GroupInvite(qrPayload: qrText)
             try finder.join(invite)
+            setGroupCreator(false)
             showNotice(Strings.joinedGroup(inviter: invite.inviterName))
             start()
         } catch FriendFinderError.invalidInvite {
@@ -196,7 +225,15 @@ final class AppModel {
 
     func leaveGroup() {
         finder.leaveGroup()
+        setGroupCreator(false)
         shownInvitePayload = nil
+        showsPermissions = false
+        showsDiagnostics = false
         path = []
+    }
+
+    private func setGroupCreator(_ value: Bool) {
+        isGroupCreator = value
+        defaults.set(value, forKey: Self.groupCreatorKey)
     }
 }

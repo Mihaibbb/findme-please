@@ -6,6 +6,8 @@ struct CompassScreen: View {
     let friendID: FriendID
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric(relativeTo: .largeTitle) private var distanceSize = 48.0
+    /// What the last evaluation of the close-by rule said; feeds its hysteresis.
+    @State private var wasClose = false
 
     private var friend: FriendState? { model.friends.first { $0.id == friendID } }
 
@@ -30,7 +32,7 @@ struct CompassScreen: View {
 
     private var goneContent: some View {
         VStack(spacing: 20) {
-            Text(Strings.compassFriendGone)
+            Text(Strings.compassNoNewsYet)
                 .font(.title3)
                 .multilineTextAlignment(.center)
             Button(Strings.compassBack) { dismiss() }
@@ -46,20 +48,24 @@ struct CompassScreen: View {
         if friend.isPaused {
             // A paused friend sends no position; whatever we still hold would be stale.
             pausedContent(name: name)
+            pingButton(for: friend, now: now)
         } else if let target = friend.coordinate, let mine = model.me.coordinate {
             let meters = Geo.distanceMeters(from: mine, to: target)
             let freshness = friend.freshness(at: now)
-            if CloseBy.isClose(distance: meters, myAccuracy: model.me.accuracyMeters, friendAccuracy: friend.accuracyMeters) {
-                CloseByView(
-                    name: name,
-                    distanceText: CloseBy.distanceText(meters: meters),
-                    opacity: Self.opacity(for: freshness)
-                )
-            } else {
-                arrowContent(meters: meters, from: mine, to: target, freshness: freshness)
+            let close = CloseBy.isClose(
+                distance: meters, myAccuracy: model.me.accuracyMeters,
+                friendAccuracy: friend.accuracyMeters, freshness: freshness, wasClose: wasClose
+            )
+            VStack(spacing: 24) {
+                if close {
+                    CloseByView(name: name, distanceText: CloseBy.distanceText(meters: meters))
+                } else {
+                    arrowContent(meters: meters, from: mine, to: target, freshness: freshness)
+                }
+                pingButton(for: friend, now: now)
+                details(for: friend, now: now)
             }
-            pingButton(for: friend, now: now)
-            details(for: friend, now: now)
+            .onChange(of: close, initial: true) { _, isNowClose in wasClose = isNowClose }
         } else {
             VStack(spacing: 16) {
                 ProgressView()
@@ -116,6 +122,7 @@ struct CompassScreen: View {
     private func pingButton(for friend: FriendState, now: Date) -> some View {
         PingButton(
             friendName: friend.name.isEmpty ? nil : friend.name,
+            myName: model.status.displayName,
             isSent: model.pings.isCoolingDown(friend.id, at: now),
             showsExplanation: !model.pings.hasSentPing
         ) {

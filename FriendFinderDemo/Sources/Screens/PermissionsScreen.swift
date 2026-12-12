@@ -36,8 +36,7 @@ enum PermissionChecklist {
             )
         case .poweredOff:
             return PermissionRow(
-                id: "bluetooth", title: title, message: Strings.bannerBluetoothOff,
-                kind: .problem, action: .settings
+                id: "bluetooth", title: title, message: Strings.bannerBluetoothOff, kind: .problem
             )
         case .unsupported:
             return PermissionRow(id: "bluetooth", title: title, message: Strings.permBluetoothUnsupported, kind: .problem)
@@ -136,7 +135,7 @@ struct PermissionsContent: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(Strings.permissionsTitle).font(.largeTitle.bold())
+                Text(showsChecklist ? Strings.permissionsOpen : Strings.permissionsTitle).font(.largeTitle.bold())
                 if showsChecklist {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(rows) { row in

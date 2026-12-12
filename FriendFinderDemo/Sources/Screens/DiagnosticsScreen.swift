@@ -4,22 +4,21 @@ import UIKit
 
 /// Toolbar button that presents the diagnostics screen in a sheet.
 struct DiagnosticsButton: View {
-    let model: AppModel
-    @State private var isPresented = false
+    @Bindable var model: AppModel
 
     var body: some View {
         Button {
-            isPresented = true
+            model.showsDiagnostics = true
         } label: {
             Image(systemName: "stethoscope")
         }
         .accessibilityLabel(Strings.diagnosticsOpen)
-        .sheet(isPresented: $isPresented) {
+        .sheet(isPresented: $model.showsDiagnostics) {
             NavigationStack {
                 DiagnosticsScreen(status: model.status, diagnostics: model.diagnostics)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(Strings.done) { isPresented = false }
+                            Button(Strings.done) { model.showsDiagnostics = false }
                         }
                     }
             }

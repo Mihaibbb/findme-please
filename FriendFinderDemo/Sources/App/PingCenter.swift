@@ -65,6 +65,7 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private var throttle = PingThrottle()
     @ObservationIgnored private var eventsTask: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
+    @ObservationIgnored private var cooldownTask: Task<Void, Never>?
 
     init(finder: any FriendFinder, defaults: UserDefaults) {
         self.finder = finder
@@ -100,6 +101,7 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         guard !isCoolingDown(friend, at: now) else { return }
         sentUntil[friend] = now.addingTimeInterval(Self.sentCooldown)
         sentUntil = sentUntil.filter { $0.value > now }
+        scheduleCooldownEnd()
         if !hasSentPing {
             hasSentPing = true
             defaults.set(true, forKey: Self.explainedKey)
@@ -107,9 +109,24 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         Task { [finder] in await finder.ping(friend) }
     }
 
+    /// Drops each cooldown entry when it ends, so every view that shows "Trimis" is refreshed
+    /// by the change, also the swipe actions of the list, which have no clock of their own.
+    private func scheduleCooldownEnd() {
+        cooldownTask?.cancel()
+        guard let next = sentUntil.values.min() else { return }
+        cooldownTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow) + 0.05))
+            guard !Task.isCancelled, let self else { return }
+            let now = Date()
+            sentUntil = sentUntil.filter { $0.value > now }
+            scheduleCooldownEnd()
+        }
+    }
+
     // MARK: Receiving
 
-    /// Haptic and banner while the app is open, a local notification otherwise.
+    /// Haptic and in-app banner while the app is open, and always the local notification too:
+    /// a sheet covers the banner, the system's own banner shows above any sheet.
     func receivePing(from friend: FriendID, name: String, isAppActive: Bool? = nil, now: Date = Date()) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let known = friendName(friend)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -118,7 +135,8 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         if active {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             showBanner(PingBanner(friend: friend, name: shown))
-        } else if throttle.allow(friend, at: now) {
+        }
+        if throttle.allow(friend, at: now) {
             deliverNotification(friend: friend, name: shown)
         }
     }
@@ -137,6 +155,8 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     func dismissBanner() {
         bannerTask?.cancel()
         banner = nil
+        // The banner has been seen; the same ping must not wait in Notification Center.
+        if !isInPreview { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
     }
 
     private func deliverNotification(friend: FriendID, name: String) {

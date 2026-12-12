@@ -5,6 +5,7 @@ import SwiftUI
 /// the cooldown runs. The first time, a line says what the friend will see.
 struct PingButton: View {
     let friendName: String?
+    let myName: String
     let isSent: Bool
     let showsExplanation: Bool
     let action: () -> Void
@@ -22,7 +23,7 @@ struct PingButton: View {
             .controlSize(.large)
             .disabled(isSent)
             if showsExplanation {
-                Text(Strings.pingExplanation(name: friendName))
+                Text(Strings.pingExplanation(friendName: friendName, myName: myName))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -50,13 +51,24 @@ struct PingBannerView: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title2)
                     .foregroundStyle(.secondary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel(Strings.dismiss)
         }
-        .padding()
+        .padding(.leading)
+        .padding(.vertical, 4)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .shadow(radius: 8, y: 2)
+        // A swipe up sweeps the banner away, the way system banners go.
+        .gesture(
+            DragGesture(minimumDistance: 12).onEnded { value in
+                if value.translation.height < -20 { onDismiss() }
+            }
+        )
         .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, onDismiss)
     }
 }
 
@@ -67,8 +79,8 @@ struct PingBannerView: View {
 
 #Preview("Buton") {
     VStack(spacing: 32) {
-        PingButton(friendName: "Ana", isSent: false, showsExplanation: true) {}
-        PingButton(friendName: "Ana", isSent: true, showsExplanation: false) {}
+        PingButton(friendName: "Ana", myName: "Mihai", isSent: false, showsExplanation: true) {}
+        PingButton(friendName: "Ana", myName: "Mihai", isSent: true, showsExplanation: false) {}
     }
     .padding()
 }
