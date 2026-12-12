@@ -82,10 +82,10 @@ final class FakeRelayConnection: ConditionWaiters, NostrRelayConnectionProtocol,
         await wait { [unowned self] in sentFrames.count >= count }
     }
 
-    /// Waits until the pool has sent a frame matching `predicate`, and returns it.
-    func waitForFrame(where predicate: @escaping (String) -> Bool) async -> String {
-        await wait { [unowned self] in sentFrames.contains(where: predicate) }
-        return sent.first(where: predicate)!
+    /// Waits until the pool has sent `index + 1` frames matching `predicate`, and returns the last of them.
+    func waitForFrame(index: Int = 0, where predicate: @escaping (String) -> Bool) async -> String {
+        await wait { [unowned self] in sentFrames.filter(predicate).count > index }
+        return sent.filter(predicate)[index]
     }
 
     func waitUntilCancelled() async {

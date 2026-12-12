@@ -389,7 +389,7 @@ actor NostrRelayPool {
             "\(url.relayHost, privacy: .public) disconnected (attempt \(relay.reconnectAttempts, privacy: .public)): \(description, privacy: .public)"
         )
 
-        failPendingPublishes(on: url, reason: "connection failed")
+        failPendingPublishes(on: url, reason: "connection failed: \(description)")
         scheduleReconnectIfNeeded(url)
         connection.cancel(with: .goingAway, reason: nil)
     }
