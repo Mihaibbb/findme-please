@@ -335,7 +335,8 @@ enum AnnouncementTestSupport {
         #expect(await open.next() == [second])
         h.advance(61)
         #expect(await open.next() == [])
-        // Starting again cancels the job; the tick prunes from then on.
+        // Starting again leaves the expiry job armed (the next publish re-times it);
+        // the tick prunes as well.
         try await o.engine.start()
         let third = try await o.engine.sendAnnouncement(text: "A treia", kind: .information, validMinutes: 1)
         #expect(await open.next() == [third])
