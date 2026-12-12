@@ -98,5 +98,5 @@ private struct ScanSheet: View {
 }
 
 #Preview("Codul grupului") {
-    GroupCodeSheet(payload: "findme-demo:Mihai", onDone: {})
+    GroupCodeSheet(payload: DemoFriendFinder.demoInvitePayload, onDone: {})
 }

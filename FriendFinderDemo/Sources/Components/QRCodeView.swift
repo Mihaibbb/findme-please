@@ -31,5 +31,5 @@ struct QRCodeView: View {
 }
 
 #Preview {
-    QRCodeView(text: "findme-demo:Mihai").frame(width: 280)
+    QRCodeView(text: DemoFriendFinder.demoInvitePayload).frame(width: 280)
 }

@@ -16,6 +16,15 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     private let staleID = FriendID(rawValue: 0xB2)
     private let myID = FriendID(rawValue: 0xC3)
 
+    /// A well-formed invite with a fixed, meaningless key. The demo never encrypts anything.
+    static let demoInvitePayload = "ffk1:AUBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fBERlbW8"
+    private static let demoInvite: GroupInvite = {
+        guard let invite = try? GroupInvite(qrPayload: demoInvitePayload) else {
+            preconditionFailure("The built-in demo invite must parse")
+        }
+        return invite
+    }()
+
     private let lock = NSLock()
     private var state: State
 
@@ -27,7 +36,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         var invite: GroupInvite?
         if inGroup {
             status.group = GroupSummary(tag: GroupTag(rawValue: 0xF00D), myID: myID)
-            invite = makeDemoInvite(inviterName: name)
+            invite = Self.demoInvite
         }
         state = State(status: status, invite: invite)
     }
@@ -43,7 +52,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     }
 
     func createGroup() -> GroupInvite {
-        let invite = makeDemoInvite(inviterName: current { $0.status.displayName })
+        let invite = Self.demoInvite
         update {
             $0.invite = invite
             $0.status.group = GroupSummary(tag: GroupTag(rawValue: 0xF00D), myID: myID)
