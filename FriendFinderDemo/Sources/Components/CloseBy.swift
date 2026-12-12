@@ -56,6 +56,8 @@ struct PreciseRange: Equatable {
     let distanceMeters: Double
     /// Degrees clockwise from the top of the phone; `nil` when the phone measures distance only.
     let relativeDirectionDegrees: Double?
+    /// The phone could give a direction if its camera saw the surroundings, and has none now.
+    var directionNeedsCamera = false
 }
 
 /// What the friend compass shows, worked out from both positions. Pure; the screen only draws it.

@@ -26,6 +26,7 @@ struct CompassScreen: View {
             .padding()
         }
         .connectionBanner(model)
+        .precisionSession(model, friend: friendID)
         .navigationTitle(model.friendName(friendID) ?? Strings.unnamedFriend)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -55,7 +56,7 @@ struct CompassScreen: View {
             FreshnessTimeline(updatedAt: friend.updatedAt) { now in
                 let reading = FriendCompassReading.make(
                     friend: friend, target: target, me: me, mine: mine, wasClose: wasClose, now: now
-                )
+                ).withPrecision(model.precision, friend: friendID)
                 VStack(spacing: 24) {
                     direction(reading, name: name)
                     pingButton(for: friend)
@@ -85,16 +86,8 @@ struct CompassScreen: View {
     private func direction(_ reading: FriendCompassReading, name: String) -> some View {
         let opacity = Self.opacity(for: reading.freshness)
         if let precise = reading.precise {
-            // Ultra-wideband ranging, once the package provides it (decision 46).
-            if let relative = precise.relativeDirectionDegrees {
-                // A reading relative to the phone: the rose would claim a north that is not there.
-                CompassArrow(bearing: relative, heading: 0, showsRose: false)
-                    .frame(width: 240, height: 240)
-                    .accessibilityElement()
-                    .accessibilityLabel(Strings.arrowLabel(target: name))
-                    .accessibilityValue(Strings.direction(relativeAngle: relative))
-            }
-            distanceText(Strings.distance(meters: precise.distanceMeters))
+            // Ultra-wideband ranging (decision 46): see `PreciseView`.
+            PreciseView(name: name, precise: precise)
         } else if reading.isClose {
             ProximityView(
                 title: Strings.closeByTitle(name: name),
@@ -107,6 +100,7 @@ struct CompassScreen: View {
             DirectionDial(heading: model.heading, bearing: reading.bearing, targetName: name, opacity: opacity)
             distanceText(Strings.distance(meters: reading.distance))
         }
+        PrecisionNote(display: model.precision.display(for: friendID), name: name)
     }
 
     private func distanceText(_ text: String) -> some View {

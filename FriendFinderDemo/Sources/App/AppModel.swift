@@ -166,6 +166,8 @@ final class AppModel {
     @ObservationIgnored let seeks: SeekCenter
     /// "Ne vedem aici": the group's meeting point.
     @ObservationIgnored let meeting: MeetingCenter
+    /// Precision finding (ultra-wideband) for the friend compass.
+    @ObservationIgnored let precision: PrecisionCenter
     /// My heading, observed only by the views that draw a direction.
     @ObservationIgnored let heading = HeadingState()
     @ObservationIgnored let finder: any FriendFinder
@@ -192,6 +194,7 @@ final class AppModel {
         announcements = AnnouncementCenter(finder: finder, defaults: defaults)
         seeks = SeekCenter(finder: finder, defaults: defaults)
         meeting = MeetingCenter(finder: finder)
+        precision = PrecisionCenter(finder: finder)
         // Each stream is opened once, here, and read for the life of the app.
         streamTasks = [
             Task { [weak self, finder] in

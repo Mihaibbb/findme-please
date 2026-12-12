@@ -45,6 +45,8 @@
 	<string>Aplicația folosește locația ta ca să le arate prietenilor din grup unde ești și să-ți indice direcția spre ei.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Aplicația folosește locația ta și când e în fundal, ca prietenii din grup să te poată găsi.</string>
+	<key>NSNearbyInteractionUsageDescription</key>
+	<string>Aplicația măsoară distanța până la telefonul unui prieten din grup, cu precizie de centimetri, ca să-l găsești când ești aproape.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Aplicația folosește camera ca să scaneze codul QR al unui grup.</string>
 	<!-- Our own backend: base URL and optional API key, from the FF_BACKEND_URL and
