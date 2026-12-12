@@ -396,7 +396,7 @@ private func storedRunningState(key: GroupKey = GroupKey.generate()) -> Persiste
         requested.internetFetchInterval = 7
         effective = FriendFinderEngine.effectiveConfiguration(requested)
         #expect(effective.bluetoothSendInterval == 3)
-        #expect(effective.internetSendInterval == 10)
+        #expect(effective.internetSendInterval == 7)
         #expect(effective.internetFetchInterval == 7)
         #expect(FriendFinderEngine.effectiveConfiguration(FriendFinderConfiguration()) == FriendFinderConfiguration())
     }

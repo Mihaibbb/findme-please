@@ -11,6 +11,8 @@ import Testing
 /// each friend went without a newer fix.
 @Suite(.timeLimit(.minutes(3))) struct EngineRefreshCadenceTests {
     static let requiredRefresh: TimeInterval = 15
+    /// The internet path's own bound, below `requiredRefresh` to leave room for latency.
+    static let internetRefresh: TimeInterval = 10
     /// Time to let the first position through before the gaps are measured.
     static let warmUp: TimeInterval = 30
     /// The measured period.
@@ -49,12 +51,18 @@ import Testing
         #expect(observer.link.linkIDs(to: walker.link).isEmpty)
     }
 
-    @Test func internetRefreshesWithin15Seconds() async throws {
+    /// The internet path keeps a margin: at most 10 s between refreshes with no latency
+    /// (publishes 9 s apart, fetches every 5 s), leaving about 5 s of the 15 for the network.
+    @Test(arguments: [1.0, 0.99])
+    func internetRefreshesWithin10Seconds(wallClockRate: Double) async throws {
         let h = EngineHarness()
+        // 0.99: the wall clock runs 1 % slower than the timers, so a tick arrives a little
+        // short of a whole number of intervals after the last publish.
+        h.wallClockRate = wallClockRate
         let (still, walker, observer) = try await makeGroup(h, sendersHaveInternet: true, observerHasInternet: true)
 
         let gaps = await measureGaps(h, still: still, walker: walker, observer: observer, async: true)
-        expectWithinRequirement(gaps, path: "internet")
+        expectWithinRequirement(gaps, path: "internet", limit: Self.internetRefresh)
         #expect(observer.friend(still.memberID)?.source == .internet)
         #expect(observer.friend(walker.memberID)?.source == .internet)
         #expect(observer.link.links().isEmpty)
@@ -182,9 +190,9 @@ import Testing
         )
     }
 
-    private func expectWithinRequirement(_ gaps: Gaps, path: String) {
-        #expect(gaps.still <= Self.requiredRefresh, "\(path): a friend standing still went \(gaps.still) s without a refresh")
-        #expect(gaps.walker <= Self.requiredRefresh, "\(path): a walking friend went \(gaps.walker) s without a refresh")
+    private func expectWithinRequirement(_ gaps: Gaps, path: String, limit: TimeInterval = requiredRefresh) {
+        #expect(gaps.still <= limit, "\(path): a friend standing still went \(gaps.still) s without a refresh")
+        #expect(gaps.walker <= limit, "\(path): a walking friend went \(gaps.walker) s without a refresh")
         let fewest = Int(Self.period / Self.requiredRefresh)
         #expect(gaps.stillRefreshes >= fewest, "\(path): \(gaps.stillRefreshes) refreshes of the friend standing still")
         #expect(gaps.walkerRefreshes >= fewest, "\(path): \(gaps.walkerRefreshes) refreshes of the walking friend")

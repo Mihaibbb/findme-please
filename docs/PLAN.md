@@ -89,7 +89,7 @@ Specificația pe octeți, cu vectori de test, stă în `docs/WIRE_FORMAT.md` și
 ### Ritm de trimitere
 
 - Bluetooth: la 3 secunde, dintr-un temporizator. Sosirea unei poziții sau a unui cadru din grup declanșează și ea o trimitere, dacă ultima e mai veche de 3 secunde (decizia 29).
-- Internet: la 10 secunde și la o deplasare de peste 20 m (decizia 53; inițial 20 de secunde).
+- Internet: la 7 secunde, deci la 9 secunde cu ritmul Bluetooth, și la o deplasare de peste 20 m (decizia 53; inițial 20 de secunde).
 - Valorile stau în configurare, într-un singur loc.
 
 ### Locație și fundal

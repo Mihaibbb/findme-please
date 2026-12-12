@@ -102,7 +102,11 @@ private let northOf25Meters = 25.0 / 111_195.0
         let link = h.network.connect(a.link, c.link)
         h.emitFix(h.fix(), on: a)
         await h.settleAsync()
-        await h.advanceAsync(30)
+        // 28 s: `a` publishes at 3, 12 and 21 s and `c` fetches every 5 s from 0, so no
+        // publish lands on the same step as a fetch. On a shared step the courier's upload and
+        // fetch tasks can finish before the harness delivers the Bluetooth copy, and the
+        // internet copy would come first, which is not what this test is about.
+        await h.advanceAsync(28)
 
         #expect(c.friend(a.memberID)?.source == .bluetooth)
         // `a` published its own frames, but `c` had heard each of them over Bluetooth first
@@ -179,24 +183,24 @@ private let northOf25Meters = 25.0 / 111_195.0
         h.emitFix(base, on: a)
         await h.settleAsync()
 
-        // Stationary: every 12 s (the first Bluetooth send 10 s after the last), not every 3 s.
+        // Stationary: every 9 s (the first Bluetooth send 7 s after the last), not every 3 s.
         await h.advanceAsync(50)
         let stationary = storedPositions(h, client: "a", key: key)
-        #expect(stationary.count >= 4)
+        #expect(stationary.count >= 5)
         for (earlier, later) in zip(stationary, stationary.dropFirst()) {
             let gap = later.sentAt.timeIntervalSince(earlier.sentAt)
-            #expect(gap >= 10 && gap < 13)
+            #expect(gap >= 7 && gap < 10)
         }
         let link = try #require(a.link.linkIDs(to: listener.link).first)
         let bluetoothPositions = a.link.sentGroupFrames(on: link).filter { $0.header.type == .position }
         #expect(bluetoothPositions.count >= 16)
 
-        // A 25 m move goes out with the next position, not 10 s after the last publish.
+        // A 25 m move goes out with the next position, not 9 s after the last publish.
         var waited: TimeInterval = 0
         while storedPositions(h, client: "a", key: key).count == stationary.count {
             await h.advanceAsync(0.25)
             waited += 0.25
-            try #require(waited < 13)
+            try #require(waited < 10)
         }
         let beforeMove = storedPositions(h, client: "a", key: key)
         let lastStationary = try #require(beforeMove.last).sentAt
