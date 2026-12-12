@@ -132,6 +132,9 @@ final class AppModel {
     var showsOrganizer = false {
         didSet { coversChanged() }
     }
+    var showsOrganizerComposer = false {
+        didSet { coversChanged() }
+    }
     /// Set only by `offerCrowdConsentIfNeeded()`, `openCrowdConsent()` and the card's answers, so
     /// the card never asks to appear while another sheet is up.
     private(set) var showsCrowdConsent = false
@@ -394,6 +397,7 @@ final class AppModel {
         shownQR = nil
         showsDiagnostics = false
         showsOrganizer = false
+        showsOrganizerComposer = false
         pings.dismissBanner()
     }
 
@@ -439,7 +443,7 @@ final class AppModel {
     /// consent card waits for it to close: only one sheet can be presented at a time, and a
     /// second one asked for meanwhile is dropped.
     var hasCover: Bool {
-        shownQR != nil || showsDiagnostics || showsOrganizer
+        shownQR != nil || showsDiagnostics || showsOrganizer || showsOrganizerComposer
     }
 
     /// What the person sees already shows an arriving announcement: the map, with its banner and
@@ -586,6 +590,7 @@ final class AppModel {
         shownQR = nil
         showsDiagnostics = false
         showsOrganizer = false
+        showsOrganizerComposer = false
         selectedTab = .map
         consentOfferTask?.cancel()
         consentOfferTask = nil
@@ -598,6 +603,33 @@ final class AppModel {
     private func setGroupCreator(_ value: Bool) {
         isGroupCreator = value
         defaults.set(value, forKey: Self.groupCreatorKey)
+    }
+
+    // MARK: Organizer switch
+
+    /// The Profil switch "Mod organizator" turned on. Already unlocked: nothing to do. With a
+    /// throwaway demo code in the build, unlocks with it; if that fails, or without one, opens
+    /// the code entry. The code is not kept here.
+    func turnOrganizerOn() {
+        guard !status.isOrganizer else { return }
+        guard status.announcementsAvailable, let code = Composition.demoOrganizerCode() else {
+            showsOrganizer = true
+            return
+        }
+        let finder = finder
+        Task { [weak self] in
+            // Deriving the key takes a moment; off the main actor, as the entry screen does.
+            let unlocked = await Task.detached { finder.unlockOrganizer(code: code) }.value
+            if !unlocked { self?.showsOrganizer = true }
+        }
+    }
+
+    /// The switch turned off, after the question: leaves organizer mode and the package forgets
+    /// the code on this phone.
+    func turnOrganizerOff() {
+        showsOrganizer = false
+        showsOrganizerComposer = false
+        finder.lockOrganizer()
     }
 
     // MARK: Precision finding

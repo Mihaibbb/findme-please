@@ -26,7 +26,7 @@ struct ProfileScreen: View {
                     searchSection
                     permissionsSection
                     venueSection
-                    organizerSection
+                    OrganizerSwitchSection(model: model)
                     aboutSection
                     Color.clear.frame(height: 1)
                         .listRowBackground(Color.clear)
@@ -212,19 +212,6 @@ struct ProfileScreen: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
-            }
-        }
-    }
-
-    // MARK: Organizer
-
-    @ViewBuilder
-    private var organizerSection: some View {
-        Section(Strings.organizerSection) {
-            Button { model.showsOrganizer = true } label: {
-                Label(Strings.organizerMenu, systemImage: "person.badge.key")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
             }
         }
     }

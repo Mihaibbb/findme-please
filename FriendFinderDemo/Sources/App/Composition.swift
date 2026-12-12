@@ -36,6 +36,15 @@ enum Composition {
         return text
     }
 
+    /// Info.plist `FFDemoOrganizerCode`, trimmed; empty or missing means none. A throwaway code
+    /// for showing organizer mode at a demo: with it the Profil switch unlocks without asking.
+    /// Never the real organizer code; never shown, stored or logged.
+    static func demoOrganizerCode(bundle: Bundle = .main) -> String? {
+        let text = (bundle.object(forInfoDictionaryKey: "FFDemoOrganizerCode") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return text.isEmpty ? nil : text
+    }
+
     /// The backend from Info.plist: `FFBackendURL` (empty or missing means none) and the
     /// optional `FFBackendKey`. A URL that does not parse as http(s) with a host counts as none.
     static func backendConfiguration(bundle: Bundle = .main) -> BackendConfiguration? {

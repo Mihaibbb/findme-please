@@ -36,6 +36,9 @@ struct MainTabs: View {
         .sheet(isPresented: $model.showsOrganizer) {
             OrganizerEntryView(finder: model.finder)
         }
+        .sheet(isPresented: $model.showsOrganizerComposer) {
+            OrganizerComposerSheet(finder: model.finder)
+        }
         .crowdConsentSheet(model)
         .task { await model.requestNotificationsIfNeeded() }
         .onChange(of: model.isAnnouncementBannerInFront, initial: true) { _, inFront in

@@ -40,4 +40,9 @@ FF_BACKEND_KEY =
 // announcements are neither shown nor sendable and organizer mode cannot be unlocked.
 FF_ORGANIZER_PUBKEY =
 
+// A throwaway code that lets the Profil switch "Mod organizator" unlock without asking, for a
+// demo (Info.plist FFDemoOrganizerCode). Empty: the switch asks for the code. Set it only in
+// Local.xcconfig, never here.
+FF_DEMO_ORGANIZER_CODE =
+
 #include? "Local.xcconfig"
