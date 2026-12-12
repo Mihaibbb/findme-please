@@ -4,6 +4,30 @@ Stare la 12 dec 2026. Scris pentru cine preia proiectul fără să fi văzut cum
 
 Citește întâi [README.md](../README.md) pentru instalare, apoi [DECISIONS.md](DECISIONS.md): intrările 35–43 sunt cerințele cele mai noi ale proprietarului și au întâietate față de DESIGN.md.
 
+## Cine lucrează la ce acum
+
+Două sesiuni lucrează în paralel din 12 dec 2026 seara. Ca să nu se calce:
+
+| Pas din „Ce a rămas” | Cine | Stare |
+| --- | --- | --- |
+| 1. Aglomerația în motor, backend-ul în aplicație | sesiunea inițială | gata, în `main` |
+| 2. Anunțurile și locurile în motor și în interfața publică | sesiunea inițială | în lucru |
+| 3. Ecranele pentru utilizator | sesiunea inițială | în lucru |
+| 4. Ecranele pentru organizator | sesiunea inițială | în lucru |
+| 5. Problemele deschise | sesiunea inițială | în lucru, odată cu pașii 2 și 3 |
+| 6. Găzduirea backend-ului | cine a preluat | de început |
+| 7. Documente de adus la zi | cine a preluat | de început; `HANDOFF.md` și `TESTS_DEVICE.md` după ce pașii 2–4 ajung în `main` |
+| 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | de început: instalare pe al doilea și al treilea iPhone, apoi criteriile M1 și M2 |
+
+Cine a preluat: nu începe pașii 2–5 cât timp tabelul îi arată „în lucru”. Fă `git pull` înainte de fiecare pas; tabelul se actualizează la fiecare push al sesiunii inițiale. Dacă un pas rămâne „în lucru” fără commit-uri noi în `main` mai mult de câteva ore, întreabă proprietarul înainte să-l preiei.
+
+Ce poți face imediat, fără să atingi codul la care se lucrează:
+
+- Instalarea din README pe Mac-ul tău și pe telefonul tău.
+- Pasul 6: imaginea Docker din `backend/Dockerfile` nu a fost construită niciodată; construiește-o, pornește-o local, apoi propune proprietarului o gazdă.
+- Pasul 8: cu două iPhone-uri, testele din `TESTS_DEVICE.md` pentru M1. Cu trei, puntea: un telefon în mod avion cu Bluetooth pornit, al doilea cu semnal lângă el, al treilea departe, cu Bluetooth oprit; al treilea trebuie să-l vadă pe primul cu sursa „prin alt telefon”.
+- Scrie în `TESTS_DEVICE.md` pașii pentru internet, punte și „Vino la mine”, pe modelul celor pentru M1.
+
 ## Pe scurt
 
 - **Merge și e probat pe telefon:** găsirea prietenilor prin Bluetooth, prin internet și prin punte; „Vino la mine”; pauza.
@@ -47,7 +71,7 @@ Raza (20 m, buzunar, corpuri între telefoane); două iPhone-uri între ele; dou
 
 ### 1. Aglomerația în motor și backend-ul în aplicație
 
-Verifică `git log`: dacă există commit-urile „Add crowd density to the engine and the public API” și „Use the self-hosted backend when configured”, pasul e făcut. Dacă lipsesc, e primul lucru de făcut:
+Făcut: commit-urile „Add crowd density to the engine and the public API” și „Use the self-hosted backend when configured” sunt în `main`. Ce conțin:
 
 - `FriendFinder` primește `crowd: AsyncStream<CrowdSnapshot>` și `setCrowdSharing(_:)`; `FriendFinderStatus` primește `isCrowdSharing`, `crowdAvailable`, `nearbyPhoneCount`; `FriendFinderFactory.make` primește `crowd:`.
 - Motorul deține un `CrowdReporter`, îi dă fiecare poziție și păstrează acordul în starea stocată. Acordul e oprit implicit și separat de partajarea cu prietenii.
