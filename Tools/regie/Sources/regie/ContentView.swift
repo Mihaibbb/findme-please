@@ -5,18 +5,27 @@ import SwiftUI
 
 /// The whole window: the start screen, then the status strip, the "Program" section on the
 /// left and the presets, composer and sent list on the right. Sizes are large on purpose: the
-/// window is shown on a projector.
+/// window is shown on a projector. The look (mesh background, glass cards, buttons) is in
+/// RegieStyle.swift.
 struct ContentView: View {
     @ObservedObject var session: Session
 
     var body: some View {
-        Group {
-            switch session.phase {
-            case .start: StartView(session: session)
-            case .running: RunningView(session: session)
+        ZStack {
+            MeshBackground()
+            Group {
+                switch session.phase {
+                case .start: StartView(session: session)
+                case .running: RunningView(session: session)
+                }
             }
+            .transition(.opacity)
         }
+        .animation(.easeInOut(duration: 0.4), value: session.phase == .running)
         .font(.title3)
+        .foregroundStyle(.white)
+        .tint(Brand.blue)
+        .preferredColorScheme(.dark)
         .onAppear {
             // Brings the window to the front with keyboard input, and names it for screenshots.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -33,6 +42,15 @@ struct ContentView: View {
     }
 }
 
+/// Small labels that belong to the look only (section eyebrows).
+private enum Eyebrow {
+    static let programme = "Live · scene"
+    static let presets = "Rapid"
+    static let composer = "Compune"
+    static let sent = "Istoric"
+    static let start = "Panou organizator"
+}
+
 // MARK: - Start
 
 private struct StartView: View {
@@ -41,35 +59,39 @@ private struct StartView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(Strings.appTitle).font(.system(size: 44, weight: .bold))
-            Text(Strings.appSubtitle).foregroundStyle(.secondary)
-            Text(Strings.codeLabel).font(.title2.weight(.semibold)).padding(.top, 12)
+            Wordmark(markSize: 64, titleSize: 34)
+                .padding(.bottom, 8)
+            SectionHeading(eyebrow: Eyebrow.start, title: Strings.appTitle)
+            Text(Strings.appSubtitle).foregroundStyle(Brand.textDim)
+            Text(Strings.codeLabel).font(.title3.weight(.semibold)).padding(.top, 10)
             // Never shown in clear; emptied once started.
             SecureField(Strings.codePlaceholder, text: $code)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .font(.title2)
-                .frame(maxWidth: 520)
+                .glassField()
                 .onSubmit(start)
             if session.hasEnvironmentCode {
-                Text(Strings.codeFromEnvironment).foregroundStyle(.secondary)
+                Text(Strings.codeFromEnvironment).font(.body).foregroundStyle(Brand.textDim)
             }
             Text(session.hasVerifiedKey ? Strings.keyFromEnvironment : Strings.noKeyWarning)
-                .foregroundStyle(session.hasVerifiedKey ? Color.secondary : Color.orange)
-                .frame(maxWidth: 720, alignment: .leading)
-            HStack(spacing: 16) {
-                Button(session.isStarting ? Strings.starting : Strings.startButton, action: start)
-                    .controlSize(.large)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(session.isStarting)
-                    .keyboardShortcut(.defaultAction)
-            }
+                .font(.body)
+                .foregroundStyle(session.hasVerifiedKey ? Brand.textDim : Brand.warning)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(session.isStarting ? Strings.starting : Strings.startButton, action: start)
+                .buttonStyle(GlowButtonStyle())
+                .disabled(session.isStarting)
+                .keyboardShortcut(.defaultAction)
+                .padding(.top, 6)
             if let error = session.startError {
-                Text(error).foregroundStyle(.red).frame(maxWidth: 720, alignment: .leading)
+                Text(error)
+                    .font(.body)
+                    .foregroundStyle(Brand.danger)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
         }
-        .padding(48)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(width: 620, alignment: .leading)
+        .glassCard(padding: 40, cornerRadius: 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func start() {
@@ -87,24 +109,33 @@ private struct RunningView: View {
     @ObservedObject var session: Session
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 18) {
             StatusStrip(session: session)
-            Divider()
-            HStack(alignment: .top, spacing: 0) {
+            HStack(alignment: .top, spacing: 20) {
                 ProgrammeSection(session: session)
                     .frame(width: 600)
-                Divider()
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background(GlassBackground(cornerRadius: 28))
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 20) {
                         PresetsSection(session: session)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .glassCard()
                         ComposerSection(session: session)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .glassCard()
                         SentSection(session: session)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .glassCard()
                     }
-                    .padding(24)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 8)
                 }
+                .scrollIndicators(.never)
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 20)
+        .padding(.top, 38)
         .overlay(alignment: .bottomTrailing) { FakeCornerControl(session: session) }
         .sheet(isPresented: $session.isFakePanelShown) { FakePanel(session: session) }
     }
@@ -114,28 +145,26 @@ private struct StatusStrip: View {
     @ObservedObject var session: Session
 
     var body: some View {
-        HStack(spacing: 32) {
-            Text(Strings.appTitle).font(.title.weight(.bold))
-            item(Strings.bluetoothLabel, bluetoothText, color: session.bluetooth == .ready ? .green : .orange)
-            item(Strings.phonesLinked, "\(session.phonesLinked)", color: session.phonesLinked > 0 ? .green : .secondary)
-            item(Strings.phonesHeard, "\(session.phonesHeard)", color: .secondary)
-            Spacer()
-            Text(session.isOrganizer ? Strings.organizerOn : Strings.organizerOff)
-                .foregroundStyle(session.isOrganizer ? .green : .red)
-            Text(session.hasVerifiedKey ? Strings.keyVerified : Strings.keyUnverified)
-                .foregroundStyle(session.hasVerifiedKey ? Color.secondary : Color.orange)
+        HStack(spacing: 14) {
+            Wordmark()
+                .padding(.trailing, 14)
+            StatusPill(label: Strings.bluetoothLabel, value: bluetoothText,
+                       color: session.bluetooth == .ready ? Brand.live : Brand.warning,
+                       isLive: session.bluetooth == .ready)
+            StatusPill(label: Strings.phonesLinked, value: "\(session.phonesLinked)",
+                       color: session.phonesLinked > 0 ? Brand.live : Brand.textFaint,
+                       isLive: session.phonesLinked > 0)
+            StatusPill(label: Strings.phonesHeard, value: "\(session.phonesHeard)",
+                       color: session.phonesHeard > 0 ? Brand.sky : Brand.textFaint)
+            Spacer(minLength: 12)
+            RegieTag(session.isOrganizer ? Strings.organizerOn : Strings.organizerOff,
+                     color: session.isOrganizer ? Brand.live : Brand.danger)
+            RegieTag(session.hasVerifiedKey ? Strings.keyVerified : Strings.keyUnverified,
+                     color: session.hasVerifiedKey ? Brand.sky : Brand.warning)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 22)
         .padding(.vertical, 14)
-        .background(.bar)
-    }
-
-    private func item(_ label: String, _ value: String, color: Color) -> some View {
-        HStack(spacing: 8) {
-            Circle().fill(color).frame(width: 12, height: 12)
-            Text(label + ":").foregroundStyle(.secondary)
-            Text(value).font(.title3.weight(.bold).monospacedDigit())
-        }
+        .background(GlassBackground(cornerRadius: 28))
     }
 
     private var bluetoothText: String {
@@ -157,16 +186,32 @@ private struct ProgrammeSection: View {
     var body: some View {
         let acts = session.programme
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(Strings.programmeTitle).font(.title.weight(.bold))
-                Text(Strings.programmeHint).font(.body).foregroundStyle(.secondary)
-                HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
+                SectionHeading(eyebrow: Eyebrow.programme, title: Strings.programmeTitle)
+                Text(Strings.programmeHint).font(.body).foregroundStyle(Brand.textDim)
+                HStack(alignment: .top, spacing: 18) {
                     ForEach(Programme.demo.byStage(acts), id: \.stage.id) { group in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(group.stage.name).font(.title3.weight(.semibold))
-                            ForEach(group.acts) { act in
-                                ActRow(act: act, isSelected: act.id == session.selectedActID)
-                                    .onTapGesture { session.select(act) }
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(group.stage.name)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(Brand.sky)
+                            // The acts of a stage hang on one line, dot by dot, like the network.
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(group.acts) { act in
+                                    ActRow(act: act, isSelected: act.id == session.selectedActID)
+                                        .onTapGesture {
+                                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                                session.select(act)
+                                            }
+                                        }
+                                }
+                            }
+                            .background(alignment: .leading) {
+                                LinearGradient(colors: [Brand.sky.opacity(0.6), Brand.blue.opacity(0.1)],
+                                               startPoint: .top, endPoint: .bottom)
+                                    .frame(width: 2)
+                                    .padding(.leading, 6)
+                                    .padding(.vertical, 24)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -174,45 +219,75 @@ private struct ProgrammeSection: View {
                 }
                 if let id = session.selectedActID, let act = acts.first(where: { $0.id == id }) {
                     ActEditor(session: session, act: act)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
-            .padding(24)
+            .padding(26)
         }
+        .scrollIndicators(.never)
     }
 }
 
 private struct ActRow: View {
     let act: ScheduledAct
     let isSelected: Bool
+    @State private var isHovered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(ProgrammeTime.range(act.start, act.end))
-                .font(.body.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .strikethrough(act.isCancelled)
-            Text(act.original.name)
-                .strikethrough(act.isCancelled)
-            if act.isCancelled {
-                Text(Strings.programmeCancelled).font(.body.weight(.semibold)).foregroundStyle(.red)
-            } else {
-                if act.isTimeChanged {
-                    Text(Strings.programmeWasAt(ProgrammeTime.clock(act.original.start)))
-                        .font(.body).foregroundStyle(.orange)
-                }
-                if act.isStageChanged {
-                    Text(Strings.programmeMovedFrom(Programme.demo.stage(act.original.stageID)?.name ?? act.original.stageID))
-                        .font(.body).foregroundStyle(.orange)
+        HStack(alignment: .center, spacing: 10) {
+            Circle()
+                .fill(isSelected ? Color.white : dotColor)
+                .frame(width: 14, height: 14)
+                .overlay(Circle().strokeBorder(Brand.ink.opacity(0.8), lineWidth: 3))
+                .shadow(color: (isSelected ? Brand.blueLight : dotColor).opacity(0.9), radius: isSelected ? 10 : 5)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ProgrammeTime.range(act.start, act.end))
+                    .font(.body.monospacedDigit().weight(.medium))
+                    .foregroundStyle(Brand.textDim)
+                    .strikethrough(act.isCancelled)
+                Text(act.original.name)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(act.isCancelled ? Brand.textFaint : Color.white)
+                    .strikethrough(act.isCancelled)
+                if act.isCancelled {
+                    Text(Strings.programmeCancelled).font(.body.weight(.semibold)).foregroundStyle(Brand.danger)
+                } else {
+                    if act.isTimeChanged {
+                        Text(Strings.programmeWasAt(ProgrammeTime.clock(act.original.start)))
+                            .font(.body).foregroundStyle(Brand.warning)
+                    }
+                    if act.isStageChanged {
+                        Text(Strings.programmeMovedFrom(Programme.demo.stage(act.original.stageID)?.name ?? act.original.stageID))
+                            .font(.body).foregroundStyle(Brand.warning)
+                    }
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isSelected
+                          ? AnyShapeStyle(LinearGradient(colors: [Brand.blue.opacity(0.55), Brand.blue.opacity(0.25)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                          : AnyShapeStyle(Color.white.opacity(isHovered ? 0.1 : 0.05)))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(isSelected ? Brand.sky.opacity(0.9) : Color.white.opacity(isHovered ? 0.22 : 0.08),
+                                  lineWidth: 1)
+            )
+            .shadow(color: Brand.blue.opacity(isSelected ? 0.5 : 0), radius: 14)
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(isSelected ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.08))
-        )
         .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.15), value: isHovered)
+    }
+
+    private var dotColor: Color {
+        if act.isCancelled { return Brand.danger }
+        if act.isTimeChanged || act.isStageChanged { return Brand.warning }
+        return Brand.blueLight
     }
 }
 
@@ -224,11 +299,14 @@ private struct ActEditor: View {
         let printed = act.original
         let otherStage = Programme.demo.stages.first { $0.id != printed.stageID }
         let result = session.selectedChange()
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(printed.name).font(.title2.weight(.bold))
+                Text(printed.name).font(.title2.weight(.heavy))
                 Spacer()
-                Button(Strings.closeSelection) { session.selectedActID = nil }
+                Button(Strings.closeSelection) {
+                    withAnimation(.easeOut(duration: 0.2)) { session.selectedActID = nil }
+                }
+                .buttonStyle(GlassButtonStyle(isCompact: true))
             }
             Text(Strings.programmeNow(stage: Programme.demo.stage(act.stageID)?.name ?? act.stageID,
                                       range: act.isCancelled ? Strings.programmeCancelled : ProgrammeTime.range(act.start, act.end)))
@@ -236,21 +314,28 @@ private struct ActEditor: View {
             if act.isChanged {
                 Text(Strings.programmePrinted(stage: Programme.demo.stage(printed.stageID)?.name ?? printed.stageID,
                                               range: ProgrammeTime.range(printed.start, printed.end)))
-                    .font(.body).foregroundStyle(.secondary)
+                    .font(.body).foregroundStyle(Brand.textDim)
             }
             HStack(spacing: 12) {
                 Toggle(Strings.newTime, isOn: $session.choice.changesTime)
+                    .toggleStyle(.switch)
                     .disabled(session.choice.cancelled)
                 TextField(Strings.newTimePlaceholder, text: $session.timeText)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 110)
+                    .textFieldStyle(.plain)
+                    .font(.title3.monospacedDigit())
+                    .frame(width: 90)
+                    .glassField(cornerRadius: 10)
                     .disabled(!session.choice.changesTime || session.choice.cancelled)
+                    .opacity(!session.choice.changesTime || session.choice.cancelled ? 0.45 : 1)
             }
             if let otherStage {
                 Toggle(Strings.otherStage(otherStage.name), isOn: $session.choice.changesStage)
+                    .toggleStyle(.switch)
                     .disabled(session.choice.cancelled)
             }
             Toggle(Strings.cancelledToggle, isOn: $session.choice.cancelled)
+                .toggleStyle(.switch)
+                .tint(Brand.danger)
                 .onChange(of: session.choice.cancelled) { _, isCancelled in
                     guard isCancelled else { return }
                     session.choice.changesTime = false
@@ -258,29 +343,26 @@ private struct ActEditor: View {
                 }
             Group {
                 if session.choice.cancelled {
-                    Text(Strings.cancelledExcludes)
+                    Text(Strings.cancelledExcludes).foregroundStyle(Brand.textDim)
                 } else if session.choice.changesTime, ProgrammeTime.festivalMinutes(typed: session.timeText) == nil {
-                    Text(Strings.invalidTime).foregroundStyle(.red)
+                    Text(Strings.invalidTime).foregroundStyle(Brand.danger)
                 } else if result == nil {
-                    Text(Strings.nothingChanged)
+                    Text(Strings.nothingChanged).foregroundStyle(Brand.textDim)
                 }
             }
             .font(.body)
-            .foregroundStyle(.secondary)
             if let result {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     MachineLine(line: result.line)
                     Text(result.humanText)
                 }
             }
-            Text(Strings.choicesRelativeToPrinted).font(.callout).foregroundStyle(.secondary)
+            Text(Strings.choicesRelativeToPrinted).font(.callout).foregroundStyle(Brand.textFaint)
             Button(Strings.useInComposer) { session.useSelectedChange() }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(GlowButtonStyle())
                 .disabled(result == nil)
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: 2))
+        .glassCard(padding: 20, cornerRadius: 20, highlighted: true)
     }
 }
 
@@ -290,13 +372,15 @@ private struct MachineLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "lock.fill")
+            Image(systemName: "lock.fill").font(.body)
             Text(line).font(.title3.monospaced())
         }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.15)))
+        .foregroundStyle(Brand.sky)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.35)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Brand.sky.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         .help(Strings.programmeLineLabel)
     }
 }
@@ -307,21 +391,32 @@ private struct PresetsSection: View {
     @ObservedObject var session: Session
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(Strings.presetsTitle).font(.title2.weight(.bold))
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeading(eyebrow: Eyebrow.presets, title: Strings.presetsTitle)
+            HStack(spacing: 10) {
                 ForEach(OrganizerPreset.allCases) { preset in
-                    Button(preset.title) {
+                    Button {
                         if preset.text == nil {
                             session.sendResult = (true, Strings.presetScheduleHint)
                         } else {
                             session.apply(preset)
                         }
+                    } label: {
+                        Label(preset.title, systemImage: Self.symbol(preset))
                     }
-                    .controlSize(.large)
+                    .buttonStyle(GlassButtonStyle())
                 }
             }
-            Text(Strings.presetsHint).font(.body).foregroundStyle(.secondary)
+            Text(Strings.presetsHint).font(.body).foregroundStyle(Brand.textDim)
+        }
+    }
+
+    private static func symbol(_ preset: OrganizerPreset) -> String {
+        switch preset.kind {
+        case AnnouncementKindValue.scheduleChange: return "calendar.badge.clock"
+        case AnnouncementKindValue.weather: return "cloud.bolt.rain"
+        case AnnouncementKindValue.urgent: return "exclamationmark.triangle"
+        default: return "info.circle"
         }
     }
 }
@@ -333,62 +428,82 @@ private struct ComposerSection: View {
         let draft = session.draft
         let bytes = draft.bytes
         let limit = AnnouncementBudget.maximumBytes
-        VStack(alignment: .leading, spacing: 12) {
-            Text(Strings.composerTitle).font(.title2.weight(.bold))
-            HStack(spacing: 12) {
-                Text(Strings.kindLabel)
-                Picker(Strings.kindLabel, selection: $session.draft.kind) {
-                    ForEach(AnnouncementKindValue.all, id: \.self) { kind in
-                        Text(Strings.kindName(kind)).tag(kind)
-                    }
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeading(eyebrow: Eyebrow.composer, title: Strings.composerTitle)
+            HStack(spacing: 14) {
+                Text(Strings.kindLabel).foregroundStyle(Brand.textDim)
+                GlassSegmented(options: AnnouncementKindValue.all, selection: $session.draft.kind) {
+                    Strings.kindName($0)
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
                 .disabled(draft.programmeLine != nil)
             }
             if let line = draft.programmeLine {
                 HStack(spacing: 12) {
                     MachineLine(line: line)
                     Button(Strings.removeProgrammeLine) { session.draft.removeProgrammeLine() }
+                        .buttonStyle(GlassButtonStyle(isCompact: true))
                 }
-                Text(Strings.kindLockedHint).font(.body).foregroundStyle(.secondary)
+                Text(Strings.kindLockedHint).font(.body).foregroundStyle(Brand.textDim)
             }
-            Text(Strings.textLabel).font(.body).foregroundStyle(.secondary)
+            Text(Strings.textLabel).font(.body).foregroundStyle(Brand.textDim)
             TextEditor(text: $session.draft.humanText)
                 .font(.title3)
+                .scrollContentBackground(.hidden)
                 .frame(minHeight: 110, maxHeight: 150)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.4)))
+                .glassField(cornerRadius: 16)
             HStack(spacing: 16) {
-                Text(Strings.byteCounter(bytes, limit))
-                    .font(.title3.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(bytes > limit ? .red : .primary)
+                ByteMeter(used: bytes, limit: limit)
                 if bytes > limit {
-                    Text(Strings.overLimit(bytes - limit)).foregroundStyle(.red)
+                    Text(Strings.overLimit(bytes - limit)).font(.body).foregroundStyle(Brand.danger)
                 }
                 Spacer()
-                Text(Strings.validityLabel)
-                Picker(Strings.validityLabel, selection: $session.draft.validity) {
-                    ForEach(AnnouncementValidity.allCases) { validity in
-                        Text(Strings.validityName(validity)).tag(validity)
-                    }
+                Text(Strings.validityLabel).foregroundStyle(Brand.textDim)
+                GlassSegmented(options: Array(AnnouncementValidity.allCases), selection: $session.draft.validity) {
+                    Strings.validityName($0)
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 280)
+                .frame(width: 300)
             }
-            Text(Strings.byteNote).font(.callout).foregroundStyle(.secondary)
+            Text(Strings.byteNote).font(.callout).foregroundStyle(Brand.textFaint)
             HStack(spacing: 16) {
-                Button(session.isSending ? Strings.sending : Strings.sendButton) {
+                Button {
                     Task { await session.sendDraft() }
+                } label: {
+                    Label(session.isSending ? Strings.sending : Strings.sendButton, systemImage: "dot.radiowaves.left.and.right")
                 }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(GlowButtonStyle())
                 .disabled(!draft.canSend || session.isSending)
                 .keyboardShortcut(.return, modifiers: .command)
                 if let result = session.sendResult {
-                    Text(result.message).foregroundStyle(result.ok ? Color.primary : Color.red)
+                    Text(result.message)
+                        .font(.body)
+                        .foregroundStyle(result.ok ? Color.white : Brand.danger)
                 }
             }
+        }
+    }
+}
+
+/// "12 / 304 octeți" with a thin bar that fills as the text grows and turns red past the limit.
+private struct ByteMeter: View {
+    let used: Int
+    let limit: Int
+
+    var body: some View {
+        let fraction = limit > 0 ? min(Double(used) / Double(limit), 1) : 0
+        let color = used > limit ? Brand.danger : (fraction > 0.85 ? Brand.warning : Brand.blueLight)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(Strings.byteCounter(used, limit))
+                .font(.title3.monospacedDigit().weight(.semibold))
+                .foregroundStyle(used > limit ? Brand.danger : Color.white)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.1))
+                Capsule()
+                    .fill(color)
+                    .frame(width: 180 * fraction)
+                    .shadow(color: color.opacity(0.8), radius: 6)
+            }
+            .frame(width: 180, height: 5)
+            .animation(.easeOut(duration: 0.2), value: fraction)
         }
     }
 }
@@ -399,15 +514,17 @@ private struct SentSection: View {
     @ObservedObject var session: Session
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(Strings.sentTitle).font(.title2.weight(.bold))
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeading(eyebrow: Eyebrow.sent, title: Strings.sentTitle)
             if session.sent.isEmpty {
-                Text(Strings.sentEmpty).foregroundStyle(.secondary)
+                Text(Strings.sentEmpty).foregroundStyle(Brand.textDim)
             }
             ForEach(session.sent) { entry in
                 SentRow(entry: entry, isValid: session.isValid(entry))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: session.sent.count)
     }
 }
 
@@ -417,31 +534,35 @@ private struct SentRow: View {
 
     var body: some View {
         let announcement = entry.announcement
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
-                Text(Strings.clock(announcement.issuedAt)).font(.title3.monospacedDigit().weight(.semibold))
-                Text(Strings.kindName(announcement.kind.rawValue)).foregroundStyle(.secondary)
-                if entry.programmeParts != nil { badge(Strings.programmeMark, .blue) }
-                if entry.isFake { badge(Strings.fakeMark, .red) }
+                Text(Strings.clock(announcement.issuedAt)).font(.title3.monospacedDigit().weight(.bold))
+                RegieTag(Strings.kindName(announcement.kind.rawValue), color: Brand.sky)
+                if entry.programmeParts != nil { RegieTag(Strings.programmeMark, color: Brand.blueLight) }
+                if entry.isFake { RegieTag(Strings.fakeMark, color: Brand.danger) }
                 Spacer()
-                Text(isValid ? Strings.validUntil(Strings.shortClock(announcement.expiresAt)) : Strings.expired)
-                    .font(.body)
-                    .foregroundStyle(isValid ? Color.green : Color.secondary)
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(isValid ? Brand.live : Brand.textFaint)
+                        .frame(width: 8, height: 8)
+                        .shadow(color: isValid ? Brand.live : .clear, radius: 4)
+                    Text(isValid ? Strings.validUntil(Strings.shortClock(announcement.expiresAt)) : Strings.expired)
+                        .font(.body)
+                        .foregroundStyle(isValid ? Brand.live : Brand.textFaint)
+                }
             }
-            Text(entry.shownText)
+            Text(entry.shownText).foregroundStyle(isValid ? Color.white : Brand.textDim)
         }
-        .padding(10)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(entry.isFake ? Color.red.opacity(0.08) : Color.secondary.opacity(0.08)))
-    }
-
-    private func badge(_ text: String, _ color: Color) -> some View {
-        Text(text)
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(color))
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(entry.isFake ? Brand.danger.opacity(0.12) : Color.white.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(entry.isFake ? Brand.danger.opacity(0.4) : Color.white.opacity(0.1), lineWidth: 1)
+        )
     }
 }
 
@@ -453,7 +574,7 @@ private struct FakeCornerControl: View {
 
     var body: some View {
         Button { session.isFakePanelShown = true } label: {
-            Circle().fill(Color.secondary.opacity(0.25)).frame(width: 10, height: 10)
+            Circle().fill(Color.white.opacity(0.12)).frame(width: 10, height: 10)
         }
         .buttonStyle(.plain)
         .keyboardShortcut("f", modifiers: [.control, .option, .command])
@@ -469,14 +590,19 @@ private struct FakePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(Strings.fakeTitle).font(.title2.weight(.bold))
-            Text(Strings.fakeExplanation).frame(maxWidth: 560, alignment: .leading)
-            TextField("", text: $text).textFieldStyle(.roundedBorder)
+            Text(Strings.fakeTitle).font(.title2.weight(.heavy))
+            Text(Strings.fakeExplanation)
+                .foregroundStyle(Brand.textDim)
+                .frame(maxWidth: 560, alignment: .leading)
+            TextField("", text: $text)
+                .textFieldStyle(.plain)
+                .glassField()
             if let result {
-                Text(result.message).foregroundStyle(result.ok ? Color.primary : Color.red)
+                Text(result.message).foregroundStyle(result.ok ? Color.white : Brand.danger)
             }
             HStack {
                 Button(Strings.fakeHide) { session.isFakePanelShown = false }
+                    .buttonStyle(GlassButtonStyle(isCompact: true))
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button(Strings.fakeSendButton) {
@@ -486,13 +612,15 @@ private struct FakePanel: View {
                         isSending = false
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .buttonStyle(GlowButtonStyle(color: Brand.danger))
                 .disabled(isSending)
             }
         }
         .font(.title3)
+        .foregroundStyle(.white)
         .padding(28)
         .frame(width: 640)
+        .background(LinearGradient(colors: [Brand.navy, Brand.ink], startPoint: .top, endPoint: .bottom))
+        .preferredColorScheme(.dark)
     }
 }
