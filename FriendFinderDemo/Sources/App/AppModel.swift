@@ -87,6 +87,10 @@ final class AppModel {
     @ObservationIgnored private var compassFriend: FriendID?
     @ObservationIgnored private var precisionTarget: FriendID?
     @ObservationIgnored private var lastPrecisionStart = Date.distantPast
+    /// Seconds to wait before the next attempt; grows while attempts fail, resets on a measurement.
+    @ObservationIgnored private var precisionBackoff = 4.0
+    /// The latest ultra-wideband measurement, smoothed, with the time it arrived.
+    private(set) var preciseSample: PreciseSample?
     /// The crowd layer around me.
     private(set) var crowd = CrowdSnapshot.empty
     /// The organizer's places, busiest first.
@@ -207,7 +211,7 @@ final class AppModel {
                 for await value in finder.diagnostics { self?.diagnostics = value }
             },
             Task { [weak self, finder] in
-                for await value in finder.precision { self?.precision = value }
+                for await value in finder.precision { self?.receive(precision: value) }
             },
             Task { [weak self, finder] in
                 for await value in finder.crowd { self?.receive(crowd: value) }
@@ -600,21 +604,57 @@ final class AppModel {
         Task { [finder] in await finder.requestPrecisionPermission() }
     }
 
-    /// GPS first; when the friend being looked at comes within range, ultra-wideband ranging
-    /// starts by itself, and it stops again when they are far or nobody is selected.
+    /// Keeps the newest ultra-wideband measurement, lightly smoothed so the number does not
+    /// jitter, and drops it as soon as ranging is no longer running.
+    private func receive(precision value: PrecisionState) {
+        precision = value
+        guard value.availability == .ranging, let friend = value.friend, let reading = value.reading,
+              let distance = reading.distanceMeters, distance.isFinite, distance >= 0 else {
+            if value.availability != .ranging { preciseSample = nil }
+            return
+        }
+        let now = Date()
+        var smoothed = distance
+        var direction = reading.directionDegrees
+        if let last = preciseSample, last.friend == friend, now.timeIntervalSince(last.at) < 1.5 {
+            smoothed = last.range.distanceMeters * 0.5 + distance * 0.5
+            if let from = last.range.relativeDirectionDegrees, let to = reading.directionDegrees {
+                // The shortest way round, so 350° to 10° does not swing through 180°.
+                let turn = (to - from + 540).truncatingRemainder(dividingBy: 360) - 180
+                direction = (from + turn * 0.5 + 360).truncatingRemainder(dividingBy: 360)
+            }
+        }
+        preciseSample = PreciseSample(
+            friend: friend, range: PreciseRange(distanceMeters: smoothed, relativeDirectionDegrees: direction), at: now
+        )
+        precisionBackoff = 4
+    }
+
+    /// Who to range toward, and when. GPS is always there underneath; ultra-wideband is added
+    /// when it can plausibly work and taken away only when it clearly cannot:
+    /// - try when the friend is within reach by GPS, counting both GPS errors, or is heard
+    ///   directly over Bluetooth, or has no GPS position at all;
+    /// - once trying, keep trying out to a larger distance, so a GPS jump does not flip it off;
+    /// - never stop while measurements are arriving;
+    /// - after a failed attempt wait longer before the next one (4 s, 8 s, 16 s, 30 s).
     private func updatePrecision() {
         guard finder.isPrecisionSupported else { return }
         let target = compassFriend ?? selectedFriend
-        guard let target, let friend = friends.first(where: { $0.id == target }) else {
-            if precisionTarget != nil { precisionTarget = nil; stopPrecision() }
+        guard let target, let friend = friends.first(where: { $0.id == target }), !friend.isPaused else {
+            if precisionTarget != nil { precisionTarget = nil; preciseSample = nil; stopPrecision() }
             return
         }
+        let now = Date()
+        let measuring = preciseSample.map { $0.friend == target && now.timeIntervalSince($0.at) < 3 } ?? false
         var near = true
         if let mine = me.coordinate, let theirs = friend.coordinate {
-            near = Geo.distanceMeters(from: mine, to: theirs) <= Self.precisionRangeMeters
+            let slack = (me.accuracyMeters ?? 30) + (friend.accuracyMeters ?? 30)
+            let limit = precisionTarget == target ? Self.precisionKeepMeters : Self.precisionRangeMeters
+            near = Geo.distanceMeters(from: mine, to: theirs) - slack <= limit
         }
+        if friend.source == .bluetooth || measuring { near = true }
         guard near else {
-            if precisionTarget != nil { precisionTarget = nil; stopPrecision() }
+            if precisionTarget != nil { precisionTarget = nil; preciseSample = nil; stopPrecision() }
             return
         }
         var running = false
@@ -624,9 +664,9 @@ final class AppModel {
             default: running = false
             }
         }
-        let now = Date()
-        if !running, now.timeIntervalSince(lastPrecisionStart) > 12 {
+        if !running, now.timeIntervalSince(lastPrecisionStart) > precisionBackoff {
             lastPrecisionStart = now
+            precisionBackoff = min(30, precisionBackoff * 2)
             precisionTarget = target
             startPrecision(target)
         }
@@ -635,8 +675,17 @@ final class AppModel {
     private static let precisionAskedKey = "ff.precisionPermissionAsked"
     /// By GPS; generous, because GPS is poor indoors and ultra-wideband reaches a few tens of metres.
     private static let precisionRangeMeters = 80.0
+    /// Once ranging toward someone, keep at it out to here: a GPS jump must not flip it off.
+    private static let precisionKeepMeters = 150.0
 
     func stopPrecision() {
         Task { [finder] in await finder.stopPrecisionFinding() }
     }
+}
+
+/// One ultra-wideband measurement toward a friend, with the time it arrived.
+struct PreciseSample: Equatable {
+    let friend: FriendID
+    let range: PreciseRange
+    let at: Date
 }
