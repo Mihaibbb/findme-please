@@ -2,7 +2,7 @@ import FriendFinderKit
 import SwiftUI
 
 /// The card above the panel for the selected friend: how far, how fresh, how the position came,
-/// a small arrow toward them, "Vino la mine" and the way to the compass.
+/// a small arrow toward them, and the way to the compass.
 struct SelectedFriendCard: View {
     let model: AppModel
     let place: FriendPlace
@@ -176,50 +176,16 @@ struct SelectedFriendCard: View {
 
     // MARK: Buttons
 
-    private var actions: some View {
-        // The ping center drops the cooldown when it ends, which redraws this; no clock needed.
-        let sent = model.pings.isCoolingDown(friend.id, at: Date())
-        return VStack(spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    pingButton(sent: sent)
-                    compassButton
-                }
-                VStack(spacing: 10) {
-                    pingButton(sent: sent)
-                    compassButton
-                }
-            }
-            // Under both buttons, so the one-time line does not push them apart. Left out of the
-            // compact card: the compass says it again.
-            if !model.pings.hasSentPing && !compact {
-                Text(Strings.pingExplanation(friendName: friend.name.isEmpty ? nil : friend.name, myName: model.status.displayName))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    private func pingButton(sent: Bool) -> some View {
-        PingButton(
-            friendName: friend.name.isEmpty ? nil : friend.name,
-            myName: model.status.displayName,
-            isSent: sent,
-            showsExplanation: false
-        ) {
-            model.pings.send(to: friend.id)
-        }
-    }
+    /// The compass is the one action on a friend: a full-width button.
+    private var actions: some View { compassButton }
 
     private var compassButton: some View {
         Button(action: onOpenCompass) {
             Label(Strings.openCompass, systemImage: "location.north.line.fill")
                 .lineLimit(1)
-                .fixedSize()
+                .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.borderedProminent)
         .controlSize(compact ? .regular : .large)
     }
 }

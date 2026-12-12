@@ -108,15 +108,6 @@ enum Strings {
 
     // Ping
     static let unknownFriend = "Un prieten"
-    static let pingButton = "Vino la mine"
-    static let pingSent = "Trimis"
-    /// "Ana primește mesajul «Mihai te caută»." Neutral in gender, and names are never declined.
-    static func pingExplanation(friendName: String?, myName: String) -> String {
-        let friend = friendName.flatMap { $0.isEmpty ? nil : $0 } ?? "Prietenul"
-        let me = myName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let message = pingBannerTitle(name: me.isEmpty ? unknownFriend : me)
-        return "\(friend) primește mesajul «\(message)»."
-    }
     static func pingBannerTitle(name: String) -> String { "\(name) te caută" }
     static let pingShowMe = "Arată-mi unde e"
     static let pingNotificationBody = "Deschide FindMe ca să vezi încotro e."

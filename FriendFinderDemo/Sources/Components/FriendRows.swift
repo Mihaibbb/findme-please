@@ -56,23 +56,6 @@ struct FriendRow: View {
     }
 }
 
-/// The row's "Vino la mine" swipe action, with the shared cooldown.
-struct PingSwipeAction: View {
-    let model: AppModel
-    let friend: FriendID
-
-    var body: some View {
-        let sent = model.pings.isCoolingDown(friend, at: Date())
-        Button {
-            model.pings.send(to: friend)
-        } label: {
-            Label(sent ? Strings.pingSent : Strings.pingButton, systemImage: sent ? "checkmark" : "hand.wave.fill")
-        }
-        .tint(.blue)
-        .disabled(sent)
-    }
-}
-
 struct FreshnessDot: View {
     let freshness: Freshness?
     var size: CGFloat = 14

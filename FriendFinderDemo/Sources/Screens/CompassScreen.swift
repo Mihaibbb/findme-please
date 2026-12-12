@@ -49,7 +49,6 @@ struct CompassScreen: View {
             // A paused friend sends no position; whatever we still hold would be stale.
             pausedContent(name: name)
                 .onAppear { wasClose = false }
-            pingButton(for: friend, now: now)
         } else if let target = friend.coordinate, let mine = model.me.coordinate {
             let meters = Geo.distanceMeters(from: mine, to: target)
             let freshness = friend.freshness(at: now)
@@ -63,8 +62,7 @@ struct CompassScreen: View {
                 } else {
                     arrowContent(meters: meters, from: mine, to: target, freshness: freshness)
                 }
-                pingButton(for: friend, now: now)
-                details(for: friend, now: now)
+                    details(for: friend, now: now)
             }
             .onChange(of: close, initial: true) { _, isNowClose in wasClose = isNowClose }
         } else {
@@ -78,7 +76,6 @@ struct CompassScreen: View {
             .accessibilityElement(children: .combine)
             // Without a position the close-by memory means nothing; start afresh when it returns.
             .onAppear { wasClose = false }
-            pingButton(for: friend, now: now)
             details(for: friend, now: now)
         }
     }
@@ -120,17 +117,6 @@ struct CompassScreen: View {
         }
         .padding(.top, 40)
         .accessibilityElement(children: .combine)
-    }
-
-    private func pingButton(for friend: FriendState, now: Date) -> some View {
-        PingButton(
-            friendName: friend.name.isEmpty ? nil : friend.name,
-            myName: model.status.displayName,
-            isSent: model.pings.isCoolingDown(friend.id, at: now),
-            showsExplanation: !model.pings.hasSentPing
-        ) {
-            model.pings.send(to: friend.id)
-        }
     }
 
     /// A stale position is shown dimmed, so the arrow does not claim more than it knows.

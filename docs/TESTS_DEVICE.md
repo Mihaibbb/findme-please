@@ -219,7 +219,7 @@ Planul nu fixează praguri pentru aceste două funcții. Testele spun ce trebuie
 
 ### Testul 10 · Ping primit
 
-Aplicația nu mai trimite pinguri (decizia 52, a proprietarului, 12 dec 2026), deci le trimite Mac-ul cu `--ping-every`. Varianta cu două iPhone-uri nu se mai poate face: niciun telefon nu mai poate trimite.
+Aplicația nu mai trimite pinguri (decizia 53, a proprietarului, 12 dec 2026), deci le trimite Mac-ul cu `--ping-every`. Varianta cu două iPhone-uri nu se mai poate face: niciun telefon nu mai poate trimite.
 
 **Mac-ul** trimite, **B** (telefonul) primește. Grupul îl creează Mac-ul, iar B intră în el. Numele nodului vine din `--name`; mai jos e `MacNode`, iar bannerul de pe B scrie **MacNode te caută**. `--ping-every N` trimite un ping la fiecare N secunde către toți prietenii pe care îi cunoaște, primul după N secunde, în trei copii la 1,5 s. Nu trimite nimic până nu apare linia `"event":"friend"` pentru B; fiecare ping trimis apare ca linie `"event":"pingSent"`. La B, notificările trebuie să fie permise: **Settings → Notifications → FindMe**. În aplicație le vezi la **Mai multe** → **Permisiuni**, rândul **Notificări**: **Notificările sunt permise.**
 

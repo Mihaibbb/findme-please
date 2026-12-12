@@ -138,7 +138,7 @@ final class AppModel {
     /// The crowd consent card was shown once, whatever the answer. Saved.
     private(set) var crowdConsentAsked: Bool
 
-    /// Received and sent pings, and the notifications around them.
+    /// Received pings, and the notifications around them.
     @ObservationIgnored let pings: PingCenter
     /// Organizer announcements: banner, notification, list.
     @ObservationIgnored let announcements: AnnouncementCenter
@@ -162,7 +162,7 @@ final class AppModel {
         isGroupCreator = defaults.bool(forKey: Self.groupCreatorKey)
         showsCrowdLayer = defaults.object(forKey: Self.crowdLayerKey) as? Bool ?? true
         crowdConsentAsked = defaults.bool(forKey: Self.crowdConsentAskedKey)
-        pings = PingCenter(finder: finder, defaults: defaults)
+        pings = PingCenter(finder: finder)
         announcements = AnnouncementCenter(finder: finder, defaults: defaults)
         // Each stream is opened once, here, and read for the life of the app.
         streamTasks = [
