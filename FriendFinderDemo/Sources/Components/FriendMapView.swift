@@ -501,7 +501,7 @@ private struct MapFriendDisc: View {
         let mePoint = me.flatMap { proxy.convert($0, to: .local) }
         let isMoved = FriendArrangement(friends, me: mePoint, proxy: proxy).isElsewhere(place.id)
         return FriendMarker(place: place, isSelected: isSelected, heading: heading)
-            .opacity(isMoved || isGrouped ? 0 : 1)
+            .opacity(isMoved ? 0 : 1)
     }
 }
 
