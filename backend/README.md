@@ -57,13 +57,32 @@ Behind a reverse proxy or a tunnel (nginx, Caddy, Cloudflare Tunnel and so on), 
 | `FF_API_KEY` | unset | If set, every request except `/healthz` must send it in the `X-FF-Key` header. |
 | `FF_MIN_COUNT` | `3` | Cells with fewer phones are left out of `/v1/crowd/cells`. A demo with three phones sets `1`. |
 | `FF_TRUST_PROXY` | `0` | `1`: take the client address from `CF-Connecting-IP`, else the first `X-Forwarded-For` entry. |
-| `FF_RATE_PER_SEC` | `20` | Requests per second per client address (refill rate). `0` turns limiting off. |
-| `FF_RATE_BURST` | `60` | Requests a client can make in a burst. |
+| `FF_RATE_PER_SEC` | `130` | Requests per second per client address (refill rate). `0` turns limiting off. See "Rate limiting". |
+| `FF_RATE_BURST` | `400` | Requests a client can make in a burst. |
 | `FF_ORGANIZER_PUBKEY` | unset | The organizer's Ed25519 public key, 64 hex characters. Without it (or if it is not a valid key) the announcement and organizer routes answer 503 `{"error":"disabled"}`. |
 | `FF_ORGANIZER_TOKEN` | unset | The organizer's backend token, 64 hex characters: the expected `X-FF-Organizer` header. Without it the organizer-only routes answer 503; announcements still work. |
 | `FF_DATA_FILE` | unset | Path of a JSON file where places and unexpired announcements are kept across restarts. Unset: memory only. |
 
 Invalid values fall back to the defaults.
+
+## Rate limiting
+
+Every route except `/healthz` takes one token from a bucket per client address (an IPv6 client counts as its /64 prefix). The bucket refills at `FF_RATE_PER_SEC` tokens per second (default 130) up to `FF_RATE_BURST` (default 400); an empty bucket gives 429 with `Retry-After`.
+
+Why these numbers. At a venue, hundreds of phones come out of the Wi-Fi or a carrier's NAT through one address. One phone makes about 0.43 requests per second (docs/DECISIONS.md 54: about 26 per minute, counting fetches every 5 s, publishes every 9 s, crowd cells, crowd report, places and announcements). So 300 phones make 300 × 0.43 = 130 requests per second. The burst of 400 is 3 seconds of that: it holds all 300 phones fetching at the same instant when the network comes back, plus the rest of their first minute. The old limit (20 per second, burst 60) let about 46 phones through. A bridging phone sends more than 0.43 per second while it hears many friends; the number is an estimate, and `FF_RATE_PER_SEC` is the knob when a venue turns out different (set it in `deploy/.env`).
+
+What one address can do now, at the limit (130 per second, burst 400), against 20 per second before. This is the price of the higher limit; the figures are measured or computed here, and an attacker needs the API key (which is in every app build):
+
+| Budget | Before (20/s) | Now (130/s) | Arithmetic |
+|---|---|---|---|
+| Stored packets (memory) | 12,000 | 78,000 (plus the 400 of the burst) | one 256-byte packet per `POST`, kept 600 s: 130 × 600. That is 3.1 % of the 2,500,000 packet cap (0.5 % before), so it takes 32 addresses to fill the cap (209 before), each using at least 157 tags (the cap per tag is 500). Memory per packet is in "What it stores": 78,000 packets are about 63 MB. |
+| Crowd reports | 1,000 tokens/s, so 180,000 live (the 180 s lifetime) | 6,500 tokens/s: the 200,000 token cap is full after 31 s, then every token is replaced every 31 s | 50 reports per request. Memory does not grow with the rate (the cap bounds it: about 62 MB of heap, measured 308 bytes per token), but one address can now evict every honest token, so counts at the venue read low or are replaced by invented ones. `FF_MIN_COUNT` hides small counts from honest queries, not from an attacker (see below). |
+| Egress | 3.5 MB/s (28 Mbit/s) | 22.6 MB/s (180 Mbit/s) | a `GET` on a tag with 500 packets of 256 bytes is 173.5 kB (measured); 130 × 173.5 kB. The attacker has to fill one tag first, which costs 500 `POST`s. |
+| CPU | about 1 to 2 % of a core | about 8 to 10 % of a core | measured with the limit off, 16 keep-alive connections, one Mac core shared with other work: a full tag `GET` 1,790 requests per second, a crowd report of 50 cells 1,630, a cells query of radius 40 1,350. 130 / 1,350 = 9.6 %. A smaller host core can be 2 to 3 times slower. |
+
+Not changed: every other cap (packets, tags, tokens, places, announcements), the body limits and the 600 s and 180 s lifetimes. There is no limit per group tag: a limit per tag would refuse a group's own fetches and publishes in a dense crowd (phones publish every 7 s, decision 54) and would let one address keep a group off the relay.
+
+If a venue has no shared address worth serving, lower `FF_RATE_PER_SEC` (for example back to 20): the table above scales linearly.
 
 ## API, version 1
 

@@ -27,8 +27,13 @@ export const DEFAULTS = Object.freeze({
   apiKey: '',
   minCount: 3,
   trustProxy: false,
-  ratePerSec: 20,
-  rateBurst: 60,
+  // Per client address. Sized for a shared address (venue Wi-Fi, carrier
+  // NAT): one phone makes about 0.43 requests per second (docs/DECISIONS.md
+  // 54), so 130 per second serves about 300 phones behind one address, and a
+  // burst of 400 (about 3 seconds) lets all of them fetch at once when the
+  // network comes back. See README, "Rate limiting".
+  ratePerSec: 130,
+  rateBurst: 400,
   headersTimeoutMs: 10_000,
   bodyTimeoutMs: 10_000,
   organizerPubkey: '',
