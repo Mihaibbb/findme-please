@@ -202,6 +202,25 @@ Sarcina 2.2 verifică de pe Mac, înainte de testul pe telefoane, dacă releele 
 
 Starea „e aproape” apare când distanța e mai mică decât precizia GPS a celor două telefoane; sub acest prag, săgeata arată zgomot.
 
+### După M3 · ce s-a adăugat și în ce stare e
+
+Cerințele noi ale proprietarului (deciziile 35–46 din [DECISIONS.md](DECISIONS.md)) au venit după M3 și nu fac parte din planul de mai sus; istoria planului rămâne neschimbată. Starea la 12 dec 2026: tot ce e marcat „în `main`” are teste automate care trec (762 de teste Swift, 56 ale backend-ului) și compilează pentru iOS. Nimic din tabel nu a fost văzut funcționând pe un telefon, în afară de ce spune [NEXT_STEPS.md](NEXT_STEPS.md) că s-a probat. Lista completă a ce e gata și a ce a rămas, cu dovada fiecărui punct, e acolo.
+
+| Ce | Stare | Detalii |
+| --- | --- | --- |
+| Hartă ca ecran principal, radar fără internet, linie dreaptă spre prieten (decizii 35, 36) | în `main` | [NEXT_STEPS.md](NEXT_STEPS.md), tabelul „Ce e gata” |
+| Backend propriu: releu de pachete, aglomerație, locuri, anunțuri, statistici (decizia 39) | în `main`, în `backend/`; are teste | [backend/README.md](../backend/README.md) |
+| Aglomerație: grilă de 50 m, acord separat, oprit implicit (decizii 37, 38) | în `main`, în pachet și în aplicație | [WIRE_FORMAT.md](WIRE_FORMAT.md) secțiunea 10; [HANDOFF.md](HANDOFF.md) pasul 14 |
+| Locuri cu nivel de aglomerație (decizia 40) | în `main` | [HANDOFF.md](HANDOFF.md) pasul 16 |
+| Anunțuri semnate ale organizatorului, prin Bluetooth (cadru mesh `0x30`) și prin backend (decizia 41) | în `main` | [WIRE_FORMAT.md](WIRE_FORMAT.md) secțiunile 2 și 11; [HANDOFF.md](HANDOFF.md) pasul 15 |
+| Modul de organizator, deblocat cu un cod (decizia 42) | în `main` | [HANDOFF.md](HANDOFF.md) pasul 17 |
+| Ecranele pentru utilizator: panoul „Persoane”, stratul de aglomerație, locuri, acord, anunțuri | în `main` | [NEXT_STEPS.md](NEXT_STEPS.md), pasul 3 |
+| Ecranele pentru organizator: deblocare, panou, locuri, trimiterea unui anunț | în `main` | [NEXT_STEPS.md](NEXT_STEPS.md), pasul 4 |
+| Backend găzduit pe o mașină Oracle Cloud, cu Caddy și DuckDNS (decizii 43–45) | pornit; verificat de pe Mac, nu din aplicația de pe telefon | [NEXT_STEPS.md](NEXT_STEPS.md), pasul 6; [backend/README.md](../backend/README.md) |
+| Căutare de precizie cu UWB pentru ultimii metri (decizia 46) | în lucru într-o altă sesiune; nu e în `main` | [DECISIONS.md](DECISIONS.md), intrarea 46; [NEXT_STEPS.md](NEXT_STEPS.md) |
+
+Ce nu s-a schimbat față de plan: toată logica stă în pachetul `FriendFinderKit`, aplicația are doar ecrane, iar nicio poziție în clar nu părăsește telefonul, cu singura excepție a celulei de aglomerație de 50 m, cu acord separat.
+
 ## 7. Verificare
 
 | Ce | Cum | Unde |
