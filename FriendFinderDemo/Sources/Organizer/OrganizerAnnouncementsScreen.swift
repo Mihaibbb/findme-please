@@ -201,7 +201,7 @@ private struct InForceRow: View {
                 Image(systemName: announcement.kind.symbolName)
                     .foregroundStyle(announcement.kind.color)
             }
-            Text(announcement.text)
+            Text(AnnouncementText.shown(announcement))
                 .fixedSize(horizontal: false, vertical: true)
             Text(OrganizerStrings.expiresIn(announcement.expiresAt.timeIntervalSince(now), at: announcement.expiresAt))
                 .font(.footnote)
