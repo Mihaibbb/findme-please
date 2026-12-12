@@ -57,12 +57,19 @@ struct CrowdBlob: Identifiable {
 
     /// Reaches past the cell's corners (35 m from the centre), so neighbours merge.
     static let reachMeters = 50.0
-    /// Above this many cells the blobs get two rings instead of three, to keep the map cheap.
-    static let simplerAbove = 120
+    /// Above these many cells the blobs get fewer rings, to keep the map cheap: 5 rings up to 60
+    /// cells (300 circles at most), 3 up to 120, 2 beyond (400 at 200 cells).
+    static let fewerRingsAbove = 60
+    static let fewestRingsAbove = 120
 
     /// The rings of every cell, widest first within a cell.
     static func make(_ cells: [CrowdCellState]) -> [CrowdBlob] {
-        let radii: [Double] = cells.count > simplerAbove ? [1, 0.55] : [1, 0.68, 0.38]
+        let radii: [Double]
+        switch cells.count {
+        case ...fewerRingsAbove: radii = [1, 0.8, 0.6, 0.4, 0.2]
+        case ...fewestRingsAbove: radii = [1, 0.66, 0.33]
+        default: radii = [1, 0.5]
+        }
         return cells.flatMap { state -> [CrowdBlob] in
             let centre = state.cell.center
             let total = min(0.6, CrowdStyle.fillOpacity(state.level) * 1.3)
