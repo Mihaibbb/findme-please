@@ -50,6 +50,20 @@ enum ProgrammeSelfCheck {
             check("reject kind \(kind)", ProgrammeChange.parse(other) == nil && AnnouncementText.shown(other) == other.text)
         }
 
+        // Every vector as a whole scheduleChange announcement: an accepted one shows only its
+        // human text and changes the programme; a rejected one shows whole and changes nothing.
+        for (line, _) in accepted {
+            let whole = announcement(20, .scheduleChange, "\(line)\nText pentru om.")
+            check("accept as announcement \(line)",
+                  AnnouncementText.shown(whole) == "Text pentru om." && AnnouncementText.isProgrammeChange(whole))
+        }
+        for line in rejected {
+            let whole = announcement(21, .scheduleChange, "\(line)\nText pentru om.")
+            let untouched = Programme.demo.applying([whole], at: now).allSatisfy { !$0.isChanged }
+            check("reject as announcement \(line.isEmpty ? "<empty>" : line)",
+                  AnnouncementText.shown(whole) == whole.text && !AnnouncementText.isProgrammeChange(whole) && untouched)
+        }
+
         // Shown text: human text only for a valid machine line, the whole text otherwise.
         let valid = announcement(2, .scheduleChange, "@p1;a03;2330;-\nCorina Val începe la 23:30.")
         check("shown text: human text only", AnnouncementText.shown(valid) == "Corina Val începe la 23:30.")
