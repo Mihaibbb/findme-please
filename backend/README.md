@@ -13,7 +13,7 @@ Node 20 or later, plain JavaScript, no npm dependencies, no database.
 
 Packets, crowd reports and the stats history are kept in memory only, and a restart loses at most ten minutes of them. Places and unexpired announcements are in memory too, and are also written to `FF_DATA_FILE` when that is set.
 
-- Packets: the bytes, the group tag and the server's receive time. Each packet is deleted after 600 s. At most 500 packets per tag (the oldest go first; 500 is also the most one response returns) and 5000 tags (the tag that has gone longest without a post goes first).
+- Packets: the bytes, the group tag and the server's receive time. Each packet is deleted after 600 s. At most 500 packets per tag (the oldest go first; 500 is also the most one response returns) and 5000 tags (the tag that has gone longest without a post goes first). Each packet is stored once per tag: see "Packets are stored once" below.
 - Crowd: for each token, only its latest cell and the time of that report, deleted after 180 s. At most 200000 tokens (the oldest go first).
 - Announcements: the signed parts exactly as posted, deleted when they expire. At most 50 (when full, the one issued longest ago goes first).
 - Places: at most 200, as the organizer defined them.
@@ -24,7 +24,26 @@ With `FF_DATA_FILE`, every change to places or announcements rewrites that file:
 
 There is no access log. Request lines, tags, cells, tokens, addresses and announcement text are never logged. Startup prints one line (port, whether a key is set, the proxy setting, whether organizer routes and the data file are on). Errors print only the error class.
 
-Worst-case memory is bounded by the caps above. The packet caps give 5000 tags × 500 packets = 2,500,000 packets. Each is stored in its own exactly-sized buffer, which costs its bytes plus about 270 bytes of Node object overhead (measured with Node 25: heap about 266 bytes per packet). With every cap full of 256-byte packets that is 2,500,000 × 256 B = 640 MB of packet bytes plus 2,500,000 × about 270 B = about 675 MB of overhead, about 1.3 GB in all (process memory can be somewhat higher), so rate limits and an API key matter on a public host.
+Worst-case memory is bounded by the caps above. The packet caps give 5000 tags × 500 packets = 2,500,000 packets. Each is stored in its own exactly-sized buffer, and has a 16-byte lookup key (see below). Measured with Node 20.13 on arm64, with a script that fills the store to the caps (5000 tags × 500 packets) and counts after a full garbage collection, `heapUsed` for the V8 heap and `arrayBuffers` for packet bytes over 64 (packets of up to 64 bytes live in the heap):
+
+| Packets | Heap per packet, before | Heap per packet, now | At the caps, now |
+|---|---|---|---|
+| 64 bytes (the dearest in heap) | 329 B | 398 B | heap 995 MB |
+| 256 bytes | 249 B | 319 B (350 B when every packet first arrived bridged) | heap 875 MB (measured with every packet bridged first) + 640 MB of packet bytes outside the heap = 1.5 GB; process memory grew by 1.94 GB |
+
+The container (`deploy/docker-compose.yml`) has `mem_limit: 3g`, and Node's heap limit is a quarter of the memory it is given (on a 16 GB machine `heap_size_limit` is 4144 MB), so the default under that limit is about 0.8 GB (computed from that rule; Docker was not available here to read it from a container): 2.5M small packets at 398 B do not fit (a run with `--max-old-space-size=816` dies with "JavaScript heap out of memory"; the store before the change needed 823 MB there and just fit). So the compose file sets `NODE_OPTIONS=--max-old-space-size=1536`: the worst case of 995 MB of heap is 65 % of that, the crowd table (200,000 tokens, 62 MB of heap, measured) adds to it, and the whole process stays near 2.1 GB (1.94 GB for packets, measured on macOS, plus the crowd table and Node itself), 70 % of the 3 GB limit. These are Node's own counts and the macOS process size; Alpine's allocator costs somewhat more or less per buffer, so check `docker stats` on the host after an update. Anyone who runs the image with less memory has to lower the caps or the limit themselves. Rate limits and an API key matter on a public host.
+
+The key is what makes the store safe against a packet flood. A key as long as the packet (as in the first version of PR #12) costs 16 to 272 bytes of heap per packet: with the caps full the heap alone is then 1.3 to 1.5 GB, and anyone who fills the caps kills the server with its own heap limit. A hash costs 32 bytes whatever the packet length. `test/packet-memory.test.js` fails if a packet costs more than 515 bytes of heap (80 % of the heap limit divided by the 2,500,000 packets), or if a 256-byte packet costs much more than a 65-byte one.
+
+### Packets are stored once
+
+When several friends with signal stand together, each phone also uploads the positions it hears over Bluetooth from the others (the "bridge", bit 0 of the flags byte in `docs/WIRE_FORMAT.md` section 7), so the same packet arrives several times. The store keeps one copy per tag (docs/DECISIONS.md 57; phones do not change):
+
+- Two packets are the same when their bytes differ at most in bit 0 of the first byte. The key of a packet is the first 16 bytes of the SHA-256 of its bytes with that bit cleared (`node:crypto`, kept as a 16-character string).
+- A copy that arrives after a stored one is dropped, unless it is the sender's own copy (bit 0 clear) and the stored one is bridged: then the own copy replaces it, at the end of the list with its own receive time, so phones that already fetched the bridged copy get it once more and drop it by message ID. Every copy still gets 204.
+- Only packets that have not expired count as stored: a packet whose stored copy is older than 600 s is stored again.
+- If two different packets ever had the same key (a chance of 2^-128 per pair; nobody can build one on purpose with SHA-256), the later one would be dropped as if it were a copy. The bytes are compared before anything is merged or replaced, so no packet is ever replaced by a different one. For the phones that is one lost position, replaced by the next one (7 s later); the tests do this with a store whose hash is constant (`test/packet-memory.test.js`).
+- A server that keeps every copy would still be correct, and a client must not rely on one copy being kept: it only stores and sends more.
 
 ## Running it
 
@@ -75,7 +94,7 @@ What one address can do now, at the limit (130 per second, burst 400), against 2
 
 | Budget | Before (20/s) | Now (130/s) | Arithmetic |
 |---|---|---|---|
-| Stored packets (memory) | 12,000 | 78,000 (plus the 400 of the burst) | one 256-byte packet per `POST`, kept 600 s: 130 × 600. That is 3.1 % of the 2,500,000 packet cap (0.5 % before), so it takes 32 addresses to fill the cap (209 before), each using at least 157 tags (the cap per tag is 500). Memory per packet is in "What it stores": 78,000 packets are about 63 MB. |
+| Stored packets (memory) | 12,000 | 78,000 (plus the 400 of the burst) | one 256-byte packet per `POST`, kept 600 s: 130 × 600. That is 3.1 % of the 2,500,000 packet cap (0.5 % before), so it takes 32 addresses to fill the cap (209 before), each using at least 157 tags (the cap per tag is 500). Memory per packet is in "What it stores": 78,000 packets of 256 bytes are about 45 MB counted by Node (319 bytes of heap and 256 of bytes each) and about 60 MB of process memory. |
 | Crowd reports | 1,000 tokens/s, so 180,000 live (the 180 s lifetime) | 6,500 tokens/s: the 200,000 token cap is full after 31 s, then every token is replaced every 31 s | 50 reports per request. Memory does not grow with the rate (the cap bounds it: about 62 MB of heap, measured 308 bytes per token), but one address can now evict every honest token, so counts at the venue read low or are replaced by invented ones. `FF_MIN_COUNT` hides small counts from honest queries, not from an attacker (see below). |
 | Egress | 3.5 MB/s (28 Mbit/s) | 22.6 MB/s (180 Mbit/s) | a `GET` on a tag with 500 packets of 256 bytes is 173.5 kB (measured); 130 × 173.5 kB. The attacker has to fill one tag first, which costs 500 `POST`s. |
 | CPU | about 1 to 2 % of a core | about 8 to 10 % of a core | measured with the limit off, 16 keep-alive connections, one Mac core shared with other work: a full tag `GET` 1,790 requests per second, a crowd report of 50 cells 1,630, a cells query of radius 40 1,350. 130 / 1,350 = 9.6 %. A smaller host core can be 2 to 3 times slower. |
@@ -98,7 +117,7 @@ All paths are under a base URL. JSON is UTF-8. No cookies, no accounts.
 
 Details this server settles where the text above leaves room:
 
-- A tag holds at most 500 packets and a response returns at most 500, oldest first.
+- A tag holds at most 500 packets and a response returns at most 500, oldest first. A packet that was stored before in the last 600 s under the same tag (ignoring the bridged flag) is not stored again.
 - A packet received in the same millisecond as `now` can come back again when the next request uses `since=now`; clients should drop duplicates.
 - Cells are returned in canonical form (`"-0:007"` is stored and returned as `"0:7"`). Equal counts are ordered by row, then column.
 - A wrong method on a known path gives 405 `{"error":"method"}` with an `Allow` header. A body that is not complete within 10 s gives 408 `{"error":"timeout"}` and the connection is closed. An unexpected server fault gives 500 `{"error":"internal"}`. A change to places or announcements that cannot be written to `FF_DATA_FILE` gives 500 `{"error":"storage"}` and is not applied (`PUT`/`DELETE /v1/places/{id}`, `POST /v1/announcements`).

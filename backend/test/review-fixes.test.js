@@ -103,8 +103,9 @@ test('C: the per-tag cap is 500 and a response can hold all of it', () => {
   const store = new PacketStore({ now: () => T0 });
   assert.equal(store.maxPerTag, 500);
   assert.equal(store.maxPerResponse, 500);
-  for (let i = 0; i < 600; i++) store.add('t', Buffer.from([i & 255]));
-  assert.equal(store.tags.get('t').length, 500);
+  // Distinct packets: the same bytes twice are stored once.
+  for (let i = 0; i < 600; i++) store.add('t', Buffer.from([0, i >> 8, i & 255]));
+  assert.equal(store.tags.get('t').entries.length, 500);
   assert.equal(store.list('t', 0).length, 500);
 });
 
@@ -113,7 +114,7 @@ test('C: a stored packet has its own exactly-sized backing store', () => {
   const pool = Buffer.alloc(1024, 7); // a request body is a slice of something larger
   store.add('t', pool.subarray(10, 20));
   store.add('t', pool.subarray(20, 276 - 20));
-  const [a, b] = store.tags.get('t').map((p) => p.data);
+  const [a, b] = store.tags.get('t').entries.map((p) => p.data);
   for (const buf of [a, b]) {
     assert.equal(buf.byteOffset, 0);
     assert.equal(buf.buffer.byteLength, buf.length, 'the ArrayBuffer is exactly the packet');
