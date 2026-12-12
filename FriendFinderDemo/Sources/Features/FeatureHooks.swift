@@ -103,7 +103,7 @@ extension AppModel {
     func wireMeeting() {
         meeting.friendName = { [weak self] id in self?.friendName(id) }
         meeting.clearOtherSelection = { [weak self] in self?.select(nil) }
-        meeting.askLabel = { [weak self] coordinate in self?.meetingDraft = MeetingDraft(coordinate: coordinate) }
+        meeting.askLabel = { [weak self] coordinate in self?.startPlacing(at: coordinate) }
     }
 
     /// Opens the compass toward the meeting point.

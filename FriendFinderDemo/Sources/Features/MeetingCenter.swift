@@ -37,6 +37,8 @@ final class MeetingCenter {
     /// The point is what the map, the radar and the card are about. Never together with a friend
     /// or a place.
     var isSelected = false
+    /// The placing mode: the pin at the centre of the map, and the bar with the name.
+    let placer = MeetingPlacer()
     /// Grows with every `select()`, so the map frames the point again.
     private(set) var selectionRequest = 0
     /// When `select()` last ran; a tap on the map that lands on the flag must not clear it again.
@@ -46,7 +48,7 @@ final class MeetingCenter {
     @ObservationIgnored var friendName: (FriendID) -> String? = { _ in nil }
     /// Set by the model: clears the selected friend or place.
     @ObservationIgnored var clearOtherSelection: () -> Void = {}
-    /// Set by the model: opens the sheet that asks for the name, for a long press at `coordinate`.
+    /// Set by the model: starts placing mode with the pin at `coordinate`, for a long press.
     @ObservationIgnored var askLabel: (Coordinate) -> Void = { _ in }
 
     @ObservationIgnored private let finder: any FriendFinder
@@ -84,6 +86,19 @@ final class MeetingCenter {
 
     func set(_ coordinate: Coordinate, label: String?) {
         Task { [finder] in await finder.setMeetingPoint(coordinate, label: label) }
+    }
+
+    /// Sets the point and, once it is there, selects it so its card shows. A point that is not
+    /// mine, or older than this call, is not the one just set (the package ignores the call
+    /// without a group).
+    func setAndSelect(_ coordinate: Coordinate, label: String?) {
+        let started = Date().addingTimeInterval(-1)
+        Task { [weak self, finder] in
+            await finder.setMeetingPoint(coordinate, label: label)
+            guard let new = await finder.currentMeetingPoint(), new.isMine, new.setAt >= started else { return }
+            self?.receive(new)
+            self?.select()
+        }
     }
 
     func clear() {

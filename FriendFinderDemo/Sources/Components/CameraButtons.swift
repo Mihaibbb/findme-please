@@ -6,8 +6,14 @@ import SwiftUI
 struct CameraButtons: View {
     let model: AppModel
     @Binding var headingUp: Bool
+    /// The meeting point is being placed: only "Eu" stays.
+    var placing = false
+    /// Another control (the crowd legend) shares the row: the words give way to the icons, so the
+    /// four controls and the legend fit the width of a phone.
+    var compact = false
     let onMe: () -> Void
     let onAll: () -> Void
+    let onPlace: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -21,7 +27,7 @@ struct CameraButtons: View {
         #endif
     }
 
-    private var iconOnly: Bool { typeSize >= .xLarge }
+    private var iconOnly: Bool { typeSize >= .xLarge || compact }
 
     var body: some View {
         GlassContainer(spacing: 8) {
@@ -29,9 +35,12 @@ struct CameraButtons: View {
                 if model.mapView == .map {
                     pill(Strings.centerMe, systemImage: "location.fill", label: Strings.centerMeLabel, action: onMe)
                 }
-                pill(Strings.fitAll, systemImage: "person.3.fill", label: Strings.fitAllLabel, action: onAll)
-                if model.mapView == .map {
-                    HeadingUpButton(heading: model.heading, isOn: $headingUp)
+                if !placing {
+                    pill(Strings.fitAll, systemImage: "person.3.fill", label: Strings.fitAllLabel, action: onAll)
+                    if model.mapView == .map {
+                        HeadingUpButton(heading: model.heading, isOn: $headingUp)
+                    }
+                    MeetingPlusButton(model: model, onPlace: onPlace)
                 }
             }
         }

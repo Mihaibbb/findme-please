@@ -23,6 +23,8 @@ struct MapScreen: View {
     @State private var headingUp = CameraButtons.initialHeadingUp
     @State private var screenHeight: CGFloat = 800
 
+    private var placer: MeetingPlacer { model.meeting.placer }
+
     private var places: [FriendPlace] { FriendPlaces.make(friends: model.friends, me: model.me, precise: model.mapPrecise) }
     private var spots: [PlaceSpot] { model.placesAvailable ? PlaceSpot.make(model.venue, me: model.me) : [] }
     private var crowdCells: [CrowdCellState] { model.drawsCrowdLayer ? CrowdStyle.drawnCells(model.crowd) : [] }
@@ -67,7 +69,7 @@ struct MapScreen: View {
                     spots: spots,
                     crowdCells: crowdCells,
                     selection: model.selection,
-                    headingUp: headingUp,
+                    headingUp: headingUp && !placer.isPlacing,
                     onSelect: { model.select($0) },
                     position: $position,
                     onUserMovedCamera: { cameraTarget = nil },
@@ -87,7 +89,9 @@ struct MapScreen: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            VenueCameraButton(model: model, position: $position, onFly: { cameraTarget = nil }).padding(12)
+            if !placer.isPlacing {
+                VenueCameraButton(model: model, position: $position, onFly: { cameraTarget = nil }).padding(12)
+            }
         }
         // The insets go on the map itself, so MapKit keeps its legal notice, scale and framing
         // in the part of the map that is not covered.
@@ -109,6 +113,21 @@ struct MapScreen: View {
             cameraTarget = nil
             if model.mapView == .map { withAnimation(.easeInOut(duration: 0.6)) { position = .rect(rect) } }
         }
+        .onChange(of: placer.recenter) { _, request in
+            // Placing mode asks for the map's centre to be at a place: stop following anything.
+            guard let request, model.mapView == .map else { return }
+            cameraTarget = nil
+            withAnimation(.easeInOut(duration: 0.5)) {
+                position = .rect(MeetingPlacer.rect(centeredOn: request.coordinate, current: visibleRect))
+            }
+        }
+        // Leaving the group, the radar taking the map's place, a compass opening or another tab
+        // all end placing mode: its pin has no map under it any more.
+        .onChange(of: model.status.group != nil) { _, inGroup in if !inGroup { placer.cancel() } }
+        .onChange(of: model.mapView) { placer.cancel() }
+        .onChange(of: model.path.isEmpty) { _, empty in if !empty { placer.cancel() } }
+        .onChange(of: model.selectedTab) { _, tab in if tab != .map { placer.cancel() } }
+        .onDisappear { placer.cancel() }
         .onChange(of: model.selection) { _, new in
             // Clearing the selection is not a request to move the map.
             if new == nil { cameraTarget = nil }
@@ -125,6 +144,7 @@ struct MapScreen: View {
             withAnimation { showsOfflineNote = false }
         }
         .animation(.snappy(duration: 0.3), value: model.selection)
+        .animation(.snappy(duration: 0.3), value: placer.isPlacing)
         .animation(.snappy(duration: 0.3), value: model.announcements.banner?.id)
     }
 
@@ -175,14 +195,17 @@ struct MapScreen: View {
     private func bottom(places: [FriendPlace], spots: [PlaceSpot]) -> some View {
         VStack(spacing: 10) {
             HStack(alignment: .bottom, spacing: 8) {
-                if !crowdCells.isEmpty { CrowdLegend() }
+                if !crowdCells.isEmpty, !placer.isPlacing { CrowdLegend() }
                 Spacer(minLength: 0)
                 cameraButtons
             }
             .padding(.horizontal, 12)
             // The selected friend or place replaces the panel, as in Find My; closing the card
             // brings the panel back.
-            if model.meeting.showsCard {
+            if placer.isPlacing {
+                MeetingPlacingBar(model: model)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if model.meeting.showsCard {
                 MeetingPointCardSlot(model: model)
             } else if let place = places.first(where: { $0.id == model.selectedFriend }) {
                 SelectedFriendCard(
@@ -218,7 +241,18 @@ struct MapScreen: View {
     }
 
     private var cameraButtons: some View {
-        CameraButtons(model: model, headingUp: $headingUp, onMe: { frame(.me) }, onAll: { frame(.all) })
+        CameraButtons(
+            model: model, headingUp: $headingUp, placing: placer.isPlacing,
+            compact: !crowdCells.isEmpty && !placer.isPlacing,
+            onMe: { frame(.me) }, onAll: { frame(.all) }, onPlace: startPlacing
+        )
+    }
+
+    /// "+": the map starts at my position, or where it is now when I panned away; the radar
+    /// has no map to move, the point goes where I am.
+    private func startPlacing() {
+        let panned = model.mapView == .map && cameraTarget == nil
+        model.startPlacing(at: panned || model.mapView == .radar ? nil : model.me.coordinate)
     }
 
     // MARK: Toolbar
