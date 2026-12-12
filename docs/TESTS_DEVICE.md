@@ -6,7 +6,7 @@ Pașii prin care se verifică fiecare criteriu de trecere pe iPhone-uri reale. T
 
 ### Ce trebuie pregătit
 
-- Două iPhone-uri cu iOS 17 sau mai nou pentru Testele 1–7, 10, 11, 13 și 14. Trei pentru Testele 8, 9, 12 și 22 (M2, lanțul de salturi, anunțul la două salturi). Cinci pentru Testul 15 (M3). Testele 16–24 spun la început câte telefoane cer; unele cer și Mac-ul cu `Tools/ffnode`.
+- Două iPhone-uri cu iOS 17 sau mai nou pentru Testele 1–7, 11, 13 și 14. Testul 10 cere un iPhone și Mac-ul; Testul 11, pe lângă cele două, are nevoie de Mac la pasul 8. Trei pentru Testele 8, 9, 12 și 22 (M2, lanțul de salturi, anunțul la două salturi). Cinci pentru Testul 15 (M3). Testele 16–24 spun la început câte telefoane cer; unele cer și Mac-ul cu `Tools/ffnode`.
 - Internet pe telefoane (Wi-Fi sau date mobile) pentru Testele 7–11. Testele 8 și 9 cer un telefon fără semnal, pe care îl faci din modul avion.
 - Un ceas sau un cronometru, și o hârtie sau o notiță pentru cifrele cerute.
 - Pentru Testele 16–24: cheia API a serverului, cheia publică de organizator și codul de organizator. Nu sunt în depozit și nu se scriu în acest document; vezi începutul secțiunii „Funcții cu server”.
@@ -120,7 +120,7 @@ Nu are prag de trecere. Două iPhone-uri blocate țin o legătură deja făcută
 Textele de mai jos apar în toate testele care urmează. Le descriu o singură dată.
 
 - **Panoul de jos, „Persoane”:** sus scrie **Persoane** și câți prieteni sunt („4 prieteni”). Dacă telefonul are server (Testul 16), sus apare în loc un comutator **Persoane** | **Locuri**. Fiecare prieten e un rând: un cerc cu inițialele, numele și „distanță · acum 4 s”. Dacă poziția nu mai e în direct, sub ele scrie „poziție de acum câteva minute” sau „poziție veche”, iar cercul devine gri cu contur punctat. Panoul arată primele două rânduri; dacă sunt mai mulți prieteni, apare **Arată toată lista**, iar mânerul de deasupra panoului face același lucru (după deschidere, mânerul și butonul sunt **Arată doar începutul listei**).
-- **Fișa prietenului:** apeși pe rândul lui. Fișa ia locul panoului; cu **Închide** (X) panoul revine. Apar numele, „distanță · acum 4 s”, **Poziție în direct** (sau „de acum câteva minute”, sau „veche, prietenul s-ar putea să fi plecat”), **Primită prin Bluetooth**, **Primită prin internet** sau **Primită prin alt telefon**, plus butoanele **Vino la mine** și **Busolă**.
+- **Fișa prietenului:** apeși pe rândul lui. Fișa ia locul panoului; cu **Închide** (X) panoul revine. Apar numele, „distanță · acum 4 s”, **Poziție în direct** (sau „de acum câteva minute”, sau „veche, prietenul s-ar putea să fi plecat”), **Primită prin Bluetooth**, **Primită prin internet** sau **Primită prin alt telefon**, plus butonul **Busolă**, singura acțiune asupra unui prieten.
 - **Ecranul Busolă:** săgeata, distanța și rândurile **Poziție**, **Actualizat**, **Primită prin** (cu valoarea Bluetooth, internet sau alt telefon) și **Precizie**.
 - **Un prieten al cărui nume n-a sosit încă:** în panou și în listă scrie **Prieten**. Într-un ping scrie **Un prieten**.
 - **Un prieten fără poziție încă:** în panou scrie „așteptăm poziția”.
@@ -213,40 +213,52 @@ Testul trece dacă pașii 3 și 4 trec. Măsurat cu un iPhone într-un alt grup:
 - Dacă numele prietenului a apărut târziu pe internet: cât a întârziat.
 - Dacă ceva a picat: rapoartele de diagnostic de pe toate telefoanele implicate, cu numărul testului.
 
-## M3 · „Vino la mine” și pauza
+## M3 · Ping primit și pauza
 
 Planul nu fixează praguri pentru aceste două funcții. Testele spun ce trebuie să se vadă; timpii îi notezi.
 
-### Testul 10 · „Vino la mine”
+### Testul 10 · Ping primit
 
-**A** trimite, **B** primește. Același grup, aplicațiile deschise. La B, notificările trebuie să fie permise: **Settings → Notifications → FindMe**. În aplicație le vezi la **Mai multe** → **Permisiuni**, rândul **Notificări**: **Notificările sunt permise.**
+Aplicația nu mai trimite pinguri (decizia 52, a proprietarului, 12 dec 2026), deci le trimite Mac-ul cu `--ping-every`. Varianta cu două iPhone-uri nu se mai poate face: niciun telefon nu mai poate trimite.
+
+**Mac-ul** trimite, **B** (telefonul) primește. Mac-ul e în același grup cu B și pornește după ce B e deschis. Numele nodului vine din `--name`; mai jos e `MacNode`, iar bannerul de pe B scrie **MacNode te caută**. `--ping-every N` trimite un ping la fiecare N secunde către toți prietenii pe care îi cunoaște, primul după N secunde, în trei copii la 1,5 s. Nu trimite nimic până nu apare linia `"event":"friend"` pentru B; fiecare ping trimis apare ca linie `"event":"pingSent"`. La B, notificările trebuie să fie permise: **Settings → Notifications → FindMe**. În aplicație le vezi la **Mai multe** → **Permisiuni**, rândul **Notificări**: **Notificările sunt permise.**
 
 #### Pe Bluetooth
 
-Ambele telefoane în mod avion, cu Bluetooth-ul pornit din **Settings**, la 5 m unul de altul. Nu există altă cale decât Bluetooth.
+B în mod avion, cu Bluetooth-ul pornit din **Settings**, la 5 m de Mac. Nu există altă cale decât Bluetooth. Pe Mac:
+
+```sh
+cd Tools/ffnode
+swift run ffnode run --name MacNode --join 'ffk1:...' --ping-every 30 --duration 600
+```
 
 | Pas | Ce faci | Ce trebuie să vezi |
 | --- | --- | --- |
-| 1 | Pe A, apeși pe B în panou, apoi **Vino la mine**. Prima dată | Sub butoane apare, de exemplu, „Ana primește mesajul «Mihai te caută».” Butonul devine **Trimis** și rămâne stins circa 10 secunde |
-| 2 | Pe B, cu aplicația deschisă pe hartă | B vibrează scurt. Sus apare un banner cu **A te caută** (cu numele lui A) și butonul **Arată-mi unde e**. Poate apărea și bannerul iOS al notificării, cu sunet: e normal. Notează în cât timp a sosit |
+| 1 | Pornești nodul și aștepți linia `"event":"friend"` pentru B | Linia `friend`. După 30 de secunde, linia `"event":"pingSent"` cu `"friends":1` |
+| 2 | Pe B, cu aplicația deschisă pe hartă | B vibrează scurt. Sus apare un banner cu **MacNode te caută** și butonul **Arată-mi unde e**. Poate apărea și bannerul iOS al notificării, cu sunet: e normal. Notează în cât timp a sosit |
 | 3 | Pe B, aștepți fără să atingi | Bannerul dispare singur după circa 20 de secunde |
-| 4 | Pe A, după ce **Trimis** a dispărut, trimiți din nou. Pe B, apeși **Arată-mi unde e** | Se deschide ecranul **Busolă** al lui A |
-| 5 | A trimite din nou. Pe B, apeși **X** de pe banner (**Închide**) | Bannerul se închide |
-| 6 | B: aștepți cel puțin 20 de secunde de la ultimul ping, blochezi ecranul. A trimite | Pe ecranul blocat al lui B apare o notificare cu titlul **A te caută** și textul **Deschide FindMe ca să vezi încotro e.**, cu sunet. Notează în cât timp |
-| 7 | Pe B, apeși pe notificare | Aplicația se deschide direct pe **Busolă**, la A |
-| 8 | B: blochezi din nou. A trimite, așteaptă 12 secunde și trimite încă o dată | O singură notificare: pentru același prieten se trimite cel mult una la 20 de secunde |
-| 9 | Pe B, **Mai multe** → **Diagnostic** → **Jurnal** | Câte o linie „ping received” pentru fiecare ping trimis de A, nu câte trei. Un ping pleacă în trei copii, dar B afișează unul |
+| 4 | La următorul ping (30 de secunde mai târziu), pe B apeși **Arată-mi unde e** | Se deschide ecranul **Busolă** al lui MacNode |
+| 5 | La următorul ping, pe B apeși **X** de pe banner (**Închide**) | Bannerul se închide |
+| 6 | B: aștepți cel puțin 20 de secunde de la ultimul ping, blochezi ecranul. La următorul ping | Pe ecranul blocat al lui B apare o notificare cu titlul **MacNode te caută** și textul **Deschide FindMe ca să vezi încotro e.**, cu sunet. Notează în cât timp |
+| 7 | Pe B, apeși pe notificare | Aplicația se deschide direct pe **Busolă**, la MacNode |
+| 8 | Oprești nodul (Ctrl-C) și îl pornești cu `--ping-every 12`. B: blochezi din nou. Aștepți două pinguri, la 12 secunde unul de altul | O singură notificare: pentru același prieten se trimite cel mult una la 20 de secunde |
+| 9 | Pe B, **Mai multe** → **Diagnostic** → **Jurnal** | Câte o linie „ping received” pentru fiecare ping trimis de Mac (câte o linie `pingSent`), nu câte trei. Un ping pleacă în trei copii, dar B afișează unul |
 
 La pasul 8, dacă a doua notificare apare totuși, spune-mi cât a trecut între pinguri.
 
 #### Pe internet
 
-Fără mod avion. B își oprește Bluetooth-ul din **Settings**, sau stă departe de A, ca la Testul 7. Aplicația lui B rămâne **deschisă**.
+Fără mod avion. B își oprește Bluetooth-ul din **Settings**, sau stă departe de Mac, ca la Testul 7. Aplicația lui B rămâne **deschisă**. Pe Mac, doar internet:
+
+```sh
+cd Tools/ffnode
+swift run ffnode run --name MacNode --join 'ffk1:...' --internet nostr --no-bluetooth --ping-every 30 --duration 600
+```
 
 | Pas | Ce faci | Ce trebuie să vezi |
 | --- | --- | --- |
-| 1 | A trimite **Vino la mine** | La B: vibrație și bannerul **A te caută**. Notează în cât timp. Măsurat cu un iPhone și un Mac: 1–5 s |
-| 2 | B: blochezi ecranul. A trimite | Fără prag. Cu aplicația suspendată nu se citește nimic de pe internet, deci notificarea poate să nu vină cât ecranul e blocat. Notează dacă vine |
+| 1 | Aștepți primul ping al nodului (la 30 de secunde, după linia `"event":"friend"` pentru B) | La B: vibrație și bannerul **MacNode te caută**. Notează în cât timp. Măsurat cu un iPhone și un Mac: 1–5 s |
+| 2 | B: blochezi ecranul. La următorul ping | Fără prag. Cu aplicația suspendată nu se citește nimic de pe internet, deci notificarea poate să nu vină cât ecranul e blocat. Notează dacă vine |
 | 3 | B: deblochezi și deschizi aplicația | Pingul poate apărea acum, cu întârziere. Notează dacă apare |
 | 4 | Dacă apare un ping vechi, de acum câteva minute | E un cusur cunoscut al demo-ului: un ping vechi rămas pe server e livrat la repornire. Nu e un test picat |
 
@@ -256,13 +268,13 @@ Fără mod avion. B își oprește Bluetooth-ul din **Settings**, sau stă depar
 | --- | --- | --- |
 | 1 | B: **Settings → Notifications → FindMe** → oprești notificările | — |
 | 2 | Pe B, **Mai multe** → **Permisiuni** | Rândul **Notificări**: **Notificările sunt oprite. Vei vedea cine te caută doar cât ai aplicația deschisă.** |
-| 3 | B: aplicația deschisă. A trimite | Bannerul din aplicație apare. Cu ecranul blocat nu apare nimic |
+| 3 | B: aplicația deschisă. La următorul ping | Bannerul din aplicație apare. Cu ecranul blocat nu apare nimic |
 
 Testul 10 trece dacă pașii 1–7 de la Bluetooth și pasul 1 de la internet trec.
 
 ### Testul 11 · Pauza
 
-**A** se uită, **B** pune pauză. Același grup, aplicațiile deschise, telefoanele lângă voi, pe Bluetooth.
+**A** se uită, **B** pune pauză. Același grup, aplicațiile deschise, telefoanele lângă voi, pe Bluetooth. La pasul 8 intră și Mac-ul, ca să trimită un ping (telefoanele nu mai pot).
 
 | Pas | Ce faci | Ce trebuie să vezi |
 | --- | --- | --- |
@@ -273,7 +285,7 @@ Testul 10 trece dacă pașii 1–7 de la Bluetooth și pasul 1 de la internet tr
 | 5 | Pe A, te uiți în panou | B apare cu „a pus pauză”, fără distanță, cu cercul gri. Notează în cât timp |
 | 6 | Pe A, apeși pe B | Fișa spune **B a pus pauză. Nu îți arată unde e până reia.** (cu numele lui B). B dispare de pe hartă și de pe radar |
 | 7 | Pe A, apeși **Busolă** | Același text, cu o pictogramă de pauză. Nicio săgeată, nicio distanță |
-| 8 | Pe A, apeși **Vino la mine** | Pe B sosește pingul, ca la Testul 10. Un ping merge și în timpul pauzei |
+| 8 | Pe Mac, în grupul lor (din `Tools/ffnode`: `swift run ffnode run --name MacNode --join 'ffk1:...' --ping-every 20 --duration 300`), aștepți linia `"event":"friend"` pentru B, apoi primul ping | Pe B sosește pingul, ca la Testul 10 (banner **MacNode te caută**). Un ping merge și în timpul pauzei. Pe A apare și el: e normal. Dacă pentru B nu apare nicio linie `friend`, nodul nu l-a cunoscut în pauză și pasul nu se poate face așa: notează asta. Oprești nodul (Ctrl-C) înainte de pasul 9 |
 | 9 | Pe B, apeși **Reia** | Bannerul dispare |
 | 10 | Pe A, te uiți în panou | B revine cu distanță și vechime. Notează în cât timp |
 
@@ -428,11 +440,10 @@ Răspândește-i. Din acest punct nu mai spui nimic.
 | Pas | Ce observi | Ce notezi |
 | --- | --- | --- |
 | 1 | Ce fac cu telefonul: se uită pe hartă, pe panou, apasă pe un nume | Ce apasă primul. Cine ajunge la **Busolă**. Cine nu înțelege ce arată săgeata |
-| 2 | Cine folosește **Vino la mine** | Cine, spre cine, și ce face cel care primește |
-| 3 | Cine deschide **Mai multe**, alege o pauză, **Anunțuri**, **Locuri** sau **Părăsește grupul** | Cine și de ce |
-| 4 | Un om ajunge lângă un prieten. Sub 10 m (sau sub precizia GPS-ului) pe fișă apare „sub 10 m”, iar pe **Busolă**: **… e aproape. Uită-te în jur.** | Cine vede acest text și dacă înțelege că trebuie să se uite în jur |
-| 5 | Fiecare ajunge fizic la cel puțin un alt om | Pentru fiecare, cât a durat de la a doua frază până la întâlnire |
-| 6 | Toți cinci ajung în același loc | Cât a durat până se adună toți cinci |
+| 2 | Cine deschide **Mai multe**, alege o pauză, **Anunțuri**, **Locuri** sau **Părăsește grupul** | Cine și de ce |
+| 3 | Un om ajunge lângă un prieten. Sub 10 m (sau sub precizia GPS-ului) pe fișă apare „sub 10 m”, iar pe **Busolă**: **… e aproape. Uită-te în jur.** | Cine vede acest text și dacă înțelege că trebuie să se uite în jur |
+| 4 | Fiecare ajunge fizic la cel puțin un alt om | Pentru fiecare, cât a durat de la a doua frază până la întâlnire |
+| 5 | Toți cinci ajung în același loc | Cât a durat până se adună toți cinci |
 
 #### Ce îi întrebi la sfârșit
 
