@@ -424,7 +424,8 @@ import Testing
         let memberID = b.memberID
         #expect(b.store.stored?.wasRunning == true)
 
-        weak var first: FriendFinderEngine? = b.engine
+        weak var first: FriendFinderEngine?
+        first = b.engine
         b.engine = nil
         #expect(first == nil)
         let startsBefore = b.location.startCount
@@ -544,12 +545,13 @@ import Testing
         try await node.engine.start()
         let fix = h.fix(accuracy: 7)
         h.emitFix(fix, on: node)
-        node.location.emit(.heading(90))
-        h.fence()
+        node.location.emit(.heading(HeadingReading(degrees: 90, accuracyDegrees: 15)))
+        h.advance(0.25) // heading changes wait 0.1 s after the fix's publish
         let me = node.engine.currentSelf()
         #expect(me.coordinate == fix.coordinate)
         #expect(me.accuracyMeters == 7)
         #expect(me.headingDegrees == 90)
+        #expect(me.headingAccuracyDegrees == 15)
         #expect(me.updatedAt == fix.timestamp)
     }
 

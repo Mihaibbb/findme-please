@@ -99,6 +99,39 @@ import Testing
         #expect(try JSONDecoder().decode(PersistedState.self, from: old).organizerCode == nil)
     }
 
+    @Test func theOrganizersOwnAnnouncementStaysSilentAfterARelaunch() async throws {
+        let h = EngineHarness(configuration: Support.configuration)
+        let store = InMemoryGroupStore()
+        let node = h.makeNode("o", store: store)
+        try await node.engine.start()
+        #expect(node.engine.unlockOrganizer(code: AnnouncementFixtures.code))
+        let witness = RelayOnlyPhone(h, name: "witness")
+        h.network.connect(witness.link, node.link)
+        h.settle()
+        let sent = try await node.engine.sendAnnouncement(text: AnnouncementFixtures.fourPartText, kind: .information, validMinutes: 30)
+        h.advance(1)
+        let parts = Support.announcementFrames(from: node.link, to: witness.link).map(\.payload)
+        #expect(parts.count == 4)
+        #expect(store.stored?.notifiedAnnouncements.map(\.id) == [sent.id])
+        #expect(store.stored?.notifiedAnnouncements.first?.expiresAt == sent.expiresAt)
+
+        // Relaunched: organizer mode comes back from the store; the announcement list does not.
+        node.engine = nil
+        h.rebuildEngine(node)
+        try await node.engine.start()
+        let reader = AnnouncementEventReader(node.engine)
+        #expect(node.engine.currentAnnouncements().isEmpty)
+        let neighbour = RelayOnlyPhone(h, name: "neighbour")
+        h.network.connect(neighbour.link, node.link)
+        h.settle()
+        for part in parts { neighbour.send(part: part) }
+        h.settle()
+        #expect(node.engine.currentAnnouncements() == [sent])
+        #expect(node.engine.currentAnnouncementCounters().completed == 1)
+        #expect(node.engine.currentAnnouncementCounters().events == 0)
+        #expect(await reader.read().isEmpty)
+    }
+
     // MARK: Sending
 
     @Test func sendingValidatesLikeTheAPISays() async throws {

@@ -98,8 +98,13 @@ struct AnnouncementStore: Sendable {
     /// The signed parts, in index order, of every complete announcement valid at `date`,
     /// newest first: exactly the bytes that came in, for re-broadcast and upload.
     func rawParts(at date: Date) -> [[Data]] {
+        signedParts(at: date).map { $0.map(\.rawValue) }
+    }
+
+    /// `rawParts(at:)` with each part decoded (its expiry included).
+    func signedParts(at date: Date) -> [[AnnouncementPart]] {
         activeEntries(at: date).map { entry in
-            entry.parts.sorted { $0.key < $1.key }.map(\.value.rawValue)
+            entry.parts.sorted { $0.key < $1.key }.map(\.value)
         }
     }
 

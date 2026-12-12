@@ -12,6 +12,7 @@ final class FakeLocationSource: LocationSource, @unchecked Sendable {
     private var requests = 0
     private var starts = 0
     private var stops = 0
+    private var headingActiveCalls: [Bool] = []
 
     init(authorization: LocationAuthorization = .notDetermined) {
         currentAuthorization = authorization
@@ -26,10 +27,13 @@ final class FakeLocationSource: LocationSource, @unchecked Sendable {
     var requestAuthorizationCount: Int { locked { requests } }
     var startCount: Int { locked { starts } }
     var stopCount: Int { locked { stops } }
+    /// Every `setHeadingActive(_:)` argument, in order.
+    var headingActiveHistory: [Bool] { locked { headingActiveCalls } }
 
     func requestAuthorization() { locked { requests += 1 } }
     func start() { locked { starts += 1 } }
     func stop() { locked { stops += 1 } }
+    func setHeadingActive(_ active: Bool) { locked { headingActiveCalls.append(active) } }
 
     /// Changes the reported authorization without emitting an event.
     func setAuthorization(_ value: LocationAuthorization) {
@@ -43,7 +47,7 @@ final class FakeLocationSource: LocationSource, @unchecked Sendable {
             switch event {
             case .fix(let fix): currentLastFix = fix
             case .authorization(let value): currentAuthorization = value
-            case .heading: break
+            case .heading, .headingUnavailable: break
             }
             return handler
         }

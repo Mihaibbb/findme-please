@@ -132,6 +132,9 @@ final class MeshRelay: @unchecked Sendable {
     private var counterValues = MeshCounters()
     /// Senders of accepted frames (rules 1-4, `hello` included); never this phone's session.
     private var recentSenders = RecentSenderRecord()
+    /// Announcement parts seen, received or sent (rule 4a). Kept across `stop()`, like the
+    /// dedup cache.
+    private var announcementContent = AnnouncementContentRecord()
 
     private var frameHandler: (@Sendable (ReceivedFrame) -> Void)?
     private var neighbourHandler: (@Sendable (NeighbourChange) -> Void)?
@@ -235,7 +238,12 @@ final class MeshRelay: @unchecked Sendable {
     /// Sends a frame this phone originated. Records it in the dedup cache so an echo is not treated as new.
     /// The target goes to the link layer as given: with `.all` or `.allExcept`, a neighbour
     /// reached over two links gets the frame on both, and drops the second copy as a duplicate.
-    func send(_ frame: MeshFrame, to target: LinkTarget = .all) {
+    ///
+    /// An announcement frame also holds its part as seen (rule 4a) until
+    /// `announcementValidUntil` (the part's expiry, which the caller knows because it verified
+    /// the part), and at least `AnnouncementContentRecord.unverifiedLifetime` from now: every
+    /// re-send refreshes it.
+    func send(_ frame: MeshFrame, to target: LinkTarget = .all, announcementValidUntil: Date? = nil) {
         perform {
             guard isRunning else {
                 Log.mesh.debug("send ignored: mesh stopped")
@@ -251,8 +259,10 @@ final class MeshRelay: @unchecked Sendable {
                 return
             }
             deduplicator.markProcessed(IngressLinkRegistry.messageID(for: frame))
-            if let contentID = IngressLinkRegistry.announcementContentID(for: frame) {
-                deduplicator.markProcessed(contentID)
+            if let key = AnnouncementContentKey(frame: frame) {
+                let now = clock.now()
+                let floor = now.addingTimeInterval(AnnouncementContentRecord.unverifiedLifetime)
+                announcementContent.hold(key, until: max(floor, announcementValidUntil ?? floor), now: now)
             }
             link.send(frame.encoded(), to: target)
             counterValues.sent += 1
@@ -270,6 +280,14 @@ final class MeshRelay: @unchecked Sendable {
                 sendHello(on: id)
             }
         }
+    }
+
+    /// Holds the announcement part `payload` as seen until `until` (never shortens it). The
+    /// engine calls this once the part's signature verified, with the part's expiry: a part
+    /// still valid then never comes through again, in any frame, while it is held.
+    func holdAnnouncementContent(_ payload: Data, until: Date) {
+        let key = AnnouncementContentKey(payload: payload)
+        perform { announcementContent.hold(key, until: until, now: clock.now()) }
     }
 
     func counters() -> MeshCounters {
@@ -291,6 +309,17 @@ final class MeshRelay: @unchecked Sendable {
     /// Frames whose ingress links are still remembered.
     func ingressRecordCount() -> Int {
         perform { ingress.count }
+    }
+
+    /// When the announcement part `payload` stops counting as seen; nil when it is not held.
+    func announcementContentExpiry(_ payload: Data) -> Date? {
+        let key = AnnouncementContentKey(payload: payload)
+        return perform { announcementContent.expiry(of: key, now: clock.now()) }
+    }
+
+    /// Announcement parts held as seen (expired ones until the next prune).
+    func announcementContentCount() -> Int {
+        perform { announcementContent.count }
     }
 
     /// Number of distinct neighbour sessions on open links (the relay "degree").
@@ -416,13 +445,21 @@ final class MeshRelay: @unchecked Sendable {
             }
             return
         }
-        // Announcement parts are signed, so any phone may send the same part again in a fresh
-        // frame (WIRE_FORMAT §2). A part already seen, in whatever frame, is a duplicate:
-        // not delivered and not relayed, so re-sends never flood the mesh again.
-        if let contentID = IngressLinkRegistry.announcementContentID(for: frame),
-           deduplicator.isDuplicate(contentID) {
-            counterValues.duplicates += 1
-            return
+        // Rule 4a. Announcement parts are signed, so any phone may send the same part again in
+        // a fresh frame (WIRE_FORMAT §2). A part already seen, in whatever frame, is a
+        // duplicate: not delivered and not relayed, so re-sends never flood the mesh again. A
+        // new part counts as seen for `unverifiedLifetime`; the engine extends that to the
+        // part's expiry once it verified (`holdAnnouncementContent`).
+        if let key = AnnouncementContentKey(frame: frame) {
+            if announcementContent.contains(key, now: now) {
+                counterValues.duplicates += 1
+                return
+            }
+            announcementContent.hold(
+                key,
+                until: now.addingTimeInterval(AnnouncementContentRecord.unverifiedLifetime),
+                now: now
+            )
         }
 
         counterValues.received += 1

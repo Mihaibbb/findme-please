@@ -52,9 +52,23 @@ import Foundation
 /// `announcementResendJitter`) to all links; only the newest `announcementResendLimit` are
 /// sent again, a round less than `announcementResendMinimumGap` after the last one is
 /// skipped, and each copy is a fresh frame around the same signed bytes. The mesh drops a
-/// part it has already seen (`IngressLinkRegistry.announcementContentID`), so a copy never
-/// floods the mesh again. New parts fetched from the venue service also go out over
-/// Bluetooth at once: a phone with signal carries them to phones without.
+/// part it has already seen (`AnnouncementContentRecord`, WIRE_FORMAT §6 rule 4a), so a copy
+/// never floods the mesh again: every part that verifies is held as seen until it expires
+/// (`MeshRelay.holdAnnouncementContent`), and every part this phone sends refreshes that. New
+/// parts fetched from the venue service also go out over Bluetooth at once: a phone with
+/// signal carries them to phones without.
+///
+/// `announcements` lists only what is valid now, at all times: expired ones are dropped on
+/// every tick while running, on every read of the list and new subscription, and by the
+/// expiry job (running or stopped).
+///
+/// Heading: compass readings from the location source reach `me` at most once per
+/// `headingPublishInterval` (later readings replace a waiting one; a fix is published at once
+/// and carries the newest reading, so a heading never delays or reorders a fix). Heading
+/// updates run while location runs and the app is in the foreground. A run of unusable
+/// readings keeps the last direction for `headingUnusableGrace`, then the heading is nil; it
+/// is nil at once when the device has none, when location is refused and when the engine
+/// stops.
 ///
 /// Organizer mode: `unlockOrganizer(code:)` derives `OrganizerCredentials` and compares their
 /// public key with the configured one; the code is then kept in the stored state until
@@ -198,6 +212,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// completes at most `AnnouncementStore.defaultCapacity` announcements (one fetch filling
     /// the store); this holds two such bursts plus a ping from every sender tracked.
     static let eventsBufferSize = 2 * AnnouncementStore.defaultCapacity + pingSendersTracked
+    /// Heading changes reach `me` at most this often; a fix never waits for it.
+    static let headingPublishInterval: TimeInterval = 0.1
+    /// Only unusable compass readings for this long: the heading becomes nil.
+    static let headingUnusableGrace: TimeInterval = 5
     /// The timer may send this fraction of an interval early: it runs on the uptime clock
     /// while sends are timed on the wall clock, and the two drift apart slightly.
     private static let timerSlackFraction = 0.1
@@ -304,6 +322,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// Organizer mode was unlocked or locked while the store could not be read: that choice
     /// wins over the stored code once it is read.
     private var organizerChangedWhileUnreadable = false
+    /// While a batch of announcements is taken in: `noteCompleted` leaves the save to the end
+    /// of the batch and sets `notifiedUnsaved` instead.
+    private var savingNotifiedLater = false
+    private var notifiedUnsaved = false
     /// The job that removes the next announcement from `announcements` at its expiry.
     private var announcementExpiryWork: MeshScheduledWork?
     private var announcementExpiryGeneration: UInt64 = 0
@@ -314,6 +336,21 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// The later copies of announcements this phone sent, by an ID of their own.
     private var pendingAnnouncementCopies: [UInt64: MeshScheduledWork] = [:]
     private var nextAnnouncementCopyID: UInt64 = 0
+    /// The heading `selfState` shows once the next publish is allowed: the last usable reading,
+    /// or nil.
+    private var headingTarget: HeadingReading?
+    /// When `me` last published (wall clock).
+    private var lastSelfPublishAt: Date?
+    /// The publish of a heading change that came less than `headingPublishInterval` after
+    /// the last one.
+    private var headingPublishWork: MeshScheduledWork?
+    private var headingPublishGeneration: UInt64 = 0
+    /// Since the first of a run of unusable readings; nil after a usable one.
+    private var headingUnusableSince: Date?
+    private var headingUnusableWork: MeshScheduledWork?
+    private var headingUnusableGeneration: UInt64 = 0
+    /// Values given to `me`. For tests.
+    private var selfPublishCount = 0
 
     // MARK: - Init
 
@@ -455,6 +492,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         sharingFlipWork?.cancel()
         announcementRoundWork?.cancel()
         announcementExpiryWork?.cancel()
+        headingPublishWork?.cancel()
+        headingUnusableWork?.cancel()
         for work in pendingPingCopies.values { work.cancel() }
         for work in pendingAnnouncementCopies.values { work.cancel() }
         if isRunning {
@@ -614,7 +653,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // MARK: Announcements, places and organizer mode
 
     /// Complete, verified announcements valid now, newest first (see the type's documentation).
-    var announcements: AsyncStream<[Announcement]> { announcementsOut.stream() }
+    /// Expired ones are dropped before the stream is made, so its first value is current.
+    var announcements: AsyncStream<[Announcement]> {
+        queue.sync { pruneAnnouncements() }
+        return announcementsOut.stream()
+    }
 
     /// The last places snapshot `VenueSync` fetched; `.empty` before the first and without a
     /// venue service. Kept after `stop()`.
@@ -700,6 +743,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         queue.sync { selfState }
     }
 
+    /// How many values `me` has been given since init.
+    func currentSelfPublishCount() -> Int {
+        queue.sync { selfPublishCount }
+    }
+
     func currentDiagnostics() -> Diagnostics {
         queue.sync { diagnosticsValue }
     }
@@ -758,7 +806,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     }
 
     func currentAnnouncements() -> [Announcement] {
-        queue.sync { publishedAnnouncements }
+        queue.sync {
+            pruneAnnouncements()
+            return publishedAnnouncements
+        }
     }
 
     /// Runs one re-send round now, as the round timer would. Returns whether it sent anything.
@@ -817,6 +868,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         sharingFlipWork = nil
         courierReachableInRun = false
         lastHelloRepeatAt = clock.now()
+        location.setHeadingActive(environment.isAppActive)
         location.start()
         mesh.start()
         courier?.start()
@@ -863,8 +915,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         crowdReporter?.stop()
         venueSync?.stop()
         readyLinks.removeAll()
+        // Heading updates stopped with location: a direction kept now would go stale.
+        forgetHeading()
+        applyHeadingTarget()
         nearbyPhoneCount = 0
         armSharingFlipJob()
+        pruneAnnouncements()
         appendLog("stopped")
         publishStatus()
         refreshDiagnostics()
@@ -1323,35 +1379,130 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             if selfState.updatedAt == nil {
                 appendLog("first location fix")
             }
-            selfState = Self.selfState(fix: fix, heading: selfState.headingDegrees)
-            meOut.update(selfState)
+            // Never held back: it carries the newest heading, so a waiting one goes with it.
+            selfState = Self.selfState(fix: fix, heading: headingTarget)
+            publishSelf()
             if !sendPositionIfDue(.locationFix) {
                 publishMoveToInternetIfDue()
             }
             feedCrowdFix()
-        case .heading(let heading):
-            selfState = SelfState(
-                coordinate: selfState.coordinate,
-                accuracyMeters: selfState.accuracyMeters,
-                headingDegrees: heading,
-                updatedAt: selfState.updatedAt
-            )
-            meOut.update(selfState)
+        case .heading(let reading):
+            noteHeading(reading)
+        case .headingUnavailable:
+            // A reading in flight at `stop()` must not bring a stale heading back.
+            guard isRunning else { return }
+            forgetHeading()
+            publishHeadingWhenAllowed()
         case .authorization(let authorization):
             updateLocationPermission(Self.permission(authorization))
-            if authorization == .denied || authorization == .restricted, selfState.coordinate != nil {
-                // Positions stop carrying the old fix (`usableFix`); the own view drops it too.
-                selfState = SelfState(headingDegrees: selfState.headingDegrees)
-                meOut.update(selfState)
+            if authorization == .denied || authorization == .restricted {
+                // Positions stop carrying the old fix (`usableFix`); the own view drops it,
+                // and the heading, too.
+                forgetHeading()
+                if selfState != SelfState() {
+                    selfState = SelfState()
+                    publishSelf()
+                }
             }
             publishStatus()
         }
+    }
+
+    // MARK: - Heading (queue)
+
+    /// A compass reading. A usable one becomes the heading to show (published when allowed);
+    /// an unusable one starts the `headingUnusableGrace` wait, unless one is running or there
+    /// is no heading to lose. Ignored while location is refused and while stopped (a reading
+    /// still in flight at `stop()` must not bring a stale heading back).
+    private func noteHeading(_ reading: HeadingReading?) {
+        guard isRunning, locationPermission != .denied else { return }
+        if let reading {
+            cancelHeadingUnusableWait()
+            headingTarget = reading
+            publishHeadingWhenAllowed()
+            return
+        }
+        guard headingTarget != nil, headingUnusableSince == nil else { return }
+        headingUnusableSince = clock.now()
+        let generation = headingUnusableGeneration
+        headingUnusableWork = scheduler.schedule(after: Self.headingUnusableGrace) { [weak self] in
+            self?.hop { $0.headingUnusableWaitEnded(generation: generation) }
+        }
+    }
+
+    private func headingUnusableWaitEnded(generation: UInt64) {
+        guard generation == headingUnusableGeneration, headingUnusableSince != nil else { return }
+        forgetHeading()
+        publishHeadingWhenAllowed()
+    }
+
+    private func cancelHeadingUnusableWait() {
+        headingUnusableWork?.cancel()
+        headingUnusableWork = nil
+        headingUnusableSince = nil
+        headingUnusableGeneration &+= 1
+    }
+
+    /// No heading from now on, until a usable reading comes. Publishes nothing by itself.
+    private func forgetHeading() {
+        cancelHeadingUnusableWait()
+        headingTarget = nil
+    }
+
+    /// Publishes `headingTarget` now when `me` last published at least
+    /// `headingPublishInterval` ago (or the wall clock went back); otherwise once that much
+    /// time has passed, with whatever the target is then. One waiting publish at most.
+    private func publishHeadingWhenAllowed() {
+        if let last = lastSelfPublishAt {
+            let elapsed = clock.now().timeIntervalSince(last)
+            if elapsed >= 0, elapsed < Self.headingPublishInterval {
+                guard headingPublishWork == nil else { return }
+                let generation = headingPublishGeneration
+                headingPublishWork = scheduler.schedule(after: Self.headingPublishInterval - elapsed) { [weak self] in
+                    self?.hop { $0.headingPublishFired(generation: generation) }
+                }
+                return
+            }
+        }
+        applyHeadingTarget()
+    }
+
+    private func headingPublishFired(generation: UInt64) {
+        guard generation == headingPublishGeneration else { return }
+        headingPublishWork = nil
+        applyHeadingTarget()
+    }
+
+    /// Puts `headingTarget` into `selfState` and publishes it if that changed anything.
+    private func applyHeadingTarget() {
+        let next = SelfState(
+            coordinate: selfState.coordinate,
+            accuracyMeters: selfState.accuracyMeters,
+            headingDegrees: headingTarget?.degrees,
+            updatedAt: selfState.updatedAt,
+            headingAccuracyDegrees: headingTarget?.accuracyDegrees
+        )
+        guard next != selfState else { return }
+        selfState = next
+        publishSelf()
+    }
+
+    /// Gives `selfState` to `me`. Every caller has put the newest heading into it, so a
+    /// waiting heading publish is dropped.
+    private func publishSelf() {
+        headingPublishWork?.cancel()
+        headingPublishWork = nil
+        headingPublishGeneration &+= 1
+        meOut.update(selfState)
+        lastSelfPublishAt = clock.now()
+        selfPublishCount += 1
     }
 
     private func handleLifecycle(_ event: AppLifecycleEvent) {
         switch event {
         case .didBecomeActive:
             appendLog("app became active")
+            location.setHeadingActive(true)
             reloadStoreIfUnavailable(trigger: "app became active")
             if !isRunning {
                 // The flip job runs on the uptime clock, which stops while the phone sleeps:
@@ -1365,6 +1516,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             armAnnouncementExpiry()
         case .didEnterBackground:
             appendLog("app entered background")
+            location.setHeadingActive(false)
         }
     }
 
@@ -1551,21 +1703,21 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         var sent: Announcement?
         let key = organizer.verifyingKey
-        for raw in parts {
-            guard let part = AnnouncementCodec.decodePart(raw, key: key) else { continue }
+        let signed = parts.compactMap { AnnouncementCodec.decodePart($0, key: key) }
+        for part in signed {
             if case .completed(let announcement) = announcementStore.accept(part, now: now) {
                 sent = announcement
             }
         }
         publishAnnouncements()
         appendLog("announcement sent: \(parts.count) parts")
-        sendAnnouncementParts(parts, to: .all)
+        sendAnnouncementParts(signed, to: .all)
         let generation = runGeneration
         for delay in Self.announcementCopyDelays {
             nextAnnouncementCopyID &+= 1
             let copyID = nextAnnouncementCopyID
             pendingAnnouncementCopies[copyID] = scheduler.schedule(after: delay) { [weak self] in
-                self?.hop { $0.sendAnnouncementCopy(copyID, parts: parts, generation: generation) }
+                self?.hop { $0.sendAnnouncementCopy(copyID, parts: signed, generation: generation) }
             }
         }
         venueSync?.uploadAnnouncement(parts: parts)
@@ -1579,7 +1731,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     }
 
     /// A later copy of an announcement this phone sent: only in the run it was sent in.
-    private func sendAnnouncementCopy(_ copyID: UInt64, parts: [Data], generation: UInt64) {
+    private func sendAnnouncementCopy(_ copyID: UInt64, parts: [AnnouncementPart], generation: UInt64) {
         guard pendingAnnouncementCopies.removeValue(forKey: copyID) != nil,
               isRunning, generation == runGeneration else { return }
         sendAnnouncementParts(parts, to: .all)
@@ -1588,39 +1740,42 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // MARK: - Announcements (queue)
 
     /// Verifies one part with the configured key and offers it to the store. A part that
-    /// completes an announcement goes to `noteCompleted` (the event, at most once per install).
-    /// Returns whether the part was new (kept, or completing).
+    /// verifies is held as seen by the mesh until it expires (rule 4a), so no neighbour's copy
+    /// of it comes through again. A part that completes an announcement goes to
+    /// `noteCompleted` (the event, at most once per install). Returns the part when it was
+    /// new (kept, or completing).
     @discardableResult
-    private func acceptAnnouncementPart(_ bytes: Data, now: Date) -> Bool {
+    private func acceptAnnouncementPart(_ bytes: Data, now: Date) -> AnnouncementPart? {
         guard let organizerKey else {
             announcementCounters.ignoredWithoutKey += 1
-            return false
+            return nil
         }
         guard let part = AnnouncementCodec.decodePart(bytes, key: organizerKey) else {
             announcementCounters.invalid += 1
-            return false
+            return nil
         }
+        mesh.holdAnnouncementContent(bytes, until: part.expiresAt)
         switch announcementStore.accept(part, now: now) {
         case .duplicate:
             announcementCounters.duplicates += 1
-            return false
+            return nil
         case .rejected:
             announcementCounters.rejected += 1
-            return false
+            return nil
         case .stored:
             announcementCounters.stored += 1
-            return true
+            return part
         case .completed(let announcement):
             announcementCounters.completed += 1
             noteCompleted(announcement)
             publishAnnouncements()
-            return true
+            return part
         }
     }
 
     /// Emits `announcementReceived` unless the announcement is in the notified list (reported
-    /// before, or sent by this phone), and adds it there, saving once per new ID. While the
-    /// store cannot be read the stored list is unknown: the event waits
+    /// before, or sent by this phone), and adds it there, saving once per new ID (once per
+    /// batch while `savingNotifiedLater`). While the store cannot be read the stored list is unknown: the event waits
     /// (`releaseHeldAnnouncementEvents`).
     private func noteCompleted(_ announcement: Announcement) {
         guard !persisted.notifiedAnnouncements.contains(where: { $0.id == announcement.id }) else { return }
@@ -1634,7 +1789,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             return
         }
         if rememberNotified(id: announcement.id, expiresAt: announcement.expiresAt, now: clock.now()) {
-            save()
+            if savingNotifiedLater {
+                notifiedUnsaved = true
+            } else {
+                save()
+            }
         }
         emitAnnouncementEvent(announcement)
     }
@@ -1713,10 +1872,19 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// Bluetooth at once.
     private func handleVenueAnnouncements(_ announcements: [[Data]]) {
         let now = clock.now()
-        var fresh: [Data] = []
+        var fresh: [AnnouncementPart] = []
+        // One fetch can complete many announcements: the notified list is saved once, after them.
+        savingNotifiedLater = true
+        defer {
+            savingNotifiedLater = false
+            if notifiedUnsaved {
+                notifiedUnsaved = false
+                save()
+            }
+        }
         for (index, parts) in announcements.enumerated() {
-            for part in parts where acceptAnnouncementPart(part, now: now) {
-                if index < Self.announcementResendLimit {
+            for bytes in parts {
+                if let part = acceptAnnouncementPart(bytes, now: now), index < Self.announcementResendLimit {
                     fresh.append(part)
                 }
             }
@@ -1725,12 +1893,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         sendAnnouncementParts(fresh, to: .all)
     }
 
-    /// Each part in a fresh frame of its own (ttl from the mesh config).
-    private func sendAnnouncementParts(_ parts: [Data], to target: LinkTarget) {
+    /// Each part in a fresh frame of its own (ttl from the mesh config). The mesh holds each
+    /// part as seen until it expires (rule 4a).
+    private func sendAnnouncementParts(_ parts: [AnnouncementPart], to target: LinkTarget) {
         guard isRunning else { return }
         for part in parts {
-            let header = mesh.makeHeader(type: .announcement, payloadLength: part.count)
-            mesh.send(MeshFrame(header: header, payload: part), to: target)
+            let bytes = part.rawValue
+            let header = mesh.makeHeader(type: .announcement, payloadLength: bytes.count)
+            mesh.send(MeshFrame(header: header, payload: bytes), to: target, announcementValidUntil: part.expiresAt)
             announcementCounters.framesSent += 1
         }
     }
@@ -1740,7 +1910,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     @discardableResult
     private func resendAnnouncements(to target: LinkTarget) -> Int {
         guard isRunning else { return 0 }
-        let parts = announcementStore.rawParts(at: clock.now())
+        let parts = announcementStore.signedParts(at: clock.now())
             .prefix(Self.announcementResendLimit)
             .flatMap { $0 }
         sendAnnouncementParts(parts, to: target)
@@ -2026,12 +2196,13 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         return UInt8(min(254, meters.rounded()))
     }
 
-    private static func selfState(fix: LocationFix?, heading: Double?) -> SelfState {
+    private static func selfState(fix: LocationFix?, heading: HeadingReading?) -> SelfState {
         SelfState(
             coordinate: fix?.coordinate,
             accuracyMeters: fix?.accuracyMeters,
-            headingDegrees: heading,
-            updatedAt: fix?.timestamp
+            headingDegrees: heading?.degrees,
+            updatedAt: fix?.timestamp,
+            headingAccuracyDegrees: heading?.accuracyDegrees
         )
     }
 
