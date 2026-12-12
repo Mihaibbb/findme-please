@@ -63,6 +63,7 @@ Cerute în conversație, peste ce spune DESIGN.md. Unde cele două diferă, intr
 | 41 | Anunțuri ale organizatorului către toate telefoanele, prin Bluetooth din telefon în telefon și prin backend. Fiecare anunț e semnat (Ed25519) și verificat de fiecare telefon; cheia publică a organizatorului e în configurarea aplicației. | Anunțuri nesemnate; cheie simetrică comună. | Orice telefon retransmite și afișează anunțul; fără semnătură, oricine ar putea trimite o alarmă falsă. O cheie comună ar fi în fiecare telefon, deci tot falsificabilă. |
 | 42 | Modul de organizator se deblochează cu un cod lung; din el se derivă cheia de semnare și jetonul pentru backend. Organizatorul vede totaluri, celule și locuri, nu persoane. | Un panou cu poziția fiecărui participant. | Pozițiile sunt criptate pe grup și nu ajung la organizator sau la server; un panou cu persoane ar cere urmărirea tuturor. Personalul propriu poate fi văzut printr-un grup obișnuit. |
 | 43 | Pentru test, backend-ul rulează pe Mac-ul de dezvoltare, expus printr-un tunel Cloudflare temporar. | Găzduire permanentă acum. | Alegerea proprietarului. Adresa se schimbă la fiecare pornire; pentru demo trebuie o gazdă stabilă. |
+| 44 | Pentru demo, backend-ul va rula pe o mașină Oracle Cloud, pusă la punct de colegul care a preluat o parte din lucru. | Render, Fly.io, tunel permanent. | Alegerea proprietarului. |
 
 ### Limite cunoscute, acceptate în demo
 

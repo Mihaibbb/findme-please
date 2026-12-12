@@ -15,7 +15,7 @@ Două sesiuni lucrează în paralel din 12 dec 2026 seara. Ca să nu se calce:
 | 3. Ecranele pentru utilizator | sesiunea inițială | în lucru |
 | 4. Ecranele pentru organizator | sesiunea inițială | în lucru |
 | 5. Problemele deschise | sesiunea inițială | în lucru, odată cu pașii 2 și 3 |
-| 6. Găzduirea backend-ului | cine a preluat | de început |
+| 6. Găzduirea backend-ului | cine a preluat | pe o mașină Oracle Cloud, hotărât de proprietar pe 12 dec 2026 |
 | 7. Documente de adus la zi | cine a preluat | de început; `HANDOFF.md` și `TESTS_DEVICE.md` după ce pașii 2–4 ajung în `main` |
 | 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | de început: instalare pe al doilea și al treilea iPhone, apoi criteriile M1 și M2 |
 
@@ -24,7 +24,7 @@ Cine a preluat: nu începe pașii 2–5 cât timp tabelul îi arată „în lucr
 Ce poți face imediat, fără să atingi codul la care se lucrează:
 
 - Instalarea din README pe Mac-ul tău și pe telefonul tău.
-- Pasul 6: imaginea Docker din `backend/Dockerfile` nu a fost construită niciodată; construiește-o, pornește-o local, apoi propune proprietarului o gazdă.
+- Pasul 6: backend-ul va rula pe o mașină Oracle Cloud. Imaginea Docker din `backend/Dockerfile` nu a fost construită niciodată: construiește-o și pornește-o întâi local. Pe mașină: HTTPS în față (aplicația nu acceptă HTTP decât în rețeaua locală), `FF_TRUST_PROXY=1` dacă e în spatele unui proxy, `FF_DATA_FILE` pe un disc care rămâne, și cele două valori de organizator generate cu `node backend/tools/organizer-keys.js --new`. Adresa și cheia publică de organizator intră apoi în `Local.xcconfig` (`FF_BACKEND_URL`, `FF_ORGANIZER_PUBKEY`).
 - Pasul 8: cu două iPhone-uri, testele din `TESTS_DEVICE.md` pentru M1. Cu trei, puntea: un telefon în mod avion cu Bluetooth pornit, al doilea cu semnal lângă el, al treilea departe, cu Bluetooth oprit; al treilea trebuie să-l vadă pe primul cu sursa „prin alt telefon”.
 - Scrie în `TESTS_DEVICE.md` pașii pentru internet, punte și „Vino la mine”, pe modelul celor pentru M1.
 
