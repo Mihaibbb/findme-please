@@ -9,3 +9,4 @@ Local.xcconfig
 .reference/
 .claude/
 .swiftpm/
+.worktrees/
