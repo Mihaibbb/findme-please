@@ -775,3 +775,29 @@ Testul trece dacă pașii 2, 3 și 4 trec. Pașii 5–7 sunt informativi.
 ## Ce urmează în acest document
 
 Raportarea aglomerației prin Bluetooth, de la telefoane fără semnal, nu există încă (vezi `docs/LATER.md`), deci nu are teste. Ce se adaugă în aplicație după acest moment primește teste noi în acest document.
+
+## Regia pe Mac
+
+Regia (`Tools/regie`, vezi `Tools/regie/README.md`) e o fereastră pe Mac care trimite anunțuri semnate și schimbări de program prin Bluetooth. Testul arată că ele ajung din telefon în telefon, fără internet, și că un anunț fals nu apare.
+
+**Dispozitive:** 3.
+
+- **Mac-ul**, cu Regia: `cd Tools/regie && swift run regie`, pornită din Terminal. Codul de organizator se scrie în câmpul ferestrei (nu în terminal, nu într-un fișier). Cu `FF_ORGANIZER_PUBKEY` setată, un cod greșit e refuzat chiar acolo.
+- **Telefonul A**, lângă Mac: mod avion, Bluetooth pornit, aplicația deschisă, într-un grup.
+- **Telefonul B**, departe de Mac (în altă cameră, unde nu-l aude), dar la 3–5 m de A: mod avion, Bluetooth pornit, aplicația deschisă, într-un grup. Ambele telefoane au cheia publică reală.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pornești Regia și scrii codul | Banda de sus: **Bluetooth: pornit**, **Organizator: deblocat**. După câteva zeci de secunde **Telefoane legate acum: 1** (A). B nu trebuie să fie legat de Mac |
+| 2 | **Vreme rea, adăpostiți-vă**, apoi **Trimite** | În Regie, sub buton: **Trimis la …**; în **Trimise** apare rândul, **valabil până la …**. Pe A, apoi pe B: banner și vibrație, textul „Vine o furtună. …”, iar în **Mai multe** → **Anunțuri** anunțul. Notează în cât timp ajunge pe B |
+| 3 | Pe A și pe B: **Mai multe** → **Program** | **Programul se actualizează singur, și fără internet.** Corina Val e la **21:15–22:30**, pe Scena Principală |
+| 4 | În Regie, la **Program**: alegi **Corina Val**, bifezi **Ora nouă**, scrii `23:30`, **Pune în mesaj**, apoi **Trimite** | În compunere, rândul gri, blocat: `@p1;a03;2330;-`, iar dedesubt „Corina Val începe la 23:30, nu la 21:15. Scena Principală.” În **Trimise**, rândul are semnul **program**. În Regie, Corina Val trece la 23:30–00:45, cu **înainte la 21:15** |
+| 5 | Pe A și pe B: pagina **Program** | Corina Val la **23:30–00:45**, cu **înainte la 21:15** și **Actualizat la …**. Bannerul și lista **Anunțuri** arată doar textul pentru om, niciodată rândul `@p1;…` |
+| 6 | În Regie: **DJ Faleză** → **Anulat** → **Pune în mesaj** → **Trimite**; apoi **Orchestra Farului** → **Ora nouă** `21:00` și **Altă scenă: Scena Plajă** → **Pune în mesaj** → **Trimite** | Pe A și pe B, în **Program**: DJ Faleză **Anulat**; Orchestra Farului pe Scena Plajă la 21:00–22:15, cu **mutat de pe Scena Principală** |
+| 7 | În Regie: **Control-Option-Command-F** (sau punctul gri mic din colțul din dreapta jos) → **Trimite anunțul fals** | În **Trimise** apare un rând **Urgent** cu semnul **fals (trebuie respins)**. Pe A și pe B, 2 minute: **nu apare nimic** — niciun banner, nicio vibrație, nimic nou în **Anunțuri**, **Program** neschimbat |
+| 8 | Imediat după, un anunț adevărat: **Informare generală** → **Trimite** | Pe A și pe B apare „Apa potabilă e gratuită …”. Arată că telefoanele ascultau la pasul 7 și că anunțul fals nu a stricat trimiterea |
+| 9 | Închizi fereastra Regiei | În Terminal, comanda se termină. `pgrep -fl regie` nu mai arată nimic |
+
+Testul trece dacă pașii 2, 5, 6, 7 și 8 trec. Pe B, totul trebuie să ajungă doar prin A: dacă în Regie **Telefoane legate acum** ajunge la 2, B aude Mac-ul direct; mută-l mai departe.
+
+Ce îmi trimiți: timpii de la pașii 2 și 5 (pe A și pe B), capturi ale paginii **Program** de pe B după pasul 6 și ale listei **Anunțuri** după pasul 8. Fără coduri sau chei.
