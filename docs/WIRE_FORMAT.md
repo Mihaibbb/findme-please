@@ -319,7 +319,7 @@ The same member clearing it one millisecond later:
 
 ## 14. Drop Sync
 
-At a moment chosen by the organizer or by a DJ the organizer allowed, every phone lights up together: full-screen colour, torch, a vibration (DECISIONS 70 and 71). Three frame types, none with a `GroupTag`, none encrypted, none ever published or bridged to the internet: anyone may read a drop, and only the organizer or a DJ holding a pass can sign one. A phone of an older build drops these types as unknown and does not relay them.
+At a moment chosen by the organizer or by a DJ the organizer allowed, every phone lights up together: full-screen colour, torch, a vibration (DECISIONS 70 and 71). Three frame types, none with a `GroupTag`, none encrypted, none ever published or bridged to the internet: anyone may read a drop, and only the organizer or a DJ holding a pass can sign one. A phone of an older build drops these types as unknown and does not relay them. The type numbers collide with nothing: `0x13` is reserved for precision finding, `0x14` is the meeting point (section 13), `0x15` and `0x20` are taken on other branches, `0x30` is the announcement.
 
 | Type | Name | Payload | Frame size | Relayed |
 | --- | --- | --- | --- | --- |
@@ -327,7 +327,7 @@ At a moment chosen by the organizer or by a DJ the organizer allowed, every phon
 | `0x32` | `dropPass` | one DJ pass, signed by the organizer | 128–152 | Yes, unless the same pass was already seen (content key, as rule 4a) |
 | `0x33` | `timeSync` | one clock request or reply | 56 | Never: sent with `ttl = 0`; a copy with another `ttl` is neither relayed nor used |
 
-Both are relayed like any accepted frame (rules 1 to 4), whether or not the relaying phone can verify them, with the TTL headroom Bitchat gives urgent posts. Their content keys are built as in rule 4a, with the marker types `0xB1` (drop) and `0xB2` (pass) instead of `0xB0`.
+`0x31` and `0x32` are relayed like any accepted frame (rules 1 to 4), whether or not the relaying phone can verify them, with the TTL headroom Bitchat gives urgent posts. Both have a content key as in rule 4a (DECISIONS 72): the frame kind (drop or pass) and the first 12 bytes of SHA-256(payload), whoever sent the frame and whenever. A drop or pass not seen before counts as seen for 300 s; once its signature has verified, the phone holds the key until the drop **ends** (`fireAt` + duration), or until the pass's `validUntil`. A copy sent again in a fresh frame inside that time is neither delivered nor relayed, so the copies every 0.5 s and the re-sends to each new neighbour never flood the mesh again. A forged variant of a real drop has another payload, so another key, and cannot shadow it. The key is held even when the drop is refused later (too close to another, no room): the bytes are genuine.
 
 ### Drop (`0x31`), 105–145 bytes
 
