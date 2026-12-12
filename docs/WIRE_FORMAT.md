@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 56) and section 14 the seek notice (DECISIONS 57). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 56) and section 14 the seek notice (DECISIONS 58); section 15 describes joining a group by bringing two phones together (DECISIONS 61). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -31,6 +31,7 @@ Header size: 22. Maximum frame size for any type: **180** (enforced by a unit te
 | `0x12` | `ping` | `GroupTag` + sealed box | 75 | Yes |
 | `0x14` | `meetingPoint` | `GroupTag` + sealed box (section 13) | 85–117 | Yes |
 | `0x15` | `seek` | `GroupTag` + sealed box (section 14) | 80 | Yes |
+| `0x20` | `pairing` | one pairing packet (section 15), no `GroupTag`, not sealed with a group key | 58–157 | Never. Link-local. Sent with `ttl = 0`. |
 | `0x30` | `announcement` | one signed announcement part (section 11), no `GroupTag` | 104–180 | Yes, unless the same part was already seen (rule 4a) |
 
 Group payload layout (`0x10`–`0x12`, `0x14`):
@@ -268,6 +269,7 @@ The announcement frame and announcements over the internet are implemented (sect
 | --- | --- |
 | Crowd reports over Bluetooth | Not designed. Without it, a place with no signal is not counted. See LATER.md. |
 | Meeting point in the app | The engine sends, receives, relays and stores it (section 13); the screens are the app's part. |
+| Pairing in the engine and the app | The packet codec and the state machine exist (section 15), but the engine does not send, receive or route `0x20` frames yet and the app has no screens for it. |
 
 ## 13. Meeting point
 
@@ -354,4 +356,89 @@ The frame is 80 bytes. A member who is not `to` ignores the packet after decrypt
 - **Group acceptance.** The seek frame is an ordinary group frame: rule 6 of section 6 applies to it per sending member, as for a ping. Neither sharing nor a pause is checked: a paused user receives, may acknowledge and may start a search.
 - **Trust.** The group key is shared, so any member can build a packet in another's name (DECISIONS, known limits); the packet only requests a notification and carries no coordinate.
 - **Logging.** The log says "seeking started", "seek received", "seek acknowledged", "seek seen", "seeking stopped"; never a member ID or a nonce. Counters are numbers only.
+
+## 15. Pairing: joining by bringing two phones together
+
+Until now the group key travelled only inside a QR code (section 8). This adds a second, explicit path for it: two phones with the app open, held together, find each other over Bluetooth; both people are asked and compare four digits; on two confirmations the inviter's invite text travels, encrypted, to the other phone. NFC is not used: NameDrop is not open to apps, and Core NFC cannot talk phone to phone.
+
+### Frame
+
+Frame type `0x20`, `pairing`. The payload is exactly one pairing packet (below), at most 158 bytes, so a frame is 58 to 157 bytes. The frame is link-local: it is sent with `ttl = 0`, a receiver never relays it, and it is never published or bridged as an internet packet (section 7). It is not sealed with a group key, because the joiner has none; everything secret in it is protected by the keys derived below. The frame's `senderID` is not an identity and is not used; the engine ties packets and proximity readings to the radio link they came from.
+
+### Roles and modes
+
+- **Inviter**: this phone is in a group and the person opened "Adaugă prin apropiere".
+- **Joiner**: the person opened "Intră prin apropiere". The phone may or may not be in a group; if it is, the engine leaves it before joining the new one, and the screen has said so.
+
+Both are explicit, foreground-only modes that end by themselves 60 s after they were opened. A phone that is not in its mode sends nothing and ignores every `0x20` frame.
+
+### Packet
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 1 | `kind` | 1 `hello`, 2 `reveal`, 3 `confirm`, 4 `invite`, 5 `cancel`, 6 `ack` |
+| 2 | 1 | `role` | Of the sender: 1 inviter, 2 joiner. An `invite` is only from the inviter and an `ack` only from the joiner. |
+
+Then, by kind:
+
+| Kind | Body | Size of packet |
+| --- | --- | --- |
+| `hello` | `commitment` (32) ‖ `nameLength` (1, 0–24) ‖ `name` (UTF-8) | 36–60 |
+| `reveal` | `session` (8) ‖ `publicKey` (32, X25519) ‖ `nonce` (16) | 59 |
+| `confirm` | `session` (8) ‖ `mac` (32) | 43 |
+| `invite` | `session` (8) ‖ ChaChaPoly combined box: nonce (12) ‖ ciphertext (1–96) ‖ tag (16) | 40–135 |
+| `cancel` | `session` (8) ‖ `reason` (1) ‖ `mac` (32, all zero while the keys do not exist yet) | 44 |
+| `ack` | `session` (8) ‖ `mac` (32) | 43 |
+
+`reason`: 0 cancelled, 1 code mismatch, 2 timed out, 3 busy (several candidates), 4 failed, 5 moved away.
+
+The name is a label for the screen: UTF-8, at most 24 bytes, no control characters, line or paragraph separators, format or private-use characters or bidirectional marks, no white space at either end, cut at a character boundary (the same rule as the label of section 13, with 24 bytes). A receiver rejects a packet whose name breaks any of this, whose length byte does not match, or whose kind, role, reason or size is not exactly as above. A packet that does not decode is dropped without a reply.
+
+Test vector, joiner hello with commitment `000102…1f` and name `Ana`:
+
+```
+01 01 02 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 03 416e61
+```
+
+### Cryptography
+
+CryptoKit only. Every label below starts with `friendfinder/v1/pairing`; `‖` is concatenation; `role` is the byte 1 or 2. Each phone makes a fresh ephemeral X25519 key and a fresh random 16-byte `nonce` for every attempt and never reuses them after a `reveal` went out. A `side` is `publicKey ‖ nonce ‖ nameLength ‖ name`.
+
+| Value | Derivation |
+| --- | --- |
+| `commitment` | `SHA256("…/commit" ‖ role ‖ side)` |
+| `session` | first 8 bytes of `SHA256("…/session" ‖ inviterCommitment ‖ joinerCommitment)` |
+| `transcript` | `SHA256("…/transcript" ‖ 0x01 ‖ inviter side ‖ joiner side)`: both keys, both nonces, both names, in role order, so both phones compute the same bytes |
+| code | first 4 bytes of `SHA256("…/code" ‖ transcript)` as a big-endian integer, modulo 10 000, written with four digits |
+| secret | X25519 of this phone's private key and the other's public key. An all-zero result (a low-order key) is refused. |
+| `confirmKey`, `inviteKey` | `HKDF<SHA256>(secret, salt: inviterNonce ‖ joinerNonce, info: "…/confirm-key" ‖ transcript, 32)` and the same with `"…/invite-key"` |
+| `mac` | `HMAC-SHA256(confirmKey, "…/<confirm|ack|cancel>" ‖ role ‖ extra ‖ transcript)`; `extra` is the `reason` byte for a cancel and empty otherwise. The role is the sender's, so a phone cannot play the other's packet back at it. |
+| invite box | ChaChaPoly under `inviteKey`, a random 12-byte nonce, plaintext the invite text of section 8 (`ffk1:…`, at most 96 bytes), authenticated data `0x01 0x04 0x01 ‖ session ‖ transcript` |
+
+The info strings carry the purpose and the transcript on top of the plain `friendfinder/v1/pairing` prefix: a key made for one purpose or one exchange cannot be valid for another.
+
+### Procedure
+
+1. **hello (beacon).** Each phone in its mode sends a `hello` with its role, its name and its commitment, to every link, every second. The key and the nonce are not in it.
+2. **Candidates and proximity.** A candidate is a peer whose `hello` of the opposite role was heard in the last 5 s. The engine feeds the state machine a proximity reading per link. **Near** means: a fresh (at most 3 s old) UWB distance of at most 0.3 m; and only when there is no fresh UWB reading, a signal strength of at least −45 dBm that has held, without a weaker reading or a gap, for 1 s. A candidate that has been the only near candidate for a further 0.5 s is answered. If a second candidate is near, even for an instant, before that, the attempt ends as `severalNearby`, nothing is revealed, and the people are asked to step away from others. Readings of 127 dBm (unavailable), non-finite or negative distances count for nothing.
+3. **reveal.** The phone locks on that candidate and sends it `reveal` (key and nonce), under the `session` of the two commitments. It sends it again every second until the other's `confirm` arrives. The receiver accepts a `reveal` only if its commitment, recomputed from the `hello` it heard, matches. Other candidates are ignored from then on. If the other's reveal does not arrive within 6 s, or an unauthenticated `cancel` arrives, the phone forgets the candidate, ignores it for 10 s and starts over **with a new key and nonce**.
+4. **code.** With both reveals each phone knows the `transcript`, the code and the keys. It shows the code, with the other phone's name, only while the other phone is near; it hides it when the phone is not near, and the attempt ends as `movedAway` after 3 s without being near. After the person confirmed, nearness no longer matters.
+5. **confirm.** Each person looks at the OTHER phone, in the other person's hand, and taps "E același cod" only if it shows the same four digits. The phone then sends `confirm` (a `mac`) every second. A person who sees different digits taps "Nu e același cod": the phone sends `cancel` with reason 1 and ends. Nothing else is sent without a valid `confirm`.
+6. **invite.** The inviter sends `invite` only when its own person confirmed AND it holds the joiner's valid `confirm`. The joiner opens it only when its own person confirmed AND it holds the inviter's valid `confirm`; the box must open under `inviteKey` with this header and transcript, and the text must be a valid invite (section 8), else the attempt ends as a protocol error. The joiner answers `ack`, a `mac` over the transcript, and repeats it for 3 s; the inviter repeats the `invite` every second until the `ack` arrives and then ends as done. The inviter learns the name the joiner gave and nothing else.
+7. **cancel.** A `cancel` is sent when a person cancels, on a timeout, on `severalNearby`, on `movedAway`, on a rejected code. Once the keys exist it carries a `mac` and is believed only if the `mac` is valid; before they exist it cannot be authenticated, so it only makes the receiver start over (step 3).
+
+Everything that does not belong is ignored, not fatal: a packet that does not decode, one with another `session`, one that does not fit the state, one with a bad `mac` or a box that does not open. A nearby phone therefore cannot end an attempt by injecting packets; the attempt ends by its own 60 s at the latest, and no invite has been sent or opened.
+
+### Why 4 digits are enough, and what an attacker can do
+
+The code is a short authentication string. Its job is not to hide anything: it lets two people check, by eye, that both phones used the same keys, so that no one in between swapped them.
+
+- **One guess.** A man in the middle must give each phone his own key. For the two codes to agree he needs luck: 1 in 10 000 per attempt. The commitment is what makes it only luck. Without it (keys and nonces sent in the clear in the first message) an attacker who sees both hellos could try about a hundred keys offline until the codes agree and then always succeed, however many digits there were. With it, each phone fixes its key and nonce before it sees the other's, so the code each side shows depends on a value the attacker did not know when he had to fix his own.
+- **Online, and watched.** Each attempt is one online guess at a phone-to-phone exchange that both people are looking at. A failed guess shows two different codes to people who are asked to compare them and who then cancel. An attempt that succeeded by luck is not repeatable: the code, the keys and the nonces are new for every attempt, and an attacker cannot re-roll inside one attempt (the code is fixed once both reveals are in; a forged cancel before that only makes the phone start over with a new key, and shows no code).
+- **Replay.** Every attempt uses fresh keys and nonces, the `session` and the transcript are in every `mac` and in the invite's authenticated data, so a captured exchange, or any packet of it, is useless in another attempt.
+- **What an attacker within Bluetooth range can do.** Read the hellos (names, commitments), the reveals (public keys, nonces) and every other packet: none gives the key, and the invite is sealed. Relay packets unchanged between the phones: harmless, the codes agree and the exchange is the honest one. Jam, or inject packets: this only ends the attempt, never makes it succeed. Fake nearness: the signal strength can be faked, which is why it is only a weak filter and the code is the real check. Send hellos under any name: the name is a label, not proof of who holds the phone. Hold a phone next to a person and be added, if that person confirms without comparing: the check protects the channel, not the choice of whom to add.
+- **What it cannot do.** Obtain the group key without the inviter's person confirming a code that the attacker's phone displayed, which is the same person who was asked to check the phone in the other hand; read an invite sent to someone else; make a joiner open an invite that the inviter's phone did not seal for this attempt.
+
+Known limits of this path (DECISIONS 61): the people confirm, not the group; any member can add by this path as by QR; the inviter cannot be sure the key arrived (an `ack` can be lost); nearness by signal strength is weak and UWB nearness has no token exchange defined here yet; CryptoKit keys cannot be erased from memory, only dropped.
 
