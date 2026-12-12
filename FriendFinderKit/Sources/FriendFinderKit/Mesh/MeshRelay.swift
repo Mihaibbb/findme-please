@@ -508,6 +508,10 @@ final class MeshRelay: @unchecked Sendable {
             isDirectedFragment: false,
             isHandshake: false,
             isAnnounce: false,
+            // Drop Sync clock exchanges are link-local, whatever ttl a sender claims.
+            isRequestSync: frame.header.type == .timeSync,
+            // Drops and DJ passes are time-critical: the TTL headroom of urgent posts.
+            isUrgentBoardPost: frame.header.type == .drop || frame.header.type == .dropPass,
             degree: degree,
             highDegreeThreshold: config.highDegreeThreshold,
             config: config

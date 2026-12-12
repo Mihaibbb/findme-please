@@ -15,7 +15,7 @@ enum CourierFixture {
         case .position: return 52
         case .profile: return 48
         case .ping: return 45
-        case .announcement: return 0
+        case .announcement, .drop, .dropPass, .timeSync: return 0
         }
     }
 

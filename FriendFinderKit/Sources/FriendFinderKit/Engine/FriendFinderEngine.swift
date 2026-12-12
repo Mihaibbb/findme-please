@@ -109,6 +109,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var announcementJitter: @Sendable () -> TimeInterval = {
             TimeInterval.random(in: 0...FriendFinderEngine.announcementResendJitter)
         }
+        /// Where Drop Sync keeps the DJ code (FriendFinderEngine+Drop.swift).
+        var dropAccessStore: any DropAccessStore = KeychainDropAccessStore()
+        /// Whether Drop Sync asks its neighbours for their time (clock correction). Off by
+        /// default so unit tests see no extra traffic; `FriendFinderFactory` turns it on.
+        var dropClockSync = false
     }
 
     /// Group-level fate of the frames handed to `ingest`. For tests and diagnostics.
@@ -250,6 +255,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let organizerKey: OrganizerPublicKey?
     private let announcementJitter: @Sendable () -> TimeInterval
     private let mesh: MeshRelay
+    /// Drop Sync state and rules (FriendFinderEngine+Drop.swift). Has its own queue.
+    let dropSync: DropSyncHub
     private let tickTimer: RepeatingTick
     private let queue = DispatchQueue(label: "app.findme.FriendFinderKit.engine")
 
@@ -399,7 +406,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             interval: effective.internetSendInterval,
             moveThresholdMeters: effective.internetMoveThresholdMeters
         )
-        self.mesh = MeshRelay(link: dependencies.link, clock: dependencies.clock, scheduler: dependencies.scheduler)
+        let mesh = MeshRelay(link: dependencies.link, clock: dependencies.clock, scheduler: dependencies.scheduler)
+        self.mesh = mesh
+        self.dropSync = DropSyncHub(
+            sender: mesh,
+            clock: dependencies.clock,
+            scheduler: dependencies.scheduler,
+            organizerKey: effective.organizerPublicKeyHex.flatMap { OrganizerPublicKey(hex: $0) },
+            store: dependencies.dropAccessStore,
+            clockSyncEnabled: dependencies.dropClockSync
+        )
         self.tickTimer = RepeatingTick(scheduler: dependencies.scheduler)
 
         let loaded = dependencies.store.load()
@@ -1213,6 +1229,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             acceptAnnouncementPart(received.frame.payload, now: received.receivedAt)
             return
         }
+        // Drop Sync frames have no group and are never bridged to the internet.
+        if received.frame.header.type.isDropSync {
+            dropSync.receive(received.frame, at: received.receivedAt, link: received.link)
+            return
+        }
         courier?.offerForBridge(received.frame)
         ingest(received.frame, source: .bluetooth, at: received.receivedAt)
     }
@@ -1334,6 +1355,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 }
                 // Announcements need no group: every phone passes them on.
                 resendAnnouncements(to: .only(linkID))
+                // Drops that have not fired yet, with their passes.
+                dropSync.neighbourReady(linkID)
             }
         case .gone(let linkID):
             guard readyLinks.removeValue(forKey: linkID) != nil else { return }
@@ -1680,6 +1703,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             throw VenueError.notOrganizer
         }
         return token
+    }
+
+    /// The unlocked organizer credentials, for Drop Sync (FriendFinderEngine+Drop.swift).
+    /// Any queue but the engine's.
+    func organizerCredentialsForDrops() -> OrganizerCredentials? {
+        queue.sync { organizer }
     }
 
     private func sendAnnouncementOnQueue(text: String, kind: AnnouncementKind, validMinutes: Int) throws -> Announcement {

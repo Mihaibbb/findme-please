@@ -48,6 +48,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.appBecameActive() }
         }
+        // Drop Sync: countdown and light overlay, DJ screen (Sources/DropSync).
+        .dropSync(finder: model.finder)
     }
 
     @ViewBuilder
