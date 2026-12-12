@@ -569,7 +569,12 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
                 id: closeID, name: "Vlad",
                 coordinate: Coordinate(latitude: me.latitude + 0.00003, longitude: me.longitude),
                 updatedAt: now.addingTimeInterval(-3), source: .bluetooth,
-                battery: 60, accuracyMeters: 6, isPaused: false
+                battery: 60, accuracyMeters: 6, isPaused: false,
+                // Vlad is heard directly and the signal says he is next to me: a band, as on a phone.
+                proximity: FriendProximity(
+                    band: .touching, estimatedMeters: 0.8, lowerMeters: 0.4, upperMeters: 1.5, updatedAt: now.addingTimeInterval(-1)
+                ),
+                isHeardDirectly: true
             ),
             FriendState(
                 id: pausedID, name: "Maria", coordinate: nil,

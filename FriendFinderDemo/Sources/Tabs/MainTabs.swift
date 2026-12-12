@@ -32,6 +32,7 @@ struct MainTabs: View {
                 .tabItem { Label(Strings.tabProfile, systemImage: "person.crop.circle") }
                 .tag(AppTab.profile)
         }
+        .environment(\.myPositionNote, model.myPositionNote)
         .diagnosticsSheet(model)
         .venue3DCover(model: model)
         .meetingPointSheet(model)

@@ -121,7 +121,11 @@ struct CompassScreen: View {
         } else {
             // No GPS position on one side: ultra-wideband can still lead the way when it runs.
             PrecisionReader(model: model, friendID: friendID) { precision, range in
-                if let range { preciseOnly(range, name: name) }
+                if let range {
+                    preciseOnly(range, name: name)
+                } else if let proximity = friend.proximity, proximity.band < .near {
+                    bandRing(proximity, name: name, opacity: 1)
+                }
                 precisionNote(precision)
             }
             VStack(spacing: 16) {
@@ -172,6 +176,10 @@ struct CompassScreen: View {
                     opacity: opacity
                 )
             }
+        } else if let proximity = reading.proximity, proximity.band < .near {
+            // No ultra-wideband, but the Bluetooth signal says the friend is within a few metres:
+            // the ring uses the band's estimate, which beats a GPS distance with a wide margin.
+            bandRing(proximity, name: name, opacity: opacity)
         } else if reading.isClose {
             ProximityView(
                 title: Strings.closeByTitle(name: name),
@@ -184,6 +192,17 @@ struct CompassScreen: View {
             DirectionDial(heading: model.heading, bearing: reading.bearing, targetName: name, opacity: opacity)
             distanceText(Strings.distance(meters: reading.distance))
         }
+    }
+
+    /// The ring for a friend the Bluetooth signal puts within a few metres; it says how near, not which way.
+    private func bandRing(_ proximity: FriendProximity, name: String, opacity: Double) -> some View {
+        ProximityView(
+            title: proximity.band == .touching ? Strings.precisionNextTo(name: name) : Strings.closeByTitle(name: name),
+            distanceLine: Strings.proximityWords(proximity.band),
+            explanation: Strings.proximityExplanation,
+            nearness: min(1, proximity.estimatedMeters / ProximityBand.close.rangeMeters.upperBound),
+            opacity: opacity
+        )
     }
 
     private func distanceText(_ text: String) -> some View {
@@ -241,6 +260,9 @@ struct CompassScreen: View {
                     row(Strings.ageLabel, Strings.age(seconds: now.timeIntervalSince(updatedAt)))
                 }
                 row(Strings.sourceLabel, isRangingPrecisely ? Strings.sourcePrecise : Strings.source(friend.source))
+                if !isRangingPrecisely, let proximity = friend.proximity {
+                    row(Strings.distanceLabel, "\(Strings.proximityWords(proximity.band)) (\(Strings.sourceProximity))")
+                }
                 if let accuracy = friend.accuracyMeters {
                     row(Strings.accuracyLabel, Strings.accuracy(accuracy))
                 }

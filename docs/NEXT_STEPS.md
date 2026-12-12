@@ -42,7 +42,7 @@ Ce poți face imediat, fără să atingi codul la care se lucrează:
 
 În tot documentul, dovada are trei niveluri, ținute separat:
 
-1. **Verificat prin build și teste automate.** `scripts/test.sh` (1116 teste Swift: 1047 pentru `FriendFinderKit`, 36 pentru Nostr, 33 pentru `FriendFinderHTTP`), `npm test` în `backend/` (65 de teste) și `xcodebuild` pentru iOS fără semnare (aplicația demo se construiește). Toate trei rulate pe ramura `task/integ2` (`task/integ` plus precizia UWB, punctul „Ne vedem aici”, „te caută”, harta nouă, Live Activity, nucleul împerecherii, netezirea pozițiilor și cele patru file) pe 12 dec 2026, plus `scripts/venue-smoke.sh` (PASS) și `swift build` în `Tools/ffnode`; pe `main` singur numerele erau 762 și 65.
+1. **Verificat prin build și teste automate.** `scripts/test.sh` (1186 teste Swift: 1117 pentru `FriendFinderKit`, 36 pentru Nostr, 33 pentru `FriendFinderHTTP`), `npm test` în `backend/` (65 de teste) și `xcodebuild` pentru iOS fără semnare (aplicația demo se construiește). Toate trei rulate pe ramura `task/integ2` (`task/integ` plus precizia UWB, punctul „Ne vedem aici”, „te caută”, harta nouă, Live Activity, nucleul împerecherii, netezirea pozițiilor și cele patru file) pe 12 dec 2026, plus `scripts/venue-smoke.sh` (PASS) și `swift build` în `Tools/ffnode`; pe `main` singur numerele erau 762 și 65. Semnalul Bluetooth ca distanță și poziția împrumutată (DECISIONS 65 și 66) sunt în motor și în aplicație, cu teste automate; nimic măsurat pe telefoane (vezi mai jos, secțiunea 8).
 2. **Verificat pe un telefon, cu nodul de pe Mac.** Un iPhone 15 Pro și `ffnode`, pe 12 dec 2026; măsurătorile sunt în secțiunea „Ce s-a măsurat pe hardware”.
 3. **Neverificat.** Orice nu e în primele două.
 

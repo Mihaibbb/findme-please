@@ -20,6 +20,19 @@ public enum ProximityBand: Int, Sendable, Comparable, CaseIterable {
     public static func < (lhs: ProximityBand, rhs: ProximityBand) -> Bool {
         lhs.rawValue < rhs.rawValue
     }
+
+    /// The estimated distances that fall in this band, in meters (the standard limits of
+    /// `ProximityConfig`); the upper end of `inRange` is infinite. The real distance can be off
+    /// by a factor of two from the estimate (`FriendProximity.lowerMeters`, `upperMeters`).
+    public var rangeMeters: ClosedRange<Double> {
+        switch self {
+        case .touching: 0 ... 1
+        case .veryClose: 1 ... 3
+        case .close: 3 ... 8
+        case .near: 8 ... 20
+        case .inRange: 20 ... .infinity
+        }
+    }
 }
 
 /// What the Bluetooth signal of a link to a friend says about the distance to that friend.
@@ -52,5 +65,21 @@ public struct FriendProximity: Sendable, Equatable {
     /// above. The friends stream carries a new value only when this or the band changes.
     public var roundedEstimateMeters: Double {
         estimatedMeters < 10 ? (estimatedMeters * 2).rounded() / 2 : estimatedMeters.rounded()
+    }
+
+    /// Whether a distance computed from two GPS positions is worth showing next to this band.
+    /// It is not when it contradicts the band (outside the band's range even after allowing for
+    /// the GPS uncertainty), and not when the GPS uncertainty is wider than the band itself
+    /// (a GPS distance of 8 m with 10 m of uncertainty says less than "touching"). The band
+    /// "in range" has no upper limit, so it never makes a consistent distance less useful.
+    ///
+    /// - Parameters:
+    ///   - distance: GPS distance between the two phones, in meters.
+    ///   - uncertaintyMeters: the two horizontal accuracies combined, in meters.
+    public func gpsDistanceIsUseful(_ distance: Double, uncertaintyMeters: Double) -> Bool {
+        let range = band.rangeMeters
+        let uncertainty = max(0, uncertaintyMeters)
+        guard distance >= range.lowerBound - uncertainty, distance <= range.upperBound + uncertainty else { return false }
+        return range.upperBound.isInfinite || uncertainty <= range.upperBound - range.lowerBound
     }
 }

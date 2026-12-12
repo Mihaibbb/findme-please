@@ -326,7 +326,8 @@ final class AppModel {
                   shown != friend.coordinate else { return friend }
             return FriendState(
                 id: friend.id, name: friend.name, coordinate: shown, updatedAt: friend.updatedAt, source: friend.source,
-                battery: friend.battery, accuracyMeters: friend.accuracyMeters, isPaused: friend.isPaused
+                battery: friend.battery, accuracyMeters: friend.accuracyMeters, isPaused: friend.isPaused,
+                proximity: friend.proximity, isHeardDirectly: friend.isHeardDirectly
             )
         }
         positionSmoother.forget(except: Set(value.map(\.id.rawValue)).union([Self.myTrackKey]))
@@ -337,16 +338,31 @@ final class AppModel {
         }
     }
 
+    /// `me` carries the best position: the borrowed one while the engine borrows from a friend
+    /// (`positionSource`, `borrowedCoordinate` hold the same smoothed point), else the own fix.
     private func receive(me value: SelfState) {
         defer { updatePrecision() }
-        if value.coordinate != rawMyCoordinate || value.accuracyMeters != me.accuracyMeters {
-            rawMyCoordinate = value.coordinate
-            let shown = positionSmoother.smooth(key: Self.myTrackKey, fix: value.coordinate, accuracy: value.accuracyMeters, now: Date())
+        let best = value.bestCoordinate
+        let accuracy = value.bestAccuracyMeters
+        if best != rawMyCoordinate || accuracy != me.accuracyMeters || value.positionSource != me.positionSource {
+            rawMyCoordinate = best
+            let shown = positionSmoother.smooth(key: Self.myTrackKey, fix: best, accuracy: accuracy, now: Date())
             withAnimation(.easeInOut(duration: 0.9)) {
-                me = SelfState(coordinate: shown, accuracyMeters: value.accuracyMeters, updatedAt: value.updatedAt)
+                me = SelfState(
+                    coordinate: shown, accuracyMeters: accuracy, updatedAt: value.updatedAt,
+                    positionSource: value.positionSource,
+                    borrowedCoordinate: value.isBorrowed ? shown : nil,
+                    borrowedAccuracyMeters: value.isBorrowed ? accuracy : nil
+                )
             }
         }
         if heading.degrees != value.headingDegrees { heading.degrees = value.headingDegrees }
+    }
+
+    /// "poziție aproximativă, de la Ana" while the position on the map is a friend's, else nil.
+    var myPositionNote: String? {
+        guard case .borrowed(let donor) = me.positionSource else { return nil }
+        return Strings.borrowedPositionNote(from: friendName(donor))
     }
 
     private func receive(status value: FriendFinderStatus) {

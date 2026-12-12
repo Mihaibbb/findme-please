@@ -144,6 +144,8 @@ struct MeMarker: View {
     let heading: HeadingState
     /// How far the map is turned from north, so the cone still points where the phone points.
     var mapRotation: Double = 0
+    /// "poziție aproximativă, de la Ana" while my position is a friend's (`AppModel.myPositionNote`).
+    @Environment(\.myPositionNote) private var approximateNote
 
     /// What the dot and "Tu" cover around the dot's centre, at the largest text size the label
     /// allows. Name labels are kept out of it (`LabelPlacement`).
@@ -159,7 +161,7 @@ struct MeMarker: View {
                 .frame(width: 20, height: 20)
                 .overlay { Circle().strokeBorder(.white, lineWidth: 3.5) }
                 .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
-            Text(Strings.meMarker)
+            Text(approximateNote == nil ? Strings.meMarker : Strings.meMarkerApproximate)
                 .font(.caption2.weight(.bold))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -169,7 +171,19 @@ struct MeMarker: View {
         }
         .frame(width: 120, height: 120)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Strings.meMarkerLabel)
+        .accessibilityLabel(approximateNote.map(Strings.meMarkerApproximateLabel(note:)) ?? Strings.meMarkerLabel)
+    }
+}
+
+private struct MyPositionNoteKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    /// Set once at the root: the words for a borrowed position, nil while my position is my own.
+    var myPositionNote: String? {
+        get { self[MyPositionNoteKey.self] }
+        set { self[MyPositionNoteKey.self] = newValue }
     }
 }
 

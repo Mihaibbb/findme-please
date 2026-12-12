@@ -180,3 +180,40 @@ import Testing
         #expect(ProximityBand.touching < ProximityBand.inRange)
     }
 }
+
+@Suite struct FriendProximityGPSTests {
+    private func proximity(_ band: ProximityBand) -> FriendProximity {
+        FriendProximity(band: band, estimatedMeters: 1, lowerMeters: 0.5, upperMeters: 2, updatedAt: Date())
+    }
+
+    @Test func theRangesMatchTheStandardLimits() {
+        let config = ProximityConfig.standard
+        #expect(ProximityBand.touching.rangeMeters == 0 ... config.touchingLimit)
+        #expect(ProximityBand.veryClose.rangeMeters == config.touchingLimit ... config.veryCloseLimit)
+        #expect(ProximityBand.close.rangeMeters == config.veryCloseLimit ... config.closeLimit)
+        #expect(ProximityBand.near.rangeMeters == config.closeLimit ... config.nearLimit)
+        #expect(ProximityBand.inRange.rangeMeters.lowerBound == config.nearLimit)
+        #expect(ProximityBand.inRange.rangeMeters.upperBound == .infinity)
+    }
+
+    @Test func aGPSDistanceWiderThanTheBandIsNotUseful() {
+        // "touching" with GPS saying 8 m and 10 m of uncertainty: consistent, but says less.
+        #expect(!proximity(.touching).gpsDistanceIsUseful(8, uncertaintyMeters: 10))
+        #expect(!proximity(.veryClose).gpsDistanceIsUseful(2, uncertaintyMeters: 5))
+        #expect(proximity(.touching).gpsDistanceIsUseful(0.4, uncertaintyMeters: 0.5))
+    }
+
+    @Test func aGPSDistanceOutsideTheBandIsNotUseful() {
+        #expect(!proximity(.close).gpsDistanceIsUseful(40, uncertaintyMeters: 4))
+        #expect(!proximity(.inRange).gpsDistanceIsUseful(3, uncertaintyMeters: 4))
+        #expect(!proximity(.near).gpsDistanceIsUseful(2, uncertaintyMeters: 4))
+    }
+
+    @Test func aGPSDistanceThatFitsAndIsNarrowEnoughIsKept() {
+        #expect(proximity(.close).gpsDistanceIsUseful(5, uncertaintyMeters: 3))
+        #expect(proximity(.close).gpsDistanceIsUseful(9, uncertaintyMeters: 3)) // just past the limit, within the uncertainty
+        #expect(proximity(.near).gpsDistanceIsUseful(14, uncertaintyMeters: 8))
+        #expect(proximity(.inRange).gpsDistanceIsUseful(60, uncertaintyMeters: 30))
+        #expect(proximity(.inRange).gpsDistanceIsUseful(18, uncertaintyMeters: 6)) // within the uncertainty of the edge
+    }
+}

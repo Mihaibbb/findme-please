@@ -105,7 +105,7 @@ struct SelectedFriendCard: View {
             Text(Strings.compassPaused(name: place.name))
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
-        } else if friend.coordinate == nil {
+        } else if friend.coordinate == nil, !place.usesProximity {
             Text(Strings.cardNoPosition(name: place.name))
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
@@ -123,7 +123,7 @@ struct SelectedFriendCard: View {
                             .foregroundStyle(freshness == .live ? .primary : .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(place.isPrecise ? Strings.cardSourcePrecise : Strings.cardSource(friend.source))
+                    Text(place.isPrecise ? Strings.cardSourcePrecise : place.usesProximity ? Strings.cardSourceProximity : Strings.cardSource(friend.source))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     VenueLine(friend: friend)

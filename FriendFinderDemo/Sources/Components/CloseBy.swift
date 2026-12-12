@@ -75,6 +75,8 @@ struct FriendCompassReading: Equatable {
     /// distance and direction for this friend, set it here: the compass then shows a precise arrow
     /// and distance in place of the proximity display. Always `nil` until that lands.
     var precise: PreciseRange?
+    /// What the Bluetooth signal says, while the friend is heard directly.
+    var proximity: FriendProximity?
 
     static func make(friend: FriendState, target: Coordinate, me: SelfState, mine: Coordinate, wasClose: Bool, now: Date) -> FriendCompassReading {
         let distance = Geo.distanceMeters(from: mine, to: target)
@@ -89,7 +91,8 @@ struct FriendCompassReading: Equatable {
             ),
             closeLimit: CloseBy.threshold(myAccuracy: me.accuracyMeters, friendAccuracy: friend.accuracyMeters) * CloseBy.exitFactor,
             margin: CloseBy.margin(myAccuracy: me.accuracyMeters, friendAccuracy: friend.accuracyMeters),
-            precise: nil
+            precise: nil,
+            proximity: friend.proximity
         )
     }
 }
