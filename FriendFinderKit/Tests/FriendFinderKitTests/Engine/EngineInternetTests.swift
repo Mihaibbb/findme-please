@@ -179,27 +179,35 @@ private let northOf25Meters = 25.0 / 111_195.0
         h.emitFix(base, on: a)
         await h.settleAsync()
 
-        // Stationary: every 20 s (the first Bluetooth send 20 s after the last), not every 3 s.
+        // Stationary: every 12 s (the first Bluetooth send 10 s after the last), not every 3 s.
         await h.advanceAsync(50)
         let stationary = storedPositions(h, client: "a", key: key)
-        #expect(stationary.count == 3)
+        #expect(stationary.count >= 4)
         for (earlier, later) in zip(stationary, stationary.dropFirst()) {
             let gap = later.sentAt.timeIntervalSince(earlier.sentAt)
-            #expect(gap >= 20 && gap < 23)
+            #expect(gap >= 10 && gap < 13)
         }
         let link = try #require(a.link.linkIDs(to: listener.link).first)
         let bluetoothPositions = a.link.sentGroupFrames(on: link).filter { $0.header.type == .position }
         #expect(bluetoothPositions.count >= 16)
 
-        // A 25 m move goes out with the next position, not 20 s later.
-        let lastStationary = try #require(stationary.last).sentAt
+        // A 25 m move goes out with the next position, not 10 s after the last publish.
+        var waited: TimeInterval = 0
+        while storedPositions(h, client: "a", key: key).count == stationary.count {
+            await h.advanceAsync(0.25)
+            waited += 0.25
+            try #require(waited < 13)
+        }
+        let beforeMove = storedPositions(h, client: "a", key: key)
+        let lastStationary = try #require(beforeMove.last).sentAt
+        await h.advanceAsync(1)
         let moved = h.fix(latitude: base.coordinate.latitude + northOf25Meters, longitude: base.coordinate.longitude)
         h.emitFix(moved, on: a)
         await h.advanceAsync(3)
         let afterMove = storedPositions(h, client: "a", key: key)
-        #expect(afterMove.count == 4)
+        #expect(afterMove.count == beforeMove.count + 1)
         let movedEntry = try #require(afterMove.last)
-        #expect(movedEntry.sentAt.timeIntervalSince(lastStationary) < 20)
+        #expect(movedEntry.sentAt.timeIntervalSince(lastStationary) < 5)
         guard case .fix(let fix) = movedEntry.position.state else {
             Issue.record("the moved position carries no fix")
             return
@@ -210,7 +218,7 @@ private let northOf25Meters = 25.0 / 111_195.0
         a.engine.setSharing(false, until: nil)
         await h.settleAsync()
         let afterPause = storedPositions(h, client: "a", key: key)
-        #expect(afterPause.count == 5)
+        #expect(afterPause.count == afterMove.count + 1)
         #expect(afterPause.last?.position.state == .paused)
 
         // Profiles: at start, when the internet became reachable, with the 20th position, and
