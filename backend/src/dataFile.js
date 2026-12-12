@@ -18,7 +18,8 @@ export class DataFile {
 
   // Returns { places: [{ id, ...place }], announcements: [verified] }.
   // Announcements are verified again with `publicKey` at `nowMs`; without a
-  // key they are dropped. A missing or unreadable file gives empty lists.
+  // key they are dropped. A missing or unreadable file gives empty lists; a
+  // file that cannot be parsed is first renamed to <file>.corrupt-<nowMs>.
   load({ publicKey, nowMs }) {
     const empty = { places: [], announcements: [] };
     let text;
@@ -41,7 +42,15 @@ export class DataFile {
       !Array.isArray(doc.places) ||
       !Array.isArray(doc.announcements)
     ) {
-      this.log('data file corrupt, starting empty');
+      // Keep the unreadable file for the operator; the next change would
+      // otherwise overwrite it.
+      const kept = `${this.file}.corrupt-${nowMs}`;
+      try {
+        fs.renameSync(this.file, kept);
+        this.log(`data file corrupt, kept as ${path.basename(kept)}, starting empty`);
+      } catch (err) {
+        this.log(`data file corrupt and could not be moved aside (${err?.code ?? 'error'}), starting empty`);
+      }
       return empty;
     }
     const places = [];

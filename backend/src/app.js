@@ -41,7 +41,8 @@ export function createApp(options = {}) {
     for (const a of saved.announcements) announcements.add(a);
   }
   function persist() {
-    if (dataFile) dataFile.save({ places: places.all(), announcements: announcements.list() });
+    if (!dataFile) return true;
+    return dataFile.save({ places: places.all(), announcements: announcements.list() });
   }
 
   const server = http.createServer(
