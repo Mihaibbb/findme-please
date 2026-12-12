@@ -2,7 +2,7 @@
 
 Stare la 12 dec 2026. Scris pentru cine preia proiectul fără să fi văzut cum s-a ajuns aici.
 
-Citește întâi [README.md](../README.md) pentru instalare, apoi [DECISIONS.md](DECISIONS.md): intrările 35–43 sunt cerințele cele mai noi ale proprietarului și au întâietate față de DESIGN.md.
+Citește întâi [README.md](../README.md) pentru instalare, apoi [DECISIONS.md](DECISIONS.md): intrările 35–46 sunt cerințele cele mai noi ale proprietarului și au întâietate față de DESIGN.md.
 
 ## Cine lucrează la ce acum
 
@@ -33,28 +33,46 @@ Ce poți face imediat, fără să atingi codul la care se lucrează:
 
 ## Pe scurt
 
-- **Merge și e probat pe telefon:** găsirea prietenilor prin Bluetooth, prin internet și prin punte; „Vino la mine”; pauza.
-- **Scris și testat, dar nelegat în aplicație:** anunțurile organizatorului, locurile cu nivel de aglomerație, statisticile pentru organizator.
-- **Nescris:** ecranele pentru aglomerație, locuri, anunțuri și modul de organizator.
+În tot documentul, dovada are trei niveluri, ținute separat:
+
+1. **Verificat prin build și teste automate.** `scripts/test.sh` (762 de teste Swift: 693 pentru `FriendFinderKit`, 36 pentru Nostr, 33 pentru `FriendFinderHTTP`), `npm test` în `backend/` (56 de teste) și `xcodebuild` pentru iOS fără semnare (aplicația demo se construiește). Toate trei rulate pe `main` pe 12 dec 2026.
+2. **Verificat pe un telefon, cu nodul de pe Mac.** Un iPhone 15 Pro și `ffnode`, pe 12 dec 2026; măsurătorile sunt în secțiunea „Ce s-a măsurat pe hardware”.
+3. **Neverificat.** Orice nu e în primele două.
+
+Starea:
+
+- **Nivelul 2 (pe telefon, cu nodul de pe Mac):** găsirea prietenilor prin Bluetooth, prin internet și prin punte; „Vino la mine”; pauza.
+- **Nivelul 1 (build și teste), în `main`, nevăzut pe telefon:** aglomerația, locurile, anunțurile semnate (mesh `0x30` și backend), modul de organizator, ecranele pentru utilizator (panoul „Persoane”, stratul de aglomerație, locuri, acord, anunțuri) și ecranele pentru organizator (deblocare, panou, locuri, trimiterea unui anunț). Harta și radarul au în plus capturi din simulator.
+- **Nivelul 3 (neverificat):** orice dintre cele de la nivelul 1 pe un telefon; aplicația de pe telefon vorbind cu backend-ul găzduit; un anunț care ajunge la un telefon aflat la două salturi de organizator; precizia de ultimii metri cu UWB (decizia 46, în lucru într-o altă sesiune, nu e în `main`).
+- **Nescris:** raportarea aglomerației prin Bluetooth, pentru locurile fără semnal ([LATER.md](LATER.md)); UWB.
+
+Backend-ul găzduit a fost încercat doar de pe Mac (`curl` și două noduri `ffnode`); vezi pasul 6.
 
 Totul e pe ramura `main`. Ramurile `m1-bluetooth-direct`, `m2-internet-bridge` și `m3-demo` marchează sfârșitul fiecărui milestone.
 
 ## Ce e gata
 
+Coloana „Dovadă” folosește cele trei niveluri de mai sus.
+
 | Zonă | Stare | Dovadă |
 | --- | --- | --- |
-| Mesh Bluetooth, ambele roluri, state restoration | în cod | teste automate; legătură reală Mac ↔ iPhone |
-| Criptare de grup, invitație prin QR | în cod | teste, inclusiv vectori calculați independent |
-| Internet prin relee Nostr | în cod | probat pe relee reale |
-| Punte Bluetooth → internet | în cod | probat cu iPhone-ul ca punte |
-| „Vino la mine” (ping) | în cod | probat în ambele sensuri |
-| Pauză de partajare | în cod | probat |
-| Hartă ca ecran principal, radar fără internet | în cod | capturi din simulator; neprobat pe telefon |
-| Backend: releu de pachete, aglomerație, locuri, anunțuri, statistici | în cod | 55 de teste; pornit local |
-| Nucleu de aglomerație: grilă, raportor, client HTTP | în cod | teste |
-| Anunțuri semnate: cod de organizator, codare, verificare, depozit | în cod | teste; semnături verificate încrucișat Swift ↔ Node |
-| Locuri și sincronizarea lor cu backend-ul | în cod | teste |
-| Ghid de integrare | `HANDOFF.md` | un programator fără context a integrat pachetul doar după el |
+| Mesh Bluetooth, ambele roluri, state restoration | în cod | nivelul 1: teste automate; nivelul 2: legătură reală Mac ↔ iPhone |
+| Criptare de grup, invitație prin QR | în cod | nivelul 1: teste, inclusiv vectori calculați independent |
+| Internet prin relee Nostr | în cod | nivelul 2: probat pe relee reale, cu iPhone-ul și nodul de pe Mac |
+| Punte Bluetooth → internet | în cod | nivelul 2: probat cu iPhone-ul ca punte |
+| „Vino la mine” (ping) | în cod | nivelul 2: probat în ambele sensuri |
+| Pauză de partajare | în cod | nivelul 2: probată |
+| Hartă ca ecran principal, radar fără internet | în cod | nivelul 1: se construiește; capturi din simulator; nivelul 3 pe telefon |
+| Backend: releu de pachete, aglomerație, locuri, anunțuri, statistici | în cod, în `backend/` | nivelul 1: 56 de teste; pornit local |
+| Backend găzduit la `https://findme-nibiru.duckdns.org` | pornit | verificat de pe Mac (`curl`, două noduri `ffnode`); nivelul 3 din aplicația de pe telefon |
+| Aglomerație în motor: grilă de 50 m, raportor, acord separat, `crowd`, `setCrowdSharing` | în `main` | nivelul 1: teste; nivelul 3 pe telefon |
+| Clienți HTTP pentru backend (`FriendFinderHTTP`) | în `main` | nivelul 1: 33 de teste; nivelul 3 din aplicația de pe telefon |
+| Anunțuri semnate: cod de organizator, codare, verificare, depozit, cadru mesh `0x30`, drum prin backend | în `main` | nivelul 1: teste; semnături verificate încrucișat Swift ↔ Node; nivelul 3 pe telefon |
+| Locuri cu nivel de aglomerație, statistici pentru organizator, `places`, `savePlace`, `deletePlace`, `venueStats` | în `main` | nivelul 1: teste; nivelul 3 pe telefon |
+| Modul de organizator: `unlockOrganizer`, `lockOrganizer`, `sendAnnouncement`, păstrat între lansări | în `main` | nivelul 1: teste; nivelul 3 pe telefon |
+| Ecranele pentru utilizator: panoul „Persoane”, stratul de aglomerație, locuri, acord, anunțuri | în `main`, în `FriendFinderDemo/` | nivelul 1: se construiesc; nivelul 3 pe telefon |
+| Ecranele pentru organizator: deblocare, panou, locuri, trimiterea unui anunț | în `main`, în `FriendFinderDemo/Sources/Organizer/` | nivelul 1: se construiesc; nivelul 3 pe telefon |
+| Ghid de integrare | `HANDOFF.md`, adus la zi pe 12 dec 2026 | versiunea dinaintea hărții a fost folosită de un programator fără context; versiunea nouă nu a fost încercată de nimeni, deci nivelul 3 |
 
 ### Ce s-a măsurat pe hardware
 
@@ -68,7 +86,7 @@ Un iPhone 15 Pro (iOS 26.6.2) și un Mac care rulează același motor prin `Tool
 
 ### Ce nu s-a verificat pe telefoane
 
-Raza (20 m, buzunar, corpuri între telefoane); două iPhone-uri între ele; două iPhone-uri blocate care se descoperă; mai multe salturi pe radio real; relansarea de către iOS după ce închide aplicația; repornirea înainte de prima deblocare; consumul de baterie; mulțimi; harta, aglomerația, locurile și anunțurile.
+Raza (20 m, buzunar, corpuri între telefoane); două iPhone-uri între ele; două iPhone-uri blocate care se descoperă; mai multe salturi pe radio real; relansarea de către iOS după ce închide aplicația; repornirea înainte de prima deblocare; consumul de baterie; mulțimi; harta, aglomerația, locurile, anunțurile, modul de organizator și ecranele lor; aplicația de pe telefon vorbind cu backend-ul găzduit.
 
 ## Ce a rămas, în ordinea în care se leagă
 
@@ -79,50 +97,64 @@ Făcut: commit-urile „Add crowd density to the engine and the public API” ș
 - `FriendFinder` primește `crowd: AsyncStream<CrowdSnapshot>` și `setCrowdSharing(_:)`; `FriendFinderStatus` primește `isCrowdSharing`, `crowdAvailable`, `nearbyPhoneCount`; `FriendFinderFactory.make` primește `crowd:`.
 - Motorul deține un `CrowdReporter`, îi dă fiecare poziție și păstrează acordul în starea stocată. Acordul e oprit implicit și separat de partajarea cu prietenii.
 - `nearbyPhoneCount`: câte sesiuni mesh distincte s-au auzit în ultimele 60 s.
-- `Composition.swift` citește adresa backend-ului din cheia `FFBackendURL` din Info.plist. Cu backend: `HTTPInternetTransport` și `HTTPCrowdService`. Fără: releele Nostr, fără aglomerație.
+- `Composition.swift` citește adresa backend-ului din cheia `FFBackendURL` din Info.plist. Cu backend: `HTTPInternetTransport`, `HTTPCrowdService` și `HTTPVenueService`. Fără: releele Nostr, fără aglomerație.
 - `ffnode` primește `--backend <URL>` și `--crowd-share`.
 
 ### 2. Anunțurile și locurile în motor și în interfața publică
 
-Piesele există și sunt testate; nimic nu le cheamă încă.
+Făcut, în `main` (nivelul 1: build și teste; nevăzut pe telefon):
 
 | Piesă | Unde |
 | --- | --- |
 | Cod de organizator, cheie publică, jeton | `Announce/OrganizerCredentials.swift` |
 | Construirea și verificarea părților semnate | `Announce/AnnouncementCodec.swift` |
 | Depozitul de anunțuri | `Announce/AnnouncementStore.swift` |
-| Locuri, statistici, sincronizare | `API/Places.swift`, `Venue/VenueSync.swift` |
+| Cadrul mesh `0x30`, răspândirea, retrimiterea | `Mesh/MeshFrame.swift`, `Mesh/MeshRelay.swift`, `Engine/FriendFinderEngine.swift` |
+| Locuri, statistici, sincronizare cu backend-ul | `API/Places.swift`, `Venue/VenueSync.swift`, `Venue/VenueSyncConfig.swift` |
 | Clientul backend-ului | `FriendFinderHTTP/HTTPVenueService.swift` |
+| Interfața publică | `API/FriendFinder.swift`, `API/Announcements.swift`, `API/Places.swift`, `API/FriendFinderConfiguration.swift` |
 
-De făcut:
+Ce face acum motorul:
 
-- Tip nou de cadru mesh, `0x30`, cu o parte semnată ca încărcătură. Designul e în [WIRE_FORMAT.md](WIRE_FORMAT.md), secțiunea 12.
-- Motorul verifică fiecare parte cu cheia publică din configurare, o pune în depozit, emite anunțul când e complet și îl retrimite fiecărui vecin nou și la două minute, cât e valid.
-- Un telefon cu semnal ia anunțurile de la backend, le verifică și le dă mai departe prin Bluetooth. Un telefon de organizator urcă ce trimite.
-- Interfața publică: fluxul de anunțuri, un eveniment la anunț nou, `sendAnnouncement(text:kind:validMinutes:)`, deblocarea modului de organizator cu codul, fluxul de locuri, salvarea și ștergerea unui loc, statisticile.
-- Cheia publică a organizatorului intră în `FriendFinderConfiguration`; aplicația o citește din Info.plist.
-- `ffnode` primește opțiuni pentru a trimite și a afișa anunțuri, ca testul pe hardware să fie posibil cu un singur telefon.
+- Cadrul `0x30` poartă o parte semnată; designul e în [WIRE_FORMAT.md](WIRE_FORMAT.md), secțiunea 2 („Announcement frames”) și secțiunea 11. Un telefon cu cheia publică din configurare verifică fiecare parte, o păstrează în depozit și emite anunțul când e complet. Orice telefon retransmite cadrul, cu sau fără cheie.
+- Un telefon care are anunțuri valabile le trimite unui vecin nou imediat după salut și tuturor legăturilor din 120 în 120 s (cel mult cele 8 mai noi). Telefonul de organizator trimite imediat, apoi după 2 s și 6 s.
+- Cu `VenueService`, telefonul ia anunțurile de la backend (la circa 30 s), le verifică și trimite prin Bluetooth părțile pe care nu le avea; telefonul de organizator urcă ce trimite, cu reîncercări câteva minute.
+- Interfața publică: `announcements`, `FriendFinderEvent.announcementReceived`, `sendAnnouncement(text:kind:validMinutes:)`, `unlockOrganizer(code:)` și `lockOrganizer()` (starea se păstrează între lansări), `places`, `savePlace`, `deletePlace`, `venueStats`, plus `FriendFinderConfiguration.organizerPublicKeyHex` și, în `FriendFinderStatus`, `isOrganizer`, `venueAvailable`, `announcementsAvailable`. `Composition.swift` citește cheia publică din `FFOrganizerPublicKey` din Info.plist.
+- `ffnode` are `--organizer-pubkey`, `--organizer-code`, `--announce`, `--announce-after`, `--announce-kind`, `--announce-valid` și `--show-text`; `scripts/venue-smoke.sh` pornește backend-ul și două noduri pentru anunțuri și locuri. Nu am găsit în documente că rularea lui ar fi fost înregistrată.
 
 De ce semnătură: orice telefon retransmite și afișează anunțul. Fără ea, oricine ar putea trimite o alarmă falsă (decizia 41).
 
+Ce a rămas:
+
+- Un anunț văzut pe un telefon, trimis de un alt telefon sau de `ffnode`, prin Bluetooth și prin backend (nivelul 3 acum).
+- Un anunț care ajunge la un telefon aflat la două salturi de organizator (vezi pasul 8).
+- Raportarea aglomerației prin Bluetooth nu e scrisă; e în [LATER.md](LATER.md) și în [WIRE_FORMAT.md](WIRE_FORMAT.md), secțiunea 12 („Not implemented yet”).
+- Cheia publică reală a organizatorului intră în `Local.xcconfig` ca `FF_ORGANIZER_PUBKEY`; nu e în depozit.
+
 ### 3. Ecranele pentru utilizator
 
-- Panoul de jos al hărții ca listă „Persoane”, în stilul Find My. Acum e un șir de etichete.
-- Stratul de aglomerație pe hartă și pe radar.
-- Locurile pe hartă și într-o listă, cu nivelul fiecăruia: liber, moderat, aglomerat, foarte aglomerat.
-- Acordul separat pentru raportarea aglomerației, cu explicația a ce pleacă din telefon.
-- Anunțurile: banner, notificare locală, listă.
+Făcut, în `main`, în `FriendFinderDemo/` (nivelul 1: se construiesc; nevăzut pe telefon):
 
-Proprietarul vrea o aplicație simplă, ușor de urmărit, cu harta și prietenii cu nume în prim-plan.
+- Panoul de jos al hărții ca listă „Persoane”, în stilul Find My, cu „Locuri” când există locuri: `Components/BottomPanel.swift`, `Components/FriendRows.swift`, `Components/SelectedFriendCard.swift`.
+- Stratul de aglomerație pe hartă și pe radar, cu legendă: `Components/CrowdLayer.swift`, `Components/FriendMapView.swift`, `Components/RadarView.swift`.
+- Locurile pe hartă, pe radar și în panou, cu nivelul fiecăruia: `Components/PlaceViews.swift`, `Components/FriendPlaces.swift`.
+- Acordul separat pentru raportarea aglomerației, cu explicația a ce pleacă din telefon și ce vede serverul și cu acordul oprit: `Components/CrowdConsent.swift`, `Screens/PermissionsScreen.swift`.
+- Anunțurile: banner, o notificare locală pe anunț, listă, marcare ca citit: `Components/AnnouncementViews.swift`, `App/AnnouncementCenter.swift`.
+
+Ce a rămas: aplicația trebuie văzută pe un telefon cu backend-ul pornit, de proprietar sau de cine face testele. Nu am găsit în documente nicio probă pe telefon pentru aceste ecrane. Cerința proprietarului rămâne: o aplicație simplă, ușor de urmărit, cu harta și prietenii cu nume în prim-plan.
 
 ### 4. Ecranele pentru organizator
 
-- Deblocare cu codul de organizator.
-- Panou: telefoane active, grupuri active, harta de aglomerație, clasamentul locurilor, evoluția pe ultima oră.
-- Adăugarea și ștergerea unui loc.
-- Compunerea și trimiterea unui anunț.
+Făcut, în `main`, în `FriendFinderDemo/Sources/Organizer/` (nivelul 1: se construiesc; nevăzut pe telefon):
+
+- Deblocare cu codul de organizator: `OrganizerUnlockScreen.swift`; intrarea unică e `OrganizerEntryView.swift`, deschisă din meniul hărții.
+- Panou cu numere: telefoane active, grupuri active, celule ocupate, evoluția pe ultima oră, cele mai aglomerate locuri și zone: `OrganizerDashboardScreen.swift`.
+- Adăugarea, editarea și ștergerea unui loc: `OrganizerPlacesScreen.swift`, `OrganizerPlaceEditor.swift`.
+- Compunerea și trimiterea unui anunț: `OrganizerAnnouncementsScreen.swift`.
 
 Panoul arată numere, nu persoane (decizia 42). Pozițiile sunt criptate pe grup și nu ajung la organizator sau la server.
+
+Ce a rămas: aceleași probe pe telefon ca la pasul 3, plus un cod de organizator real, care nu e în depozit.
 
 ### 5. Probleme deschise, găsite la review și la testele pe telefon
 
@@ -139,12 +171,12 @@ Harta, din review-ul independent cu capturi din simulator:
 | mică | Fiecare schimbare de orientare redesenează toate marcajele și etichetele. | Desparte orientarea de lista de prieteni. |
 | mică | Alegerea unui prieten în pauză sau fără poziție apropie harta la 160 m în jurul tău. | Nu mișca harta în acest caz. |
 
-Motorul și transportul, din testele pe telefon:
+Motorul și transportul, din testele pe telefon. Ambele rânduri sunt făcute, în commit-ul `3492271`, în `main` (nivelul 1: confirmat în cod și în teste; nu s-a repetat probă pe telefon după reparație):
 
-| Problemă | Reparație propusă |
+| Problemă | Stare |
 | --- | --- |
-| Pe internet, numele prietenului sosește târziu: profilul pleacă la 60 s, deci primele ping-uri arată „Un prieten”. | Publică profilul imediat la pornire, la intrarea în grup și când apare un membru necunoscut. |
-| Un ping vechi de câteva minute, rămas pe server, e livrat la repornire. | Ignoră ping-urile mai vechi de 30 s la primire. |
+| Pe internet, numele prietenului sosește târziu: profilul pleacă la 60 s, deci primele ping-uri arată „Un prieten”. | **Făcut.** `FriendFinderEngine.publishProfileToInternet()` publică profilul la pornire, când internetul devine accesibil și când se aude pe internet un membru fără nume cunoscut (cel mult o dată la 30 s, `unknownMemberProfileInterval`); testele cer același lucru și la crearea și la intrarea în grup. Teste: `theProfileIsPublishedAtStart`, `theProfileIsPublishedOnCreateAndJoinWhileRunning`, `theProfileIsPublishedWhenTheInternetBecomesReachable`, `aPacketFromAMemberWithNoKnownNamePublishesTheProfileAtMostEvery30Seconds`, în `EngineRound4FixTests.swift` |
+| Un ping vechi de câteva minute, rămas pe server, e livrat la repornire. | **Făcut.** La primire, un ping trimis cu mai mult de `maxPingAge` (30 s) înainte e ignorat și numărat în `stalePings`. Test: `aPingOlderThan30SecondsIsIgnored`, în `EngineRound4FixTests.swift` |
 
 ### 6. Găzduirea backend-ului
 
@@ -162,14 +194,14 @@ De știut:
 
 - Cheia API, cheia publică și jetonul de organizator sunt pe mașină, în `/opt/findme/backend/deploy/.env`. Codul de organizator e doar la cine a instalat backend-ul și nu e în depozit; fără el nu se pot semna anunțuri pentru această cheie publică.
 - Backend-ul pornește cu `FF_MIN_COUNT=1`, potrivit pentru teste cu câteva telefoane. Pentru eveniment: 3 sau mai mult, ca un număr să nu descrie niciodată un singur telefon.
-- În `Local.xcconfig`: `FF_BACKEND_URL = https:/$()/findme-nibiru.duckdns.org`, `FF_BACKEND_KEY` și, după ce pasul 2 adaugă variabila, `FF_ORGANIZER_PUBKEY`.
+- În `Local.xcconfig`: `FF_BACKEND_URL = https:/$()/findme-nibiru.duckdns.org`, `FF_BACKEND_KEY` și `FF_ORGANIZER_PUBKEY` (variabila există în `Base.xcconfig`, goală; valoarea reală nu e în depozit).
 - Numele e un subdomeniu DuckDNS gratuit. Dacă adresa mașinii se schimbă, se actualizează pe duckdns.org.
 
 ### 7. Documente de adus la zi
 
-- `HANDOFF.md` descrie pachetul dinaintea hărții, a aglomerației, a locurilor și a anunțurilor.
-- `TESTS_DEVICE.md` are doar pașii pentru M1. Lipsesc internetul, puntea, ping-ul și funcțiile noi.
-- `PLAN.md` acoperă M1–M3 din planul inițial.
+- `HANDOFF.md`: adus la zi pe 12 dec 2026 pentru tot ce e în `main` (aglomerație, locuri, anunțuri, modul de organizator, `FriendFinderHTTP`, regulile aplicației gazdă). Nu a fost încercat de un programator fără context, ca ghidul inițial. La ce intră în `main` de acum încolo, de exemplu UWB (decizia 46), trebuie completat.
+- `PLAN.md`: acoperă M1–M3 din planul inițial; ce s-a adăugat după M3 e într-o secțiune separată, cu starea fiecărui punct.
+- `TESTS_DEVICE.md` are doar pașii pentru M1. Lipsesc internetul, puntea, ping-ul și funcțiile noi (aglomerație, locuri, anunțuri, organizator). Nu s-a atins aici.
 
 ### 8. Teste care cer mai multe telefoane
 
