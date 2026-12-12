@@ -28,14 +28,10 @@ struct VenueCameraButton: View {
                 if model.mapView == .map { fly(to: plan) } else { ui.shows3D = true }
             } label: {
                 Image(systemName: "building.2.fill")
-                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(VenueStyle.text)
                     .frame(width: 22, height: 22)
-                    .padding(10)
-                    .background(.regularMaterial, in: Circle())
-                    .shadow(color: .black.opacity(0.18), radius: 4, y: 1)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.ffFloatingCircle())
             .contextMenu {
                 Button { ui.shows3D = true } label: { Label(Strings.venue3D, systemImage: "cube.transparent") }
             }

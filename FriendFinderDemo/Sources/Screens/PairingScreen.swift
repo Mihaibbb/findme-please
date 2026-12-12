@@ -26,12 +26,12 @@ struct PairingScreen: View {
                 model.errorMessage = nil
                 model.createGroup()
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.ffProminent)
             Button(Strings.scanCode) {
                 model.errorMessage = nil
                 model.shownQR = .scan
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.ffGlass)
             Text(Strings.pairingHelp)
                 .font(.callout)
                 .foregroundStyle(.secondary)

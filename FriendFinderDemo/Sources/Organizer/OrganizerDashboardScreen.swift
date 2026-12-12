@@ -142,7 +142,7 @@ struct OrganizerDashboardScreen: View {
             Button(OrganizerStrings.tryAgain) {
                 refreshRequest += 1
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.ffGlass)
             .disabled(model.isLoadingStats)
         }
         .padding(12)
@@ -337,7 +337,7 @@ struct OrganizerDashboardScreen: View {
             Label(OrganizerStrings.lock, systemImage: "lock")
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.ffGlass)
         .controlSize(.large)
         .padding(.top, 8)
     }

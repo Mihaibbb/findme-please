@@ -114,7 +114,7 @@ struct ProfileScreen: View {
                     Label(Strings.profileResume, systemImage: "play.fill")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.ffProminent)
             }
         }
     }

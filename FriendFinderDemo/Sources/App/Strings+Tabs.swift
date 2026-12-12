@@ -15,12 +15,8 @@ extension Strings {
     static let showOnMap = "Arată pe hartă"
     static let leaveGroupRowHint = "Te scoate din grup. Te întreabă mai întâi."
 
-    // MARK: Anunțuri
-    static let announcementsUnreadBadge = "Anunțuri necitite"
-
     // MARK: Profil: sections
     static let profileTitle = "Profil"
-    static let profileNameSection = "Numele tău"
     static let profileNameFooter = "Așa te văd cei din grup."
     static let profileNameLabel = "Numele tău"
 
@@ -62,8 +58,4 @@ extension Strings {
     // MARK: Profil: about
     static let aboutSection = "Despre"
     static let aboutVersion = "Versiune"
-    static let aboutMapCredit = "Harta: Apple Maps"
-
-    // MARK: Haptics and accessibility
-    static let selectedTabHint = "Filă selectată"
 }

@@ -77,7 +77,7 @@ struct FriendsTab: View {
             Label(Strings.addPerson, systemImage: "person.badge.plus")
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.ffProminent)
         .controlSize(.large)
         .accessibilityHint(Strings.addPersonHint)
         .padding(.horizontal, 20)

@@ -167,7 +167,7 @@ private struct QRCodePane: View {
                         Text(Strings.qrMakeGroup)
                             .frame(maxWidth: .infinity, minHeight: 28)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ffProminent)
                     .controlSize(.large)
                 }
             }
@@ -214,7 +214,7 @@ private struct QRScanPane: View {
                     Button { SystemSettings.open() } label: {
                         Text(Strings.openSettings).frame(maxWidth: .infinity, minHeight: 28)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ffProminent)
                     .controlSize(.large)
                 }
             case .unavailable:

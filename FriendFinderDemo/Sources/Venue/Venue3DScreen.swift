@@ -41,7 +41,7 @@ struct Venue3DScreen: View {
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             Button(Strings.done, action: onClose)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.ffProminent)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
         }

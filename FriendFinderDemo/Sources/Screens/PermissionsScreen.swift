@@ -166,7 +166,7 @@ struct PermissionsContent: View {
                     if let crowd { CrowdChoiceRow(choice: crowd) }
                     Text(Strings.permCameraNote).font(.footnote).foregroundStyle(.secondary)
                     Button(finishTitle, action: onFinish)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.ffProminent)
                         .controlSize(.large)
                         .frame(maxWidth: .infinity)
                 } else {
@@ -180,7 +180,7 @@ struct PermissionsContent: View {
                     if let crowd { CrowdChoiceRow(choice: crowd) }
                     Text(Strings.permCameraNote).font(.footnote).foregroundStyle(.secondary)
                     Button(Strings.permContinue, action: onContinue)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.ffProminent)
                         .controlSize(.large)
                         .frame(maxWidth: .infinity)
                 }
@@ -209,7 +209,7 @@ private struct CrowdChoiceRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(Strings.permCrowdTitle).font(.headline)
                 Text(choice.isOn ? Strings.permCrowdOn : Strings.permCrowdOff)
-                Button(Strings.permCrowdMore, action: choice.onMore).buttonStyle(.bordered)
+                Button(Strings.permCrowdMore, action: choice.onMore).buttonStyle(.ffGlass)
             }
         }
         .accessibilityElement(children: .contain)
@@ -258,9 +258,9 @@ struct ChecklistRow: View {
                 Text(row.message)
                 switch row.action {
                 case .settings:
-                    Button(Strings.openSettings, action: onSettings).buttonStyle(.bordered)
+                    Button(Strings.openSettings, action: onSettings).buttonStyle(.ffGlass)
                 case .ask:
-                    Button(Strings.permAsk, action: onAsk).buttonStyle(.bordered)
+                    Button(Strings.permAsk, action: onAsk).buttonStyle(.ffGlass)
                 case nil:
                     EmptyView()
                 }

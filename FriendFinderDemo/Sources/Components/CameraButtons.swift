@@ -24,13 +24,15 @@ struct CameraButtons: View {
     private var iconOnly: Bool { typeSize >= .xLarge }
 
     var body: some View {
-        HStack(spacing: 8) {
-            if model.mapView == .map {
-                pill(Strings.centerMe, systemImage: "location.fill", label: Strings.centerMeLabel, action: onMe)
-            }
-            pill(Strings.fitAll, systemImage: "person.3.fill", label: Strings.fitAllLabel, action: onAll)
-            if model.mapView == .map {
-                HeadingUpButton(heading: model.heading, isOn: $headingUp)
+        GlassContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                if model.mapView == .map {
+                    pill(Strings.centerMe, systemImage: "location.fill", label: Strings.centerMeLabel, action: onMe)
+                }
+                pill(Strings.fitAll, systemImage: "person.3.fill", label: Strings.fitAllLabel, action: onAll)
+                if model.mapView == .map {
+                    HeadingUpButton(heading: model.heading, isOn: $headingUp)
+                }
             }
         }
         .fixedSize()
@@ -39,21 +41,14 @@ struct CameraButtons: View {
 
     private func pill(_ title: String, systemImage: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Group {
-                if iconOnly {
-                    Image(systemName: systemImage)
-                        .frame(width: 22, height: 22)
-                } else {
-                    Label(title, systemImage: systemImage).lineLimit(1)
-                }
+            if iconOnly {
+                Image(systemName: systemImage)
+                    .frame(width: 22, height: 22)
+            } else {
+                Label(title, systemImage: systemImage).lineLimit(1)
             }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, iconOnly ? 10 : 14)
-            .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
-            .shadow(color: .black.opacity(0.18), radius: 4, y: 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ffFloating)
         .accessibilityLabel(label)
     }
 }
@@ -69,17 +64,10 @@ struct HeadingUpButton: View {
         let available = heading.degrees != nil
         Button { isOn.toggle() } label: {
             Image(systemName: "location.north.line.fill")
-                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isOn ? Color.white : Color.primary)
                 .frame(width: 22, height: 22)
-                .padding(10)
-                .background {
-                    if isOn { Circle().fill(Color.accentColor) } else { Circle().fill(.regularMaterial) }
-                }
-                .shadow(color: .black.opacity(0.18), radius: 4, y: 1)
-                .opacity(available ? 1 : 0.45)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ffFloatingCircle(tint: isOn ? .accentColor : nil))
         .disabled(!available)
         .accessibilityLabel(Strings.headingUpLabel)
         .accessibilityValue(isOn ? Strings.headingUpOn : Strings.headingUpOff)

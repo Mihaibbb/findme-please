@@ -124,7 +124,7 @@ struct FriendsEmptyState: View {
                     .foregroundStyle(.secondary)
                 if model.isGroupCreator {
                     Button(Strings.showGroupCode) { model.showGroupCode() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.ffProminent)
                 }
             }
         }
