@@ -18,12 +18,13 @@ struct OrganizerAnnouncementsScreen: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 Form {
+                    OrganizerPresetsSection(model: model)
                     composerSection
                     Section(OrganizerStrings.previewSection) {
                         TimelineView(.periodic(from: .now, by: 60)) { context in
                             AnnouncementCard(
                                 kind: model.draftKind,
-                                text: model.draftText.trimmingCharacters(in: .whitespacesAndNewlines),
+                                text: model.draftPreviewText,
                                 expiresAt: context.date.addingTimeInterval(TimeInterval(model.draftValidity.minutes) * 60)
                             )
                         }
@@ -62,6 +63,7 @@ struct OrganizerAnnouncementsScreen: View {
                 }
             } message: {
                 Text(OrganizerStrings.sendConfirmMessage(
+                    text: model.draftPreviewText,
                     until: Date().addingTimeInterval(TimeInterval(model.draftValidity.minutes) * 60)
                 ))
             }
@@ -73,13 +75,22 @@ struct OrganizerAnnouncementsScreen: View {
     private var composerSection: some View {
         Section {
             VStack(alignment: .trailing, spacing: 6) {
-                TextField(OrganizerStrings.composerPlaceholder, text: $model.draftText, axis: .vertical)
+                // A programme change: its machine line is shown apart and only the human text is edited.
+                let programmeLine = model.draftProgrammeLine
+                if let programmeLine { OrganizerMachineLineView(line: programmeLine) }
+                TextField(
+                    programmeLine == nil ? OrganizerStrings.composerPlaceholder : OrganizerStrings.humanTextPlaceholder,
+                    text: programmeLine == nil ? $model.draftText : $model.draftHumanText,
+                    axis: .vertical
+                )
                     .lineLimit(3...8)
                     .focused($textFocused)
-                    .accessibilityLabel(OrganizerStrings.composerTextLabel)
+                    .accessibilityLabel(programmeLine == nil ? OrganizerStrings.composerTextLabel : OrganizerStrings.humanTextLabel)
                     .accessibilityHint(OrganizerStrings.remaining(model.draftRemaining))
                     .onChange(of: model.draftText) { _, newValue in
                         if !newValue.isEmpty, model.sendResult != nil { model.sendResult = nil }
+                        // Nothing left of the template: what is typed next is free text.
+                        if newValue.isEmpty { model.draftIsFromTemplate = false }
                     }
                 Text(OrganizerStrings.remaining(model.draftRemaining))
                     .font(.footnote.monospacedDigit())
@@ -87,12 +98,26 @@ struct OrganizerAnnouncementsScreen: View {
                     .foregroundStyle(remainingColor)
                     .accessibilityAddTraits(.updatesFrequently)
             }
+            if model.draftHasBlank {
+                Label(OrganizerStrings.blanksWarning, systemImage: "pencil.line")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let until = model.replacedChangeOutlasting(draftAt: Date()) {
+                Label(OrganizerStrings.programmeShorterThanReplaced(until: until), systemImage: "clock.badge.exclamationmark")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Picker(OrganizerStrings.kindLabel, selection: $model.draftKind) {
                 ForEach(AnnouncementKind.allCases, id: \.self) { kind in
                     Label(OrganizerStrings.kind(kind), systemImage: kind.symbolName)
                         .tag(kind)
                 }
             }
+            .disabled(model.draftProgrammeLine != nil)
+            if model.draftProgrammeLine != nil { OrganizerProgrammeLineControls(model: model) }
             VStack(alignment: .leading, spacing: 8) {
                 Text(OrganizerStrings.validityLabel)
                 // Segments cannot grow with very large text; a menu can.
@@ -160,11 +185,17 @@ struct OrganizerAnnouncementsScreen: View {
             }
             .disabled(!model.canSend)
         } footer: {
-            // Missing internet never blocks sending; this line only says which way it goes.
-            Label(routeText, systemImage: model.announcementRoute == .bluetoothAndServer
-                ? "antenna.radiowaves.left.and.right"
-                : "dot.radiowaves.left.and.right")
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                if model.draftHasBlank {
+                    Label(OrganizerStrings.blanksSendNote, systemImage: "exclamationmark.circle")
+                        .foregroundStyle(.orange)
+                }
+                // Missing internet never blocks sending; this line only says which way it goes.
+                Label(routeText, systemImage: model.announcementRoute == .bluetoothAndServer
+                    ? "antenna.radiowaves.left.and.right"
+                    : "dot.radiowaves.left.and.right")
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -207,7 +238,7 @@ private struct InForceRow: View {
                 Image(systemName: announcement.kind.symbolName)
                     .foregroundStyle(announcement.kind.color)
             }
-            Text(announcement.text)
+            Text(AnnouncementText.shown(announcement))
                 .fixedSize(horizontal: false, vertical: true)
             Text(OrganizerStrings.expiresIn(announcement.expiresAt.timeIntervalSince(now), at: announcement.expiresAt))
                 .font(.footnote)

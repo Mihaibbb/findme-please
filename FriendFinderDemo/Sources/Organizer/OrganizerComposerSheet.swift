@@ -13,7 +13,12 @@ struct OrganizerComposerSheet: View {
 
     var body: some View {
         OrganizerAnnouncementsScreen(model: model, debugScroll: nil)
-            .onAppear { model.start() }
+            .onAppear {
+                model.start()
+                #if DEBUG
+                OrganizerComposerSelfCheck.runIfRequested()
+                #endif
+            }
             .onDisappear { model.stop() }
     }
 }

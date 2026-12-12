@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 57), section 14 the seek notice (DECISIONS 58) and section 15 the precision finding packet (DECISIONS 59), and section 16 joining a group by bringing two phones together (DECISIONS 62). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 57), section 14 the seek notice (DECISIONS 58) and section 15 the precision finding packet (DECISIONS 59), section 16 joining a group by bringing two phones together (DECISIONS 62), section 17 the Bluetooth distance bands and the borrowed position (DECISIONS 65 and 66), and section 18 the programme change line (DECISIONS 69 and 70). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -487,3 +487,57 @@ Nothing new is added to the wire for the Bluetooth distance bands (DECISIONS 65)
 ### Borrowed position
 
 A phone that borrows (DECISIONS 66) sends its position as an ordinary position packet (section 5): the donor's coordinate, the donor's fix time (never later than the sender's own clock), and `accuracy` set to the donor's accuracy plus the upper bound of the Bluetooth band, rounded up, at least 31 and at most 254. Flags are as for any fix (`paused` and `no fix` clear). There is no "borrowed" flag: bit 2 stays 0, as section 5 requires. Receivers cannot tell a borrowed position from a poor one, which is what it is. An accuracy of 31 m or more makes the position unfit to lend (a donor needs 30 m or better), so there are no chains.
+
+## 18. Programme change line (`@p1`)
+
+A programme change is not a new frame. It is an ordinary signed announcement (section 11) of kind `1` (schedule change) whose text starts with one machine line. The signature, the relaying over Bluetooth, the 24-hour limit and the rejection of forged announcements are the ones of section 11; nothing in the frame or in the part changes.
+
+### Format
+
+The text is the machine line, then `\n`, then the human text:
+
+```
+@p1;<act>;<time>;<stage>\n<human text>
+```
+
+| Field | Value |
+| --- | --- |
+| `@p1` | The literal marker and version. Any other marker (`@p2`, `@P1`, no marker) is not a machine line. |
+| `<act>` | The id of an act of the programme built into the app (the demo build: `a01` to `a10`). Unknown: not a machine line. |
+| `<time>` | `HHmm`: exactly four ASCII digits, `0000` to `2359`, the new start. Or `x`: cancelled. Or `-`: as in the built-in programme. A time before `0600` belongs to the night of the same festival day (`0100` is after `2330`). The end moves with the start: the act keeps its length. |
+| `<stage>` | The id of a stage of the built-in programme (the demo build: `s1` Nexus Hall, `s2` Glow LED 360, `s3` Aura Lounge), or `-`: as in the built-in programme. Unknown: not a machine line. |
+
+At least one of `<time>` and `<stage>` is not `-`. The line has exactly four fields, ASCII only. The first line ends at the first `\n`; a text whose first line ends with `\r\n` is therefore not a machine line. A text that is not a machine line, for any reason, is an ordinary announcement and is shown whole, machine line included. A phone never rejects the announcement because of it.
+
+The human text is everything after the first `\n`, trimmed. It is what the banner, the notification and the list show. If it is empty, the phone shows a sentence made from the line ("DJ Faleză: anulat").
+
+Test vectors (accepted):
+
+| Line | Meaning |
+| --- | --- |
+| `@p1;a03;2330;-` | Act `a03` starts at 23:30, same stage. |
+| `@p1;a05;x;-` | Act `a05` is cancelled. |
+| `@p1;a02;2100;s2` | Act `a02` starts at 21:00 on stage `s2`. |
+| `@p1;a04;-;s1` | Act `a04` is on stage `s1` (its time is the built-in one). |
+
+Rejected, each shown as plain text: `@p1;a03;2530;-` (no such time), `@p1;a03;-;-` (nothing changes), `@p2;a03;2330;-` (other version), `@p1;a03;2330` (three fields), `@p1;zz9;2330;-` (unknown act), `@p1;a03;2330;-;` (five fields), `@p1;a03;930;-` (three digits), `@p1;a03;2330;s9` (unknown stage), `@p1;a03;２３３０;-` (non-ASCII digits), an empty line, a first line ending in `\r\n`, and the same line in an announcement of any kind other than 1.
+
+### What a phone shows
+
+The programme shown is derived, never stored: the built-in programme, plus the programme changes of the announcements valid now (section 11), recomputed when the list changes and at least every 30 s. When an announcement expires or leaves the list, its change goes with it.
+
+- **Newest decides alone.** For each act only the change of the newest announcement counts (the later `issuedAt`; at the same second, the larger announcement ID). Older changes of the same act are ignored whole. A `-` in the newest one means "as in the built-in programme", not "as in the older change". This is why a writer must always put the whole state of the act in the line (see "Writing a change" below).
+- **Marks.** A changed act shows the new start with the old one struck through, "Anulat", "mutat de pe `<stage>`" and "Actualizat la HH:mm" (the `issuedAt` of the deciding announcement).
+- **Limits.** An announcement is valid for at most 24 hours, so a change lasts at most that long; a phone keeps at most 32 announcements; a phone that joins late gets only the 8 newest announcements over Bluetooth (section 2); a phone that was off while the change was valid never sees it.
+
+### Writing a change
+
+A writer (the organizer's composer) follows these rules; a phone does not check them, it only applies the newest line.
+
+- **Start from the programme as it stands, and write the whole result.** Because the newest announcement for an act decides alone, the line carries the whole state of the act, not the difference from the last change. The composer takes the programme the phones show now (the built-in one plus the changes in force), lets the organizer edit it, and writes: `x` for time and `-` for stage if the act is cancelled; otherwise the time as `HHmm` if it differs from the built-in start and `-` if it does not, and the stage id if it differs from the built-in stage and `-` if it does not. Example: `a03` was moved to 23:30 earlier; moving it to `s2` now is `@p1;a03;2330;s2`, not `@p1;a03;-;s2` (which would put it back at its built-in time).
+- **Back to the built-in programme** has no `-;-` line (the parser refuses it, "nothing changes"): the built-in start is written out, for example `@p1;a03;2115;-`.
+- **A cancelled act carries no stage.** To bring a cancelled act back, write a normal line for it.
+- **Say what is replaced.** If the act already has a change in force, the composer says so before the new line is written.
+- **The budget counts the whole text,** machine line and `\n` included (76-byte slices, 4 slices, section 11). A line is at most 15 bytes.
+- **The human text** says what changes from what people see now ("începe la 23:45, nu la 23:30"), not from the built-in programme.
+

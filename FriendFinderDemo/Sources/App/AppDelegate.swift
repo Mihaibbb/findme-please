@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         AutomationHooks.install(finder: model.finder)
         DemoLaunch.fromArguments()?.prepare(model)
         DemoFeatureLaunch.prepare(model)
+        ProgrammeDemoLaunch.prepare(model)
+        ProgrammeSelfCheck.runIfRequested()
         #endif
         // The tab bar's labels are drawn by UIKit and do not follow SwiftUI's font weight.
         let tabFont = UIFont.systemFont(ofSize: 11, weight: .semibold)
@@ -54,6 +56,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// - `-FFDemoTab map|friends|announcements|profile`: opens that tab.
 /// - `-FFDemoOrganizer YES`: organizer mode is unlocked at launch, as after the Profil switch.
 /// - `-FFDemoProfileScroll bottom`: the Profil page scrolls to its last row.
+/// - `-FFDemoNeverOnline YES`: the internet is never reported, as on a phone started with none; the
+///   app starts on the map and goes to the radar after 30 s.
 /// - `-FFDemoNoVenue YES`: no backend: no crowd layer, places or announcements.
 /// - `-FFDemoHeading none`: the phone gives no heading, as with an uncalibrated compass.
 /// - `-FFDemoHeadingUp YES`: the map starts in heading-up mode (with `-FFDemoData YES`).
@@ -77,6 +81,7 @@ struct DemoLaunch {
     var tab: AppTab?
     var organizer = false
     var noVenue = false
+    var neverOnline = false
     var hasHeading = true
     var friendIsNear = false
     var compassIndex: Int?
@@ -118,6 +123,7 @@ struct DemoLaunch {
         default: break
         }
         launch.noVenue = defaults.bool(forKey: "FFDemoNoVenue")
+        launch.neverOnline = defaults.bool(forKey: "FFDemoNeverOnline")
         launch.hasHeading = defaults.string(forKey: "FFDemoHeading") != "none"
         launch.friendIsNear = defaults.bool(forKey: "FFDemoNear")
         if defaults.object(forKey: "FFDemoCompass") != nil {
@@ -144,13 +150,14 @@ struct DemoLaunch {
         defaults.set(true, forKey: "ff.permissionsCompleted")
         defaults.set(!consent, forKey: "ff.crowdConsentAsked")
         let noVenue = noVenue
+        let neverOnline = neverOnline
         let inGroup = !noGroup
         // The third canned announcement would put a banner on every screenshot after 20 s.
         let finder = DemoFriendFinder(
             name: "Mihai", inGroup: inGroup, scene: .downtown,
             hasHeading: hasHeading, friendIsNear: friendIsNear, announcesAfter: nil
         ) {
-            $0.internetReachable = true
+            $0.internetReachable = !neverOnline
             $0.location = .always
             $0.nearbyPhoneCount = 14
             if noVenue {

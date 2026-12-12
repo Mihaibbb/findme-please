@@ -157,7 +157,10 @@ struct MapScreen: View {
             if model.status.announcementsAvailable, let announcement = model.announcements.banner {
                 AnnouncementBanner(
                     announcement: announcement,
-                    onOpen: { model.openAnnouncements() },
+                    onOpen: {
+                        // A programme change opens the programme page, the rest the list.
+                        model.openAnnouncements(page: AnnouncementText.isProgrammeChange(announcement) ? .programme : .list)
+                    },
                     onDismiss: { model.announcements.dismissBanner() }
                 )
                 .padding(.horizontal)
@@ -176,7 +179,11 @@ struct MapScreen: View {
             if showsOfflineNote {
                 Text(Strings.radarOfflineNote)
                     .font(.subheadline)
+                    // Larger text would fill the screen and squeeze the radar.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .multilineTextAlignment(.center)
+                    // Always the whole sentence: wrap, never truncate.
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))

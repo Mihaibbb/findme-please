@@ -168,7 +168,7 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         if !trimmed.isEmpty { knownNames[friend] = trimmed }
         let active = isAppActive ?? (UIApplication.shared.applicationState == .active)
         if active {
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.notice()
             showBanner(PingBanner(friend: friend, name: shown))
         }
         if throttle.allow(friend, at: now) {

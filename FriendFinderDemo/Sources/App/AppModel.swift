@@ -66,6 +66,12 @@ enum AppTab: Hashable {
     case profile
 }
 
+/// The two pages of the Anunțuri tab, chosen with the switch at its top.
+enum AnnouncementsPage: Hashable {
+    case list
+    case programme
+}
+
 /// The two lists of the bottom panel.
 enum PanelSegment: Hashable {
     case people
@@ -133,6 +139,10 @@ final class AppModel {
     /// The tab in front. Asking for a compass, a friend on the map or the announcements switches
     /// it, so a notification lands on the right page.
     var selectedTab: AppTab = .map
+    /// The page of the Anunțuri tab in front: the person's choice with the switch. Only a tap on
+    /// the banner of a programme change opens the tab on the programme (`openAnnouncements(page:)`);
+    /// a change that arrives, or a notification that is tapped, does not move the person to it.
+    var announcementsPage: AnnouncementsPage = .list
     /// The diagnostics sheet is open. Kept here, not in the views, so that opening a compass
     /// from a ping can close it.
     var showsDiagnostics = false {
@@ -173,6 +183,12 @@ final class AppModel {
     /// The internet worked at least once since launch. Until then a missing internet means
     /// "not confirmed yet", not "lost".
     private(set) var hasSeenInternet = false
+    /// The engine has run for `internetGraceSeconds` and the internet was never seen: not just
+    /// unconfirmed but not there, as on a phone started with no internet at all.
+    private(set) var internetGaveUp = false
+    @ObservationIgnored private var internetWatch: Task<Void, Never>?
+    /// The engine confirms reachability at its first successful publish, about 20 s after start.
+    private static let internetGraceSeconds = 30.0
     /// The crowd layer is drawn on the map and the radar. Saved.
     var showsCrowdLayer: Bool {
         didSet { defaults.set(showsCrowdLayer, forKey: Self.crowdLayerKey) }
@@ -259,9 +275,10 @@ final class AppModel {
     }
 
     /// What the main screen shows: the person's choice once they made one, otherwise the map,
-    /// and the radar only once the internet worked in this launch and was then lost.
+    /// and the radar once the internet worked in this launch and was then lost, or never showed
+    /// up within the grace time after the engine started.
     var mapView: MapViewKind {
-        chosenView ?? (hasSeenInternet && !status.internetReachable ? .radar : .map)
+        chosenView ?? ((hasSeenInternet || internetGaveUp) && !status.internetReachable ? .radar : .map)
     }
 
     /// The selected friend, if a friend is selected.
@@ -362,10 +379,35 @@ final class AppModel {
     }
 
     private func receive(status value: FriendFinderStatus) {
-        if value.internetReachable && !hasSeenInternet { hasSeenInternet = true }
         status = value
+        updateInternetWatch(value)
         announcements.availabilityChanged()
         offerCrowdConsentIfNeeded()
+    }
+
+    /// Keeps `hasSeenInternet` and `internetGaveUp`. One timer at most, only while the engine runs
+    /// and the internet has not been seen; seeing it later clears the give-up.
+    private func updateInternetWatch(_ value: FriendFinderStatus) {
+        if value.internetReachable {
+            hasSeenInternet = true
+            internetGaveUp = false
+            internetWatch?.cancel()
+            internetWatch = nil
+            return
+        }
+        guard value.isRunning else {
+            internetWatch?.cancel()
+            internetWatch = nil
+            internetGaveUp = false
+            return
+        }
+        guard !hasSeenInternet, !internetGaveUp, internetWatch == nil else { return }
+        internetWatch = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.internetGraceSeconds))
+            guard !Task.isCancelled, let self else { return }
+            internetGaveUp = true
+            internetWatch = nil
+        }
     }
 
     private func receive(crowd value: CrowdSnapshot) {
@@ -478,11 +520,12 @@ final class AppModel {
         path = [.place(id)]
     }
 
-    /// Brings the announcements tab to the front, for example from a notification.
-    func openAnnouncements() {
+    /// Brings the announcements tab to the front, for example from a notification, on `page`.
+    func openAnnouncements(page: AnnouncementsPage = .list) {
         guard status.announcementsAvailable, status.group != nil else { return }
         closeCovers()
         path = []
+        announcementsPage = page
         selectedTab = .announcements
     }
 
@@ -504,13 +547,16 @@ final class AppModel {
     }
 
     /// What the person sees already shows an arriving announcement: the map, with its banner and
-    /// no compass over it, or the announcements list. A sheet covers both. Then an announcement
+    /// no compass over it, or the announcements list. A sheet covers both. (The programme page is
+    /// a page of the Anunțuri tab, not a sheet: it is no cover and never needs to be counted here.) Then an announcement
     /// needs no system banner too.
     var isAnnouncementBannerInFront: Bool {
         guard status.group != nil, status.announcementsAvailable, !hasCover, !showsCrowdConsent else { return false }
         switch selectedTab {
         case .map: return path.isEmpty
-        case .announcements: return true
+        // The programme page shows programme changes only; any other announcement still needs
+        // its system banner there.
+        case .announcements: return announcementsPage == .list
         case .friends, .profile: return false
         }
     }

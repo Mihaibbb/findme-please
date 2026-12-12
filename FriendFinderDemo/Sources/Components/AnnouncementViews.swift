@@ -43,7 +43,7 @@ struct AnnouncementBanner: View {
                     Text(Strings.announcementNotificationTitle(announcement.kind))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(isUrgent ? Color.white.opacity(0.9) : .secondary)
-                    Text(announcement.text)
+                    Text(AnnouncementText.shown(announcement))
                         .font(.body)
                         .foregroundStyle(isUrgent ? .white : .primary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -53,7 +53,7 @@ struct AnnouncementBanner: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint(Strings.announcementOpenList)
+            .accessibilityHint(AnnouncementText.isProgrammeChange(announcement) ? Strings.programmeOpenHint : Strings.announcementOpenList)
             Button(action: onDismiss) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title2)
@@ -86,42 +86,77 @@ struct AnnouncementBanner: View {
     }
 }
 
-/// The "Anunțuri" tab: every announcement valid now, newest first. What is in the list while this
-/// tab is in front counts as read; the tab's badge counts the rest.
-///
-/// Each row keeps the announcement's id as identity and draws its own clock, so the list is not
-/// rebuilt when time passes or the status changes, and a scroll position stays.
+/// The Anunțuri tab: a switch at the top between the announcements list and the programme, then
+/// the page chosen. One switch is the simplest thing for a festival-goer: the programme is one
+/// kind of news, and it lives next to the rest of the news, with the same badge on the tab.
+/// Opening either page counts what it shows as read: the list everything, the programme page
+/// the programme changes.
 struct AnnouncementsScreen: View {
-    let center: AnnouncementCenter
+    @Bindable var model: AppModel
     /// This tab is the one in front.
     let isActive: Bool
+
+    private var center: AnnouncementCenter { model.announcements }
 
     var body: some View {
         NavigationStack {
             Group {
-                if center.list.isEmpty {
-                    ContentUnavailableView {
-                        Label(Strings.announcementsTitle, systemImage: "megaphone")
-                    } description: {
-                        Text(Strings.announcementsEmpty)
-                    }
-                } else {
-                    List(center.list) { announcement in
-                        TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                            AnnouncementRow(announcement: announcement, now: timeline.date)
-                        }
-                        .listRowBackground(announcement.kind == .urgent ? Color.red.opacity(0.14) : nil)
-                    }
-                    .listStyle(.insetGrouped)
+                switch model.announcementsPage {
+                case .list: AnnouncementsList(center: center)
+                case .programme: ProgrammePage(center: center)
                 }
             }
-            .navigationTitle(Strings.announcementsTitle)
+            .safeAreaInset(edge: .top, spacing: 0) { pageSwitch }
+            .navigationTitle(model.announcementsPage == .list ? Strings.announcementsTitle : Strings.programmeTitle)
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .onChange(of: isActive, initial: true) { _, active in
-            if active { center.markAllRead() }
+        .onChange(of: isActive, initial: true) { markRead() }
+        .onChange(of: model.announcementsPage) { markRead() }
+        .onChange(of: center.list) { markRead() }
+    }
+
+    private func markRead() {
+        guard isActive else { return }
+        switch model.announcementsPage {
+        case .list: center.markAllRead()
+        case .programme: center.markProgrammeChangesRead()
         }
-        .onChange(of: center.list) {
-            if isActive { center.markAllRead() }
+    }
+
+    private var pageSwitch: some View {
+        Picker(Strings.announcementsSwitchLabel, selection: $model.announcementsPage) {
+            Text(Strings.announcementsSegmentList).tag(AnnouncementsPage.list)
+            Text(Strings.announcementsSegmentProgramme).tag(AnnouncementsPage.programme)
+        }
+        .pickerStyle(.segmented)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+}
+
+/// The announcements valid now, newest first. Each row keeps the announcement's id as identity
+/// and draws its own clock, so the list is not rebuilt when time passes or the status changes,
+/// and a scroll position stays.
+struct AnnouncementsList: View {
+    let center: AnnouncementCenter
+
+    var body: some View {
+        if center.list.isEmpty {
+            ContentUnavailableView {
+                Label(Strings.announcementsTitle, systemImage: "megaphone")
+            } description: {
+                Text(Strings.announcementsEmpty)
+            }
+        } else {
+            List(center.list) { announcement in
+                TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    AnnouncementRow(announcement: announcement, now: timeline.date)
+                }
+                .listRowBackground(announcement.kind == .urgent ? Color.red.opacity(0.14) : nil)
+            }
+            .listStyle(.insetGrouped)
         }
     }
 }
@@ -140,7 +175,7 @@ struct AnnouncementRow: View {
                 Image(systemName: AnnouncementStyle.symbol(announcement.kind))
             }
             .foregroundStyle(AnnouncementStyle.color(announcement.kind))
-            Text(announcement.text)
+            Text(AnnouncementText.shown(announcement))
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
             Text("\(Strings.age(seconds: now.timeIntervalSince(announcement.issuedAt))) · \(Strings.announcementValidUntil(announcement.expiresAt))")
@@ -156,7 +191,7 @@ private struct AnnouncementsPreview: View {
     @State private var model = AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true))
 
     var body: some View {
-        AnnouncementsScreen(center: model.announcements, isActive: true)
+        AnnouncementsScreen(model: model, isActive: true)
     }
 }
 
