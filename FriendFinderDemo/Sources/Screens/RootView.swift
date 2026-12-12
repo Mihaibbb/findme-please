@@ -13,7 +13,7 @@ struct RootView: View {
             } else if model.status.group == nil {
                 PairingScreen(model: model)
             } else {
-                MapScreen(model: model)
+                MainTabs(model: model)
             }
         }
         .overlay(alignment: .top) {

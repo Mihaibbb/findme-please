@@ -241,7 +241,7 @@ private struct Reason: View {
     }
 }
 
-private struct ChecklistRow: View {
+struct ChecklistRow: View {
     let row: PermissionRow
     let onAsk: () -> Void
     let onSettings: () -> Void

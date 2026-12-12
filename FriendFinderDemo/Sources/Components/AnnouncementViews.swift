@@ -86,10 +86,15 @@ struct AnnouncementBanner: View {
     }
 }
 
-/// Every announcement valid now, newest first. Opening it marks them all as read.
+/// The "Anunțuri" tab: every announcement valid now, newest first. What is in the list while this
+/// tab is in front counts as read; the tab's badge counts the rest.
+///
+/// Each row keeps the announcement's id as identity and draws its own clock, so the list is not
+/// rebuilt when time passes or the status changes, and a scroll position stays.
 struct AnnouncementsScreen: View {
     let center: AnnouncementCenter
-    let onDone: () -> Void
+    /// This tab is the one in front.
+    let isActive: Bool
 
     var body: some View {
         NavigationStack {
@@ -101,24 +106,23 @@ struct AnnouncementsScreen: View {
                         Text(Strings.announcementsEmpty)
                     }
                 } else {
-                    TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                        List(center.list) { announcement in
+                    List(center.list) { announcement in
+                        TimelineView(.periodic(from: .now, by: 30)) { timeline in
                             AnnouncementRow(announcement: announcement, now: timeline.date)
                         }
-                        .listStyle(.insetGrouped)
+                        .listRowBackground(announcement.kind == .urgent ? Color.red.opacity(0.14) : nil)
                     }
+                    .listStyle(.insetGrouped)
                 }
             }
             .navigationTitle(Strings.announcementsTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(Strings.done, action: onDone)
-                }
-            }
         }
-        .onAppear { center.markAllRead() }
-        .onChange(of: center.list) { center.markAllRead() }
+        .onChange(of: isActive, initial: true) { _, active in
+            if active { center.markAllRead() }
+        }
+        .onChange(of: center.list) {
+            if isActive { center.markAllRead() }
+        }
     }
 }
 
@@ -152,7 +156,7 @@ private struct AnnouncementsPreview: View {
     @State private var model = AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true))
 
     var body: some View {
-        AnnouncementsScreen(center: model.announcements, onDone: {})
+        AnnouncementsScreen(center: model.announcements, isActive: true)
     }
 }
 

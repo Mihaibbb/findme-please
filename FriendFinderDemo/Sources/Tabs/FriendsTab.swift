@@ -1,0 +1,96 @@
+import FriendFinderKit
+import SwiftUI
+
+/// "Prieteni": the group as a list, nearest first, each with distance and freshness. A tap shows
+/// the friend on the map; a swipe sends "Vino la mine". "Adaugă pe cineva" stays above the tab
+/// bar, where the thumb is, and leaving the group is the last row, behind a question.
+///
+/// Built so a scroll position survives the updates that arrive every second: the rows have the
+/// friend's id as identity, the list's structure does not change with the status, and nothing
+/// here is rebuilt by a `Menu`.
+struct FriendsTab: View {
+    @Bindable var model: AppModel
+    @State private var confirmLeave = false
+
+    private var places: [FriendPlace] { FriendPlaces.make(friends: model.friends, me: model.me) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if places.isEmpty {
+                        FriendsEmptyState(model: model)
+                            .padding(.vertical, 6)
+                    }
+                    ForEach(places) { place in
+                        Button { model.select(.friend(place.id)) } label: { FriendRow(place: place) }
+                            .foregroundStyle(.primary)
+                            .accessibilityHint(Strings.showOnMap)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                PingSwipeAction(model: model, friend: place.id)
+                            }
+                    }
+                } header: {
+                    header
+                }
+                Section {
+                    Button(role: .destructive) { confirmLeave = true } label: {
+                        Label(Strings.leaveGroup, systemImage: "rectangle.portrait.and.arrow.right")
+                            .frame(minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityHint(Strings.leaveGroupRowHint)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(Strings.tabFriends)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                addPersonButton
+            }
+            .confirmationDialog(Strings.leaveGroupConfirmTitle, isPresented: $confirmLeave, titleVisibility: .visible) {
+                Button(Strings.leaveGroup, role: .destructive) { model.leaveGroup() }
+                Button(Strings.cancel, role: .cancel) {}
+            } message: {
+                Text(Strings.leaveGroupConfirmMessage)
+            }
+        }
+    }
+
+    /// The count, and how many phones with the app are around.
+    @ViewBuilder
+    private var header: some View {
+        if !places.isEmpty || model.status.nearbyPhoneCount > 0 {
+            VStack(alignment: .leading, spacing: 2) {
+                if !places.isEmpty { Text(Strings.friendCount(places.count)) }
+                if model.status.nearbyPhoneCount > 0 {
+                    Text(Strings.nearbyPhones(model.status.nearbyPhoneCount))
+                        .font(.footnote)
+                        .textCase(nil)
+                }
+            }
+        }
+    }
+
+    private var addPersonButton: some View {
+        Button {
+            model.shownQR = .myCode
+        } label: {
+            Label(Strings.addPerson, systemImage: "person.badge.plus")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .accessibilityHint(Strings.addPersonHint)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+    }
+}
+
+#Preview("Prieteni") {
+    FriendsTab(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown) {
+        $0.nearbyPhoneCount = 14
+    }))
+}
+
+#Preview("Nimeni încă") {
+    FriendsTab(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, hasFriends: false)))
+}
