@@ -1,0 +1,254 @@
+import FriendFinderKit
+import SwiftUI
+
+/// The panel at the bottom of the map, in the style of Find My: "Persoane", and "Locuri" when the
+/// organizer's places are on offer. Collapsed: the title, a count and the first two rows.
+/// Expanded: every row. A plain view, not a system sheet, so the other sheets and the banners
+/// keep working above it.
+struct BottomPanel: View {
+    @Bindable var model: AppModel
+    let places: [FriendPlace]
+    let spots: [PlaceSpot]
+    /// Height of the list when expanded.
+    let expandedHeight: CGFloat
+
+    /// Rows shown while collapsed.
+    static let collapsedRows = 2
+
+    private var segment: PanelSegment { model.placesAvailable ? model.panelSegment : .people }
+    private var rowCount: Int { segment == .people ? places.count : spots.count }
+    private var canExpand: Bool { rowCount > Self.collapsedRows }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            handle
+            header
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+            switch segment {
+            case .people: people
+            case .places: placeList
+            }
+        }
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22)
+                .fill(.regularMaterial)
+                .shadow(color: .black.opacity(0.15), radius: 8, y: -2)
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .animation(.snappy(duration: 0.25), value: model.panelExpanded)
+        .animation(.snappy(duration: 0.25), value: segment)
+    }
+
+    // MARK: Header
+
+    /// The grip: tap or drag it to open and close the list.
+    private var handle: some View {
+        Capsule()
+            .fill(.secondary.opacity(0.6))
+            .frame(width: 40, height: 5)
+            .frame(maxWidth: .infinity, minHeight: 20)
+            .contentShape(Rectangle())
+            .onTapGesture { toggle() }
+            .gesture(
+                DragGesture(minimumDistance: 8).onEnded { value in
+                    if value.translation.height < -24, canExpand { model.panelExpanded = true }
+                    if value.translation.height > 24 { model.panelExpanded = false }
+                }
+            )
+            .accessibilityElement()
+            .accessibilityLabel(model.panelExpanded ? Strings.panelCollapse : Strings.panelExpand)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { toggle() }
+            .accessibilityHidden(!canExpand)
+    }
+
+    private func toggle() {
+        guard canExpand || model.panelExpanded else { return }
+        model.panelExpanded.toggle()
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                if model.placesAvailable {
+                    Picker(Strings.panelSegmentLabel, selection: $model.panelSegment) {
+                        Text(Strings.peopleTitle).tag(PanelSegment.people)
+                        Text(Strings.placesTitle).tag(PanelSegment.places)
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .accessibilityLabel(Strings.panelSegmentLabel)
+                } else {
+                    Text(Strings.peopleTitle)
+                        .font(.title3.bold())
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Spacer(minLength: 0)
+                if let count = countText {
+                    Text(count)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            if segment == .people, model.status.nearbyPhoneCount > 0 {
+                Text(Strings.nearbyPhones(model.status.nearbyPhoneCount))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var countText: String? {
+        switch segment {
+        case .people: places.isEmpty ? nil : Strings.friendCount(places.count)
+        case .places: spots.isEmpty ? nil : Strings.placeCount(spots.count)
+        }
+    }
+
+    // MARK: People
+
+    @ViewBuilder
+    private var people: some View {
+        if places.isEmpty {
+            FriendsEmptyState(model: model)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+                .padding(.bottom, 12)
+        } else if model.panelExpanded {
+            List {
+                ForEach(places) { place in
+                    Button { select(.friend(place.id)) } label: { FriendRow(place: place) }
+                        .foregroundStyle(.primary)
+                        .listRowBackground(Color.clear)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            PingSwipeAction(model: model, friend: place.id)
+                        }
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .frame(height: expandedHeight)
+        } else {
+            collapsed(places.prefix(Self.collapsedRows).map { place in
+                AnyRow(id: AnyHashable(place.id)) {
+                    Button { select(.friend(place.id)) } label: { FriendRow(place: place) }
+                }
+            })
+        }
+    }
+
+    // MARK: Places
+
+    @ViewBuilder
+    private var placeList: some View {
+        if spots.isEmpty {
+            Text(Strings.placesEmpty)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+                .padding(.bottom, 12)
+        } else if model.panelExpanded {
+            List {
+                ForEach(spots) { spot in
+                    Button { select(.place(spot.id)) } label: { PlaceRow(spot: spot) }
+                        .foregroundStyle(.primary)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .frame(height: expandedHeight)
+        } else {
+            collapsed(spots.prefix(Self.collapsedRows).map { spot in
+                AnyRow(id: AnyHashable(spot.id)) {
+                    Button { select(.place(spot.id)) } label: { PlaceRow(spot: spot) }
+                }
+            })
+        }
+    }
+
+    // MARK: Rows
+
+    /// The first rows, with a "see all" line when there are more.
+    private func collapsed(_ rows: [AnyRow]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                if index > 0 { Divider().padding(.leading, 68) }
+                row.content
+                    .buttonStyle(.plain)
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+            }
+            if canExpand {
+                Button(Strings.panelExpand) { model.panelExpanded = true }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    /// Selecting from the list closes it, so the card and the map are in view.
+    private func select(_ selection: MapSelection) {
+        model.select(selection)
+        model.panelExpanded = false
+    }
+}
+
+/// A row of either list, for the collapsed panel.
+private struct AnyRow: Identifiable {
+    let id: AnyHashable
+    let content: AnyView
+
+    init(id: AnyHashable, @ViewBuilder content: () -> some View) {
+        self.id = id
+        self.content = AnyView(content())
+    }
+}
+
+private struct PanelPreview: View {
+    @State private var model: AppModel
+
+    init(expanded: Bool, segment: PanelSegment = .people, hasFriends: Bool = true) {
+        let model = AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, hasFriends: hasFriends, scene: .downtown) {
+            $0.nearbyPhoneCount = 14
+        })
+        model.panelExpanded = expanded
+        model.panelSegment = segment
+        _model = State(initialValue: model)
+    }
+
+    var body: some View {
+        VStack {
+            Spacer()
+            BottomPanel(
+                model: model,
+                places: FriendPlaces.make(friends: model.friends, me: model.me),
+                spots: PlaceSpot.make(model.venue, me: model.me),
+                expandedHeight: 320
+            )
+        }
+        .background(Color.teal.opacity(0.3))
+    }
+}
+
+#Preview("Panou strâns") {
+    PanelPreview(expanded: false)
+}
+
+#Preview("Panou deschis") {
+    PanelPreview(expanded: true)
+}
+
+#Preview("Locuri") {
+    PanelPreview(expanded: false, segment: .places)
+}
+
+#Preview("Panou, nimeni încă") {
+    PanelPreview(expanded: false, hasFriends: false)
+}

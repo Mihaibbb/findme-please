@@ -99,6 +99,7 @@ struct PermissionsScreen: View {
     let onFinish: () -> Void
 
     @State private var requested = false
+    @State private var showsCrowdConsent = false
 
     private var showsChecklist: Bool { requested || model.permissionsCompleted }
 
@@ -116,9 +117,27 @@ struct PermissionsScreen: View {
             onFinish: {
                 model.completePermissions()
                 onFinish()
-            }
+            },
+            crowd: model.status.crowdAvailable
+                ? CrowdChoice(isOn: model.status.isCrowdSharing, onMore: { showsCrowdConsent = true })
+                : nil
         )
         .task { await model.pings.refreshPermission() }
+        .sheet(isPresented: $showsCrowdConsent) {
+            CrowdConsentCard(
+                isOn: model.status.isCrowdSharing,
+                onAnswer: { share in
+                    model.answerCrowdConsent(share: share)
+                    showsCrowdConsent = false
+                },
+                onClose: {
+                    model.closeCrowdConsent()
+                    showsCrowdConsent = false
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
     }
 }
 
@@ -131,6 +150,8 @@ struct PermissionsContent: View {
     let onAsk: () -> Void
     let onSettings: () -> Void
     let onFinish: () -> Void
+    /// The optional crowd counting, when the crowd service is there.
+    var crowd: CrowdChoice?
 
     var body: some View {
         ScrollView {
@@ -142,6 +163,7 @@ struct PermissionsContent: View {
                             ChecklistRow(row: row, onAsk: onAsk, onSettings: onSettings)
                         }
                     }
+                    if let crowd { CrowdChoiceRow(choice: crowd) }
                     Text(Strings.permCameraNote).font(.footnote).foregroundStyle(.secondary)
                     Button(finishTitle, action: onFinish)
                         .buttonStyle(.borderedProminent)
@@ -155,6 +177,7 @@ struct PermissionsContent: View {
                         why: Strings.permLocationWhy, advice: Strings.permLocationAdvice
                     )
                     Reason(icon: "bell.fill", title: Strings.permNotificationsTitle, why: Strings.permNotificationsWhy)
+                    if let crowd { CrowdChoiceRow(choice: crowd) }
                     Text(Strings.permCameraNote).font(.footnote).foregroundStyle(.secondary)
                     Button(Strings.permContinue, action: onContinue)
                         .buttonStyle(.borderedProminent)
@@ -164,6 +187,32 @@ struct PermissionsContent: View {
             }
             .padding()
         }
+    }
+}
+
+/// The crowd row of the permissions screen: optional, off until the person turns it on.
+struct CrowdChoice {
+    let isOn: Bool
+    let onMore: () -> Void
+}
+
+private struct CrowdChoiceRow: View {
+    let choice: CrowdChoice
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: "person.3.sequence.fill")
+                .font(.title2)
+                .foregroundStyle(choice.isOn ? Color.green : .secondary)
+                .frame(width: 32)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Strings.permCrowdTitle).font(.headline)
+                Text(choice.isOn ? Strings.permCrowdOn : Strings.permCrowdOff)
+                Button(Strings.permCrowdMore, action: choice.onMore).buttonStyle(.bordered)
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -268,7 +317,8 @@ private struct ChecklistRow: View {
             status: FriendFinderStatus(bluetooth: .poweredOff, location: .whenInUse), notifications: .denied
         ),
         showsChecklist: true, finishTitle: Strings.done,
-        onContinue: {}, onAsk: {}, onSettings: {}, onFinish: {}
+        onContinue: {}, onAsk: {}, onSettings: {}, onFinish: {},
+        crowd: CrowdChoice(isOn: false, onMore: {})
     )
 }
 

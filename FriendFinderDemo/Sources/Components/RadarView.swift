@@ -1,12 +1,21 @@
 import FriendFinderKit
 import SwiftUI
 
-/// The view that needs no map data: me in the centre, north up, distance rings, and each friend
-/// placed by distance and bearing. Pinch to change the distance of the outer ring.
+/// The view that needs no map data: me in the centre, north up, distance rings, the crowd layer,
+/// the organizer's places and each friend placed by distance and bearing. Pinch to change the
+/// distance of the outer ring.
+///
+/// Layers, bottom to top: dial, crowd cells, the line, place pins, friends' discs, my dot, then
+/// every name label, so no disc and not my dot can cover a name.
 struct RadarView: View {
     let me: SelfState
+    let heading: HeadingState
     let places: [FriendPlace]
-    @Binding var selection: FriendID?
+    let spots: [PlaceSpot]
+    /// Cells to draw, already without the quiet ones; empty hides the layer.
+    let crowdCells: [CrowdCellState]
+    let selection: MapSelection?
+    let onSelect: (MapSelection?) -> Void
     /// The ladder index the person pinched to; `nil` lets the farthest friend decide.
     @Binding var pinnedScaleIndex: Int?
 
@@ -15,24 +24,50 @@ struct RadarView: View {
 
     /// Room outside the outer ring for its label, the "N" and the markers drawn on it.
     private static let margin: CGFloat = 44
+    /// The radar never gets smaller than this, even when the card and the panel leave less room:
+    /// it then runs under them rather than shrink to nothing.
+    static let minimumRadius: CGFloat = 100
+    /// Markers are kept at least this far from my dot, along their bearing, so a friend next to
+    /// me is never hidden under me.
+    static let minimumMarkerDistance: CGFloat = 30
 
     private var plotted: [FriendPlace] { places.filter { $0.distance != nil } }
-    private var autoScaleIndex: Int { RadarGeometry.scaleIndex(fitting: plotted.compactMap(\.distance).max()) }
+    private var autoScaleIndex: Int {
+        let farthestFriend = plotted.compactMap(\.distance).max()
+        // With no friend to fit, fit the places, so the radar is not empty.
+        return RadarGeometry.scaleIndex(fitting: farthestFriend ?? spots.compactMap(\.distance).max())
+    }
     private var scaleIndex: Int { pinnedScaleIndex ?? autoScaleIndex }
     private var scale: Double { RadarGeometry.ladder[scaleIndex] }
 
     var body: some View {
         GeometryReader { proxy in
-            let radius = RadarGeometry.radius(in: proxy.size, margin: Self.margin)
+            let radius = max(Self.minimumRadius, RadarGeometry.radius(in: proxy.size, margin: Self.margin))
             let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
             ZStack {
-                // Tapping anywhere but a friend clears the selection, as on the map.
+                // Tapping anywhere but a marker clears the selection, as on the map.
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { selection = nil }
+                    .onTapGesture { onSelect(nil) }
                     .accessibilityHidden(true)
                 dial(radius: radius, center: center)
-                if me.coordinate == nil {
+                if let mine = me.coordinate {
+                    if !crowdCells.isEmpty {
+                        RadarCrowdLayer(cells: crowdCells, me: mine, scale: scale, radius: radius, center: center)
+                    }
+                    selectedLine(radius: radius, center: center)
+                    ForEach(visibleSpots) { spot in
+                        placePin(spot, radius: radius, center: center)
+                    }
+                    ForEach(plotted) { place in
+                        friend(place, radius: radius, center: center)
+                    }
+                    // After the discs, so a friend standing next to me never hides where I am.
+                    MeMarker(heading: heading)
+                        .position(center)
+                        .allowsHitTesting(false)
+                    labels(radius: radius, center: center)
+                } else {
                     Text(Strings.radarNoMyPosition)
                         .font(.callout)
                         .multilineTextAlignment(.center)
@@ -40,24 +75,23 @@ struct RadarView: View {
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                         .frame(maxWidth: radius * 1.6)
                         .position(center)
-                } else {
-                    selectedLine(radius: radius, center: center)
-                    ForEach(plotted) { place in
-                        friend(place, radius: radius, center: center)
-                    }
-                    // Last, so a friend standing next to me never hides where I am.
-                    MeMarker(heading: me.headingDegrees)
-                        .position(center)
-                        .allowsHitTesting(false)
                 }
             }
         }
         .background { Color(.secondarySystemBackground).ignoresSafeArea() }
         .simultaneousGesture(pinch)
-        .onChange(of: selection) { _, id in keepInView(id) }
+        .onChange(of: selection) { _, new in keepInView(new) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Strings.radarLabel(outerRing: Strings.ringLabel(meters: scale)))
         .accessibilityHint(Strings.radarPinchHint)
+    }
+
+    /// Places inside the outer ring, and the selected one wherever it is.
+    private var visibleSpots: [PlaceSpot] {
+        spots.filter { spot in
+            guard let distance = spot.distance else { return false }
+            return distance <= scale || selection == .place(spot.id)
+        }
     }
 
     // MARK: Drawing
@@ -93,16 +127,24 @@ struct RadarView: View {
         .allowsHitTesting(false)
     }
 
+    /// Where a marker at `distance` and `bearing` is drawn: on the radar, kept off my dot.
+    private func spot(distance: Double, bearing: Double, radius: CGFloat, center: CGPoint) -> (point: CGPoint, isBeyond: Bool) {
+        let raw = RadarGeometry.point(distance: distance, bearing: bearing, scale: scale, radius: radius, center: center)
+        let dx = raw.point.x - center.x
+        let dy = raw.point.y - center.y
+        guard (dx * dx + dy * dy).squareRoot() < Self.minimumMarkerDistance else { return raw }
+        let pushed = RadarGeometry.point(distance: 1, bearing: bearing, scale: 1, radius: Self.minimumMarkerDistance, center: center)
+        return (pushed.point, raw.isBeyond)
+    }
+
     private func friend(_ place: FriendPlace, radius: CGFloat, center: CGPoint) -> some View {
-        let spot = RadarGeometry.point(
-            distance: place.distance ?? 0, bearing: place.bearing ?? 0, scale: scale, radius: radius, center: center
-        )
+        let spot = spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center)
         return ZStack {
             if spot.isBeyond {
                 // A small arrow just outside the ring: this friend is farther than the ring says.
                 Image(systemName: "arrowtriangle.up.fill")
                     .font(.system(size: 11))
-                    .foregroundStyle(place.color)
+                    .foregroundStyle(place.currentColor(at: Date()))
                     .rotationEffect(.degrees(place.bearing ?? 0))
                     .position(RadarGeometry.point(
                         distance: 1, bearing: place.bearing ?? 0, scale: 1, radius: radius + 26, center: center
@@ -110,9 +152,9 @@ struct RadarView: View {
                     .accessibilityHidden(true)
             }
             Button {
-                selection = place.id
+                onSelect(.friend(place.id))
             } label: {
-                FriendMarker(place: place, isSelected: selection == place.id, heading: me.headingDegrees)
+                FriendMarker(place: place, isSelected: selection == .friend(place.id), heading: heading)
             }
             .buttonStyle(.plain)
             .accessibilityHint(spot.isBeyond ? Strings.radarBeyond : "")
@@ -120,20 +162,66 @@ struct RadarView: View {
         }
     }
 
+    private func placePin(_ placeSpot: PlaceSpot, radius: CGFloat, center: CGPoint) -> some View {
+        let spot = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center)
+        return Button {
+            onSelect(.place(placeSpot.id))
+        } label: {
+            PlacePin(spot: placeSpot, isSelected: selection == .place(placeSpot.id), heading: heading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(spot.isBeyond ? Strings.radarBeyond : "")
+        .position(spot.point)
+    }
+
+    /// Every friend's name, and the selected place's, above all markers. The selected one last.
+    private func labels(radius: CGFloat, center: CGPoint) -> some View {
+        let ordered = plotted.sorted { (selection == .friend($0.id) ? 1 : 0) < (selection == .friend($1.id) ? 1 : 0) }
+        return ZStack {
+            ForEach(ordered) { place in
+                let point = spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point
+                FriendNameLabel(place: place, isSelected: selection == .friend(place.id))
+                    .frame(width: 260, height: 80, alignment: .top)
+                    .position(x: point.x, y: point.y + FriendMarker.labelOffset + 40)
+            }
+            if case let .place(id) = selection, let placeSpot = visibleSpots.first(where: { $0.id == id }) {
+                let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point
+                PlaceNameLabel(spot: placeSpot)
+                    .frame(width: 260, height: 80, alignment: .top)
+                    .position(x: point.x, y: point.y + PlacePin.size * 0.6 + 4 + 40)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     @ViewBuilder
     private func selectedLine(radius: CGFloat, center: CGPoint) -> some View {
-        if let id = selection, let place = plotted.first(where: { $0.id == id }), let distance = place.distance {
-            let end = RadarGeometry.point(distance: distance, bearing: place.bearing ?? 0, scale: scale, radius: radius, center: center).point
+        if let target = selectedTarget {
+            let end = spot(distance: target.distance, bearing: target.bearing, radius: radius, center: center).point
             let line = Path { path in
                 path.move(to: center)
                 path.addLine(to: end)
             }
             ZStack {
                 line.stroke(Color(.systemBackground), style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                line.stroke(place.color, style: StrokeStyle(lineWidth: 4, lineCap: .butt, dash: [10, 7]))
+                line.stroke(target.color, style: StrokeStyle(lineWidth: 4, lineCap: .butt, dash: [10, 7]))
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+        }
+    }
+
+    private var selectedTarget: (distance: Double, bearing: Double, color: Color)? {
+        switch selection {
+        case let .friend(id):
+            guard let place = plotted.first(where: { $0.id == id }), let distance = place.distance else { return nil }
+            return (distance, place.bearing ?? 0, place.currentColor(at: Date()))
+        case let .place(id):
+            guard let spot = spots.first(where: { $0.id == id }), let distance = spot.distance else { return nil }
+            return (distance, spot.bearing ?? 0, spot.color)
+        case nil:
+            return nil
         }
     }
 
@@ -150,12 +238,17 @@ struct RadarView: View {
             .onEnded { _ in pinchStart = nil }
     }
 
-    /// A friend selected while the person zoomed in past them: zoom out just enough to show them.
-    private func keepInView(_ id: FriendID?) {
-        guard let pinned = pinnedScaleIndex, let id,
-              let distance = places.first(where: { $0.id == id })?.distance else { return }
+    /// Something selected beyond the outer ring: zoom out just enough to show it.
+    private func keepInView(_ selected: MapSelection?) {
+        let distance: Double?
+        switch selected {
+        case let .friend(id): distance = places.first { $0.id == id }?.distance
+        case let .place(id): distance = spots.first { $0.id == id }?.distance
+        case nil: distance = nil
+        }
+        guard let distance else { return }
         let needed = RadarGeometry.scaleIndex(fitting: distance)
-        if needed > pinned { pinnedScaleIndex = needed }
+        if needed > scaleIndex { pinnedScaleIndex = needed }
     }
 }
 
@@ -166,8 +259,12 @@ private struct RadarPreview: View {
     var body: some View {
         RadarView(
             me: model.me,
+            heading: model.heading,
             places: FriendPlaces.make(friends: model.friends, me: model.me),
-            selection: $model.selectedFriend,
+            spots: PlaceSpot.make(model.venue, me: model.me),
+            crowdCells: CrowdStyle.drawnCells(model.crowd),
+            selection: model.selection,
+            onSelect: { model.select($0) },
             pinnedScaleIndex: $pinned
         )
     }

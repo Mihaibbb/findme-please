@@ -86,7 +86,7 @@ struct CompassScreen: View {
     @ViewBuilder
     private func arrowContent(meters: Double, from mine: Coordinate, to target: Coordinate, freshness: Freshness?) -> some View {
         let distance = Strings.distance(meters: meters)
-        let heading = model.me.headingDegrees
+        let heading = model.heading.degrees
         let bearing = Geo.bearingDegrees(from: mine, to: target)
         let angle = Geo.relativeAngle(bearing: bearing, heading: heading ?? 0)
         CompassArrow(angleDegrees: angle, showsNorthMarker: heading == nil, opacity: Self.opacity(for: freshness))
@@ -169,10 +169,108 @@ struct CompassScreen: View {
     }
 }
 
+/// The compass toward one of the organizer's places: a fixed point, so no freshness and no ping,
+/// but how crowded it is now.
+struct PlaceCompassScreen: View {
+    let model: AppModel
+    let placeID: String
+    @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .largeTitle) private var distanceSize = 48.0
+
+    private var spot: PlaceSpot? {
+        PlaceSpot.make(model.venue, me: model.me).first { $0.id == placeID }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                if let spot {
+                    content(spot)
+                } else {
+                    VStack(spacing: 20) {
+                        Text(Strings.placeGone)
+                            .font(.title3)
+                            .multilineTextAlignment(.center)
+                        Button(Strings.compassBack) { dismiss() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                    }
+                    .padding(.top, 40)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding()
+        }
+        .connectionBanner(model)
+        .navigationTitle(spot?.place.name ?? Strings.placesTitle)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private func content(_ spot: PlaceSpot) -> some View {
+        HStack(spacing: 10) {
+            PlaceSymbol(spot: spot, size: 32)
+            Text("\(Strings.placeCategory(spot.place.category)) · \(Strings.crowdLevel(spot.place.level))")
+                .font(.headline)
+        }
+        .accessibilityElement(children: .combine)
+        if spot.isHere {
+            CloseByView(name: spot.place.name, distanceText: Strings.placeHere)
+        } else if let distance = spot.distance, let bearing = spot.bearing {
+            PlaceCompassArrow(heading: model.heading, bearing: bearing, distanceText: Strings.distance(meters: distance))
+            Text(Strings.distance(meters: distance))
+                .font(.system(size: distanceSize, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        } else {
+            Text(Strings.placeNoMyPosition)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .padding(.top, 40)
+        }
+    }
+}
+
+/// The big arrow toward a place; reads the heading alone.
+private struct PlaceCompassArrow: View {
+    let heading: HeadingState
+    let bearing: Double
+    let distanceText: String
+
+    var body: some View {
+        let degrees = heading.degrees
+        let angle = Geo.relativeAngle(bearing: bearing, heading: degrees ?? 0)
+        let direction = degrees == nil ? Strings.direction(bearing: bearing) : Strings.direction(relativeAngle: angle)
+        VStack(spacing: 12) {
+            CompassArrow(angleDegrees: angle, showsNorthMarker: degrees == nil)
+                .frame(width: 240, height: 240)
+                .accessibilityElement()
+                .accessibilityLabel(Strings.placeArrowLabel(direction: direction, distance: distanceText))
+            if degrees == nil {
+                Text(Strings.compassNoHeadingHint).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 #Preview {
     NavigationStack {
         CompassScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true)), friendID: FriendID(rawValue: 0xA1))
     }
+}
+
+private struct PlaceCompassPreview: View {
+    @State private var model = AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown))
+
+    var body: some View {
+        NavigationStack {
+            PlaceCompassScreen(model: model, placeID: "a000000000000001")
+        }
+    }
+}
+
+#Preview("Busolă spre un loc") {
+    PlaceCompassPreview()
 }
 
 #Preview("Poziție veche") {

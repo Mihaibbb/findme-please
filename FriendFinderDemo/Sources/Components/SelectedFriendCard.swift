@@ -17,15 +17,19 @@ struct SelectedFriendCard: View {
     private var friend: FriendState { place.friend }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if typeSize.isAccessibilitySize {
-                // Large text: one column, the arrow on its own row with its words beside it.
-                HStack(alignment: .top) {
-                    title.frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: compact ? 10 : 12) {
+            if compact {
+                // Large text: one row with the name, the distance and a small arrow; the details
+                // that explain the position are in the compass.
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        title
+                        compactSummary
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    pointer
                     closeButton
                 }
-                summary
-                pointer(horizontal: true)
             } else {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -33,13 +37,13 @@ struct SelectedFriendCard: View {
                         summary
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    pointer(horizontal: false)
+                    pointer
                     closeButton
                 }
             }
             actions
         }
-        .padding(16)
+        .padding(compact ? 12 : 16)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
         .accessibilityElement(children: .contain)
@@ -49,10 +53,32 @@ struct SelectedFriendCard: View {
         }
     }
 
+    /// Accessibility text sizes get the compact card, so the map stays usable above it.
+    private var compact: Bool { typeSize.isAccessibilitySize }
+
     private var title: some View {
         Text(place.name)
-            .font(.title3.bold())
+            .font(compact ? .headline : .title3.bold())
+            .lineLimit(compact ? 1 : 2)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    /// The compact card's one line: distance and age, or why there is none.
+    @ViewBuilder
+    private var compactSummary: some View {
+        if friend.isPaused {
+            Text(Strings.paused).font(.subheadline).foregroundStyle(.secondary)
+        } else if friend.coordinate == nil {
+            Text(Strings.noPosition).font(.subheadline).foregroundStyle(.secondary)
+        } else {
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                Text(headline(now: timeline.date))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
     }
 
     private var closeButton: some View {
@@ -131,43 +157,12 @@ struct SelectedFriendCard: View {
     /// The arrow toward the friend, relative to where the phone points; or, when the friend is
     /// close by, the words that say so, because an arrow at that distance is noise.
     @ViewBuilder
-    private func pointer(horizontal: Bool) -> some View {
+    private var pointer: some View {
         if let distance = place.distance, let bearing = place.bearing {
-            if isClose {
-                let layout = horizontal ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 2))
-                layout {
-                    Image(systemName: "person.2.wave.2.fill")
-                        .font(.title2)
-                        .foregroundStyle(.tint)
-                    Text(horizontal ? Strings.closeByTitle(name: place.name) : CloseBy.distanceText(meters: distance))
-                        .font(horizontal ? .subheadline : .caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(width: horizontal ? nil : 84)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(Strings.closeByTitle(name: place.name)) \(CloseBy.distanceText(meters: distance))")
-            } else {
-                let heading = model.me.headingDegrees
-                let angle = Geo.relativeAngle(bearing: bearing, heading: heading ?? 0)
-                let layout = horizontal ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 2))
-                layout {
-                    CompassArrow(angleDegrees: angle, showsNorthMarker: heading == nil, opacity: opacity)
-                        .frame(width: 56, height: 56)
-                    Text(place.directionText(heading: heading) ?? "")
-                        .font(horizontal ? .subheadline : .caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(horizontal ? .leading : .center)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(width: horizontal ? nil : 84)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Strings.compassArrowLabel(
-                    direction: place.directionText(heading: heading) ?? "",
-                    distance: place.distanceText ?? "",
-                    freshness: friend.freshness(at: Date()).map(Strings.freshnessValue)
-                ))
-            }
+            FriendPointer(
+                place: place, distance: distance, bearing: bearing, heading: model.heading,
+                isClose: isClose, opacity: opacity, compact: compact
+            )
         }
     }
 
@@ -175,7 +170,7 @@ struct SelectedFriendCard: View {
         switch friend.freshness(at: Date()) {
         case .live: 1
         case .recent: 0.65
-        case .old, nil: 0.3
+        case .old, nil: 0.45  // Still visible on the dark card.
         }
     }
 
@@ -195,8 +190,9 @@ struct SelectedFriendCard: View {
                     compassButton
                 }
             }
-            // Under both buttons, so the one-time line does not push them apart.
-            if !model.pings.hasSentPing {
+            // Under both buttons, so the one-time line does not push them apart. Left out of the
+            // compact card: the compass says it again.
+            if !model.pings.hasSentPing && !compact {
                 Text(Strings.pingExplanation(friendName: friend.name.isEmpty ? nil : friend.name, myName: model.status.displayName))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -224,7 +220,59 @@ struct SelectedFriendCard: View {
                 .fixedSize()
         }
         .buttonStyle(.bordered)
-        .controlSize(.large)
+        .controlSize(compact ? .regular : .large)
+    }
+}
+
+/// The small arrow of the card, or the close-by words. The only part of the card that redraws
+/// when the phone turns.
+private struct FriendPointer: View {
+    let place: FriendPlace
+    let distance: Double
+    let bearing: Double
+    let heading: HeadingState
+    let isClose: Bool
+    let opacity: Double
+    let compact: Bool
+
+    var body: some View {
+        if isClose {
+            VStack(spacing: 2) {
+                Image(systemName: "person.2.wave.2.fill")
+                    .font(compact ? .title3 : .title2)
+                    .foregroundStyle(.tint)
+                if !compact {
+                    Text(CloseBy.distanceText(meters: distance))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: compact ? 44 : 84)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(Strings.closeByTitle(name: place.name)) \(CloseBy.distanceText(meters: distance))")
+        } else {
+            let degrees = heading.degrees
+            let angle = Geo.relativeAngle(bearing: bearing, heading: degrees ?? 0)
+            VStack(spacing: 2) {
+                CompassArrow(angleDegrees: angle, showsNorthMarker: degrees == nil, opacity: opacity)
+                    .frame(width: compact ? 44 : 56, height: compact ? 44 : 56)
+                if !compact {
+                    Text(place.directionText(heading: degrees) ?? "")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(width: compact ? 44 : 84)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Strings.compassArrowLabel(
+                direction: place.directionText(heading: degrees) ?? "",
+                distance: place.distanceText ?? "",
+                freshness: place.friend.freshness(at: Date()).map(Strings.freshnessValue)
+            ))
+        }
     }
 }
 

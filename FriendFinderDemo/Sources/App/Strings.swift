@@ -84,11 +84,11 @@ enum Strings {
     static let northMarker = "N"
     static let distanceLabel = "Distanță"
     static let ageLabel = "Actualizat"
-    static let sourceLabel = "Sursă"
+    static let sourceLabel = "Primită prin"
     static let accuracyLabel = "Precizie"
     static let sourceBluetooth = "Bluetooth"
     static let sourceInternet = "internet"
-    static let sourceBridge = "prin alt telefon"
+    static let sourceBridge = "alt telefon"
     static func accuracy(_ meters: Double) -> String { "±\(Int(meters.rounded())) m" }
     /// "Prietenul e în fața ta, la 120 m, poziție veche".
     static func compassArrowLabel(direction: String, distance: String, freshness: String?) -> String {
@@ -245,16 +245,17 @@ enum Strings {
     static let meMarkerLabel = "Tu ești aici"
     static let moreMenu = "Mai multe"
     static let openCompass = "Busolă"
-    static let panelExpand = "Arată lista prietenilor"
-    static let panelCollapse = "Ascunde lista prietenilor"
+    static let panelExpand = "Arată toată lista"
+    static let panelCollapse = "Arată doar începutul listei"
     static let radarNoMyPosition = "Încă nu îți știm poziția, așa că radarul nu poate arăta prietenii."
-    static func radarLabel(outerRing: String) -> String { "Radar cu nordul în sus. Cercul cel mai mare are \(outerRing)." }
-    static let radarPinchHint = "Apropie sau depărtează două degete ca să schimbi distanța."
-    static let radarBeyond = "mai departe de cercul cel mai mare"
+    static func radarLabel(outerRing: String) -> String { "Radar cu nordul în sus. Cercul cel mai mare e la \(outerRing) de tine." }
+    static let radarPinchHint = "Apropie sau depărtează degetele pe radar ca să schimbi distanța arătată."
+    static let radarBeyond = "E mai departe decât cercul cel mai mare."
     static func cardNoPosition(name: String) -> String { "Încă nu știm unde e \(name). Poziția apare de obicei în câteva secunde." }
     static func cardFreshness(_ freshness: Freshness) -> String { "\(freshnessLabel) \(freshnessValue(freshness))" }
-    static func cardSource(_ value: Source) -> String { "\(sourceLabel): \(source(value))" }
-    static let cardClose = "Închide fișa"
+    /// "Primită prin internet": how the friend's position reached this phone.
+    static func cardSource(_ value: Source) -> String { "\(sourceLabel) \(source(value))" }
+    static let cardClose = "Închide"
     /// "Ana, 180 m, în fața ta, poziție recentă". Parts that are not known are left out.
     static func friendLabel(name: String, distance: String?, direction: String?, freshness: String?) -> String {
         [name, distance, direction, freshness].compactMap { $0 }.joined(separator: ", ")
@@ -268,6 +269,123 @@ enum Strings {
             .locale(Locale(identifier: "ro_RO"))
         return km.formatted(format) + " km"
     }
+
+
+    // Bottom panel
+    static let peopleTitle = "Persoane"
+    static let placesTitle = "Locuri"
+    static let panelSegmentLabel = "Alege între persoane și locuri"
+    /// "1 prieten", "4 prieteni", "20 de prieteni".
+    static func friendCount(_ n: Int) -> String {
+        n == 1 ? "un prieten" : "\(n) \(deIfNeeded(n))prieteni"
+    }
+    /// "un loc", "6 locuri", "20 de locuri".
+    static func placeCount(_ n: Int) -> String {
+        n == 1 ? "un loc" : "\(n) \(deIfNeeded(n))locuri"
+    }
+    /// "În jurul tău: aproximativ 12 telefoane cu aplicația".
+    static func nearbyPhones(_ n: Int) -> String {
+        let phones = n == 1 ? "un telefon" : "\(n) \(deIfNeeded(n))telefoane"
+        return "În jurul tău: aproximativ \(phones) cu aplicația"
+    }
+    static let placesEmpty = "Organizatorul nu a adăugat încă niciun loc."
+    static let placesBusiestFirst = "cele mai aglomerate primele"
+    /// "Persoane, 4 prieteni" for VoiceOver on the panel header.
+    static func panelHeaderLabel(title: String, count: String) -> String { "\(title), \(count)" }
+
+    /// Romanian puts "de" between a number and its noun from 20 on, except when the last two
+    /// digits are 01 to 19: "20 de", "101 telefoane", "120 de".
+    static func deIfNeeded(_ n: Int) -> String {
+        let lastTwo = abs(n) % 100
+        return n >= 20 && (lastTwo == 0 || lastTwo >= 20) ? "de " : ""
+    }
+
+    // Places
+    static func placeCategory(_ category: PlaceCategory) -> String {
+        switch category {
+        case .restaurant: "Restaurant"
+        case .bar: "Bar"
+        case .stage: "Scenă"
+        case .entrance: "Intrare"
+        case .toilets: "Toalete"
+        case .medical: "Punct medical"
+        case .other: "Loc"
+        }
+    }
+    static func crowdLevel(_ level: CrowdLevel) -> String {
+        switch level {
+        case .quiet: "liber"
+        case .moderate: "moderat"
+        case .busy: "aglomerat"
+        case .packed: "foarte aglomerat"
+        }
+    }
+    /// "12 telefoane din 80", "22 de telefoane din 80".
+    static func placePhones(count: Int, total: Int) -> String {
+        "\(count) \(deIfNeeded(count))telefoane din \(total)"
+    }
+    /// "Scena principală, scenă, foarte aglomerat, 220 m". Parts that are not known are left out.
+    static func placeLabel(name: String, category: PlaceCategory, level: CrowdLevel, distance: String?, direction: String?) -> String {
+        [name, placeCategory(category).lowercased(), crowdLevel(level), distance, direction].compactMap { $0 }.joined(separator: ", ")
+    }
+    static let placeHere = "Ești chiar aici."
+    static let placeGone = "Locul nu mai e pe listă. Organizatorul l-a scos sau l-a mutat."
+    static let placeNoMyPosition = "Încă nu îți știm poziția, așa că nu putem arăta încotro e locul."
+    /// "Locul e în fața ta, la 120 m".
+    static func placeArrowLabel(direction: String, distance: String) -> String { "Locul e \(direction), la \(distance)" }
+    static let placeLevelLabel = "Acum"
+
+    // Crowd layer
+    static let crowdLayerToggle = "Aglomerație"
+    static let crowdLegendLabel = "Culorile aglomerației: galben moderat, portocaliu aglomerat, mov foarte aglomerat."
+
+    // Crowd consent
+    static let consentTitle = "Ajuți la harta aglomerației?"
+    static let consentWhat = "Dacă pornești, telefonul tău e numărat anonim pe harta aglomerației. Așa vede toată lumea unde e înghesuială și unde e loc."
+    static let consentSendsTitle = "Ce pleacă din telefon"
+    static let consentSends = "Zona de aproximativ 50 m în care ești și un cod aleatoriu care se schimbă la 10 minute; fără nume, fără grup, fără poziție exactă."
+    static let consentOptional = "Numărarea e opțională și rămâne oprită până o pornești."
+    static let consentHonest = "Și cu numărarea oprită, aplicația întreabă serverul cât de aglomerat e în jurul tău, așa că serverul vede acea zonă, dar fără niciun cod."
+    static let consentStart = "Pornește"
+    static let consentLater = "Nu acum"
+    static let consentIsOn = "Numărarea e pornită. Telefonul tău e numărat anonim."
+    static let consentStop = "Oprește"
+    static let consentKeep = "Las-o pornită"
+    static let crowdSharingMenuOn = "Numărare anonimă: pornită"
+    static let crowdSharingMenuOff = "Numărare anonimă: oprită"
+    static let permCrowdTitle = "Aglomerație (opțional)"
+    static let permCrowdOn = "Telefonul tău e numărat anonim pe harta aglomerației."
+    static let permCrowdOff = "Oprită. Dacă vrei, ajuți anonim la harta aglomerației."
+    static let permCrowdMore = "Află mai multe"
+
+    // Announcements
+    static let announcementsTitle = "Anunțuri"
+    static let announcementsMenu = "Anunțuri"
+    /// "Anunțuri (1 nou)", "Anunțuri (3 noi)".
+    static func announcementsMenuUnread(_ n: Int) -> String {
+        "Anunțuri (\(n) \(n == 1 ? "nou" : "\(deIfNeeded(n))noi"))"
+    }
+    static let announcementsEmpty = "Niciun anunț acum. Când organizatorul trimite unul, îl vezi aici și primești o notificare."
+    static func announcementKind(_ kind: AnnouncementKind) -> String {
+        switch kind {
+        case .information: "Informație"
+        case .scheduleChange: "Schimbare de program"
+        case .weather: "Vreme"
+        case .urgent: "Urgent"
+        }
+    }
+    static func announcementNotificationTitle(_ kind: AnnouncementKind) -> String {
+        kind == .urgent ? "Anunț urgent de la organizator" : "Anunț de la organizator"
+    }
+    /// "valabil până la 23:30".
+    static func announcementValidUntil(_ date: Date) -> String {
+        "valabil până la \(date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ro_RO"))))"
+    }
+    static let announcementOpenList = "Vezi toate anunțurile"
+    static let moreMenuUnread = "Mai multe. Ai anunțuri necitite."
+
+    // Menu
+    static let organizerMenu = "Organizator"
 
     // Status
     static let startFailed = "Nu am putut porni: verifică permisiunile pentru Bluetooth și locație."

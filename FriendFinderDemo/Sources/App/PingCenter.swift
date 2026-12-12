@@ -44,6 +44,8 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     static let bannerLifetime: TimeInterval = 20
     static let sentCooldown: TimeInterval = 10
     private nonisolated static let friendIDKey = "friendID"
+    /// Ping notifications carry this prefix, so clearing them leaves announcements alone.
+    private nonisolated static let pingIdentifierPrefix = "ping-"
     private static let explainedKey = "ff.pingExplained"
 
     /// The banner on screen, if any.
@@ -58,6 +60,9 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored var friendName: (FriendID) -> String? = { _ in nil }
     /// Set by the model: opens that friend's compass.
     @ObservationIgnored var openFriend: (FriendID) -> Void = { _ in }
+    /// Set by the model: opens the announcements list. This class is the one notification
+    /// delegate of the app, so it routes the taps on announcement notifications too.
+    @ObservationIgnored var openAnnouncements: () -> Void = {}
 
     @ObservationIgnored private let finder: any FriendFinder
     @ObservationIgnored private let defaults: UserDefaults
@@ -177,7 +182,7 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         bannerTask?.cancel()
         banner = nil
         // The banner has been seen; the same ping must not wait in Notification Center.
-        if !isInPreview { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
+        removeDeliveredPings()
     }
 
     private func deliverNotification(friend: FriendID, name: String) {
@@ -188,7 +193,9 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         content.sound = .default
         content.threadIdentifier = friend.description
         content.userInfo = [Self.friendIDKey: friend.description]
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        let request = UNNotificationRequest(
+            identifier: Self.pingIdentifierPrefix + UUID().uuidString, content: content, trigger: nil
+        )
         UNUserNotificationCenter.current().add(request) { _ in }
     }
 
@@ -219,8 +226,23 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     /// and the permission may have changed in Settings.
     func appBecameActive() {
         guard !isInPreview else { return }
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        removeDeliveredPings()
         Task { await refreshPermission() }
+    }
+
+    /// Removes the ping notifications waiting in Notification Center. Announcements stay: they
+    /// are not stale when the app opens.
+    private func removeDeliveredPings() {
+        guard !isInPreview else { return }
+        Task {
+            let identifiers = await Self.deliveredPingIdentifiers()
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
+        }
+    }
+
+    private nonisolated static func deliveredPingIdentifiers() async -> [String] {
+        let delivered = await UNUserNotificationCenter.current().deliveredNotifications()
+        return delivered.map(\.request.identifier).filter { $0.hasPrefix(pingIdentifierPrefix) }
     }
 
     // MARK: UNUserNotificationCenterDelegate
@@ -234,14 +256,17 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .sound])
     }
 
-    /// A tap on a ping notification opens that friend's compass.
+    /// A tap on a ping notification opens that friend's compass; on an announcement, the list.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let text = response.notification.request.content.userInfo[Self.friendIDKey] as? String
-        if let text, let raw = UInt64(text, radix: 16) {
+        let info = response.notification.request.content.userInfo
+        let text = info[Self.friendIDKey] as? String
+        if info[AnnouncementCenter.announcementIDKey] != nil {
+            Task { @MainActor in self.openAnnouncements() }
+        } else if let text, let raw = UInt64(text, radix: 16) {
             let friend = FriendID(rawValue: raw)
             Task { @MainActor in self.openFriend(friend) }
         }

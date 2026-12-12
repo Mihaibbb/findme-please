@@ -50,7 +50,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     /// The organizer code that unlocks organizer mode in the demo.
     static let organizerCode = "demo"
     /// How long after launch the third announcement arrives.
-    private static let announcementArrivalDelay: Duration = .seconds(20)
+    static let announcementArrivalDelay: Duration = .seconds(20)
     /// Anonymous phones in the whole demo venue; crowd cells and places count against it.
     private static let venueTotal = 80
 
@@ -73,12 +73,14 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     ///   - inGroup: Start already inside a group, running with every permission granted.
     ///   - hasFriends: Whether the canned friends are listed.
     ///   - scene: Which canned friends, and where I am.
+    ///   - announcesAfter: When "the organizer" sends the third announcement; `nil` never.
     ///   - preset: Adjusts the initial status last, for example to preview a banner state.
     init(
         name: String = "",
         inGroup: Bool = false,
         hasFriends: Bool = true,
         scene: Scene = .classic,
+        announcesAfter: Duration? = DemoFriendFinder.announcementArrivalDelay,
         preset: (inout FriendFinderStatus) -> Void = { _ in }
     ) {
         var status = FriendFinderStatus(displayName: name)
@@ -103,10 +105,12 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
             announcements: Self.initialAnnouncements(now: now),
             places: Self.initialPlaces()
         )
-        let arriving = Self.arrivingAnnouncement(now: now)
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.announcementArrivalDelay)
-            self?.receive(arriving)
+        if let announcesAfter {
+            let arriving = Self.arrivingAnnouncement(now: now)
+            Task { [weak self] in
+                try? await Task.sleep(for: announcesAfter)
+                self?.receive(arriving)
+            }
         }
     }
 
@@ -353,6 +357,26 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     /// Only remembered in the status: the demo sends nothing.
     func setCrowdSharing(_ on: Bool) {
         update { $0.status.isCrowdSharing = on }
+    }
+
+    // MARK: Demo controls
+
+    /// Changes what the status says about the internet, as a real phone losing signal would.
+    func setInternetReachable(_ reachable: Bool) {
+        update { $0.status.internetReachable = reachable }
+    }
+
+    /// "The organizer" sends an announcement of `kind` now: it joins the list and is reported
+    /// as received.
+    func announceNow(kind: AnnouncementKind) {
+        let now = Date().roundedDownToSecond
+        let text = kind == .urgent
+            ? "Intrarea de sud e închisă din cauza aglomerației. Folosește intrarea de nord, de pe Bulevardul Regina Elisabeta."
+            : "Apă gratuită la punctul medical, lângă intrarea de pe Bulevardul Regina Elisabeta."
+        receive(Announcement(
+            id: UInt64.random(in: 1...UInt64.max), kind: kind, text: text,
+            issuedAt: now, expiresAt: now.addingTimeInterval(45 * 60)
+        ))
     }
 
     // MARK: Unused in the demo

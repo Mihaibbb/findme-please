@@ -40,13 +40,52 @@ enum MapViewKind: Hashable, CaseIterable {
     case radar
 }
 
+
+/// What is selected on the map, the radar or the panel: one friend or one place, never both.
+enum MapSelection: Hashable {
+    case friend(FriendID)
+    /// A place, by `Place.id`.
+    case place(String)
+}
+
+/// What a compass screen points at.
+enum CompassTarget: Hashable {
+    case friend(FriendID)
+    /// A place, by `Place.id`.
+    case place(String)
+}
+
+/// The two lists of the bottom panel.
+enum PanelSegment: Hashable {
+    case people
+    case places
+}
+
+/// My heading, kept apart from my position: it changes several times a second while the person
+/// turns, and only the few views that draw a direction should redraw for it.
+@MainActor @Observable
+final class HeadingState {
+    /// Degrees clockwise from north; `nil` when the phone gives none.
+    var degrees: Double?
+
+    init(degrees: Double? = nil) {
+        self.degrees = degrees
+    }
+}
+
 /// Mirrors the package's streams for SwiftUI and forwards user intents. No logic of its own.
 @MainActor @Observable
 final class AppModel {
     private(set) var friends: [FriendState] = []
+    /// My position. `headingDegrees` is always `nil` here: the heading is in `heading`, so a turn
+    /// does not redraw every marker.
     private(set) var me = SelfState()
     private(set) var status = FriendFinderStatus()
     private(set) var diagnostics = Diagnostics()
+    /// The crowd layer around me.
+    private(set) var crowd = CrowdSnapshot.empty
+    /// The organizer's places, busiest first.
+    private(set) var venue = PlacesSnapshot.empty
     /// Romanian message for the last failed action, if any.
     var errorMessage: String?
     /// Why the last start the user asked for failed, if it did. Shown once, as an alert.
@@ -55,14 +94,18 @@ final class AppModel {
     private(set) var isStarting = false
     /// QR text of the invite being shown, if any.
     var shownInvitePayload: String?
-    /// Friends the friends screen has pushed on its navigation stack; a ping opens a compass here.
-    var path: [FriendID] = []
+    /// Compasses the main screen has pushed on its navigation stack; a ping opens one here.
+    var path: [CompassTarget] = []
     /// True once the person has finished the permissions screen. UI state only.
     private(set) var permissionsCompleted: Bool
     /// The permissions checklist sheet and the diagnostics sheet are open. Kept here, not in the
     /// views, so that opening a compass from a ping can close them.
     var showsPermissions = false
     var showsDiagnostics = false
+    /// The announcements list, the organizer screens and the crowd consent card are open.
+    var showsAnnouncements = false
+    var showsOrganizer = false
+    var showsCrowdConsent = false
     /// This phone created the group it is in (it did not join). UI state only: it decides who is
     /// told to show the code when the list is empty.
     private(set) var isGroupCreator: Bool
@@ -70,18 +113,37 @@ final class AppModel {
     var locationHintDismissed = false
     /// A short confirmation shown over the current screen, for example after joining a group.
     private(set) var notice: String?
-    /// The friend selected on the map, the radar or the panel. Survives a visit to the compass.
-    var selectedFriend: FriendID?
+    /// The friend or place selected on the map, the radar or the panel. Survives a visit to the
+    /// compass. Change it with `select(_:)`, which also asks the map to frame it again.
+    private(set) var selection: MapSelection?
+    /// Grows with every `select(_:)` of something, also of what is already selected, so the map
+    /// frames it again after the person moved away.
+    private(set) var selectionRequest = 0
     /// Map or radar as the person chose with the switch; `nil` until they touch it, and then the
     /// app decides. Not saved: a relaunch lets the app decide again.
     var chosenView: MapViewKind?
-    /// The friends panel shows the whole list instead of one row of chips.
-    var friendsPanelExpanded = false
+    /// The bottom panel shows every row instead of the first two.
+    var panelExpanded = false
+    /// Which list the bottom panel shows.
+    var panelSegment: PanelSegment = .people
     /// The line that explains the radar was shown. Lasts until the app is launched again.
     var offlineRadarNoteSeen = false
+    /// The internet worked at least once since launch. Until then a missing internet means
+    /// "not confirmed yet", not "lost".
+    private(set) var hasSeenInternet = false
+    /// The crowd layer is drawn on the map and the radar. Saved.
+    var showsCrowdLayer: Bool {
+        didSet { defaults.set(showsCrowdLayer, forKey: Self.crowdLayerKey) }
+    }
+    /// The crowd consent card was shown once, whatever the answer. Saved.
+    private(set) var crowdConsentAsked: Bool
 
     /// Received and sent pings, and the notifications around them.
     @ObservationIgnored let pings: PingCenter
+    /// Organizer announcements: banner, notification, list.
+    @ObservationIgnored let announcements: AnnouncementCenter
+    /// My heading, observed only by the views that draw a direction.
+    @ObservationIgnored let heading = HeadingState()
     @ObservationIgnored let finder: any FriendFinder
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var streamTasks: [Task<Void, Never>] = []
@@ -89,6 +151,8 @@ final class AppModel {
 
     private static let permissionsCompletedKey = "ff.permissionsCompleted"
     private static let groupCreatorKey = "ff.groupCreator"
+    private static let crowdLayerKey = "ff.showsCrowdLayer"
+    private static let crowdConsentAskedKey = "ff.crowdConsentAsked"
     @ObservationIgnored private var askedNotificationsAtFriends = false
 
     init(finder: any FriendFinder, defaults: UserDefaults = .standard) {
@@ -96,31 +160,74 @@ final class AppModel {
         self.defaults = defaults
         permissionsCompleted = defaults.bool(forKey: Self.permissionsCompletedKey)
         isGroupCreator = defaults.bool(forKey: Self.groupCreatorKey)
+        showsCrowdLayer = defaults.object(forKey: Self.crowdLayerKey) as? Bool ?? true
+        crowdConsentAsked = defaults.bool(forKey: Self.crowdConsentAskedKey)
         pings = PingCenter(finder: finder, defaults: defaults)
+        announcements = AnnouncementCenter(finder: finder, defaults: defaults)
+        // Each stream is opened once, here, and read for the life of the app.
         streamTasks = [
             Task { [weak self, finder] in
                 for await value in finder.friends { self?.receive(friends: value) }
             },
             Task { [weak self, finder] in
-                for await value in finder.me { self?.me = value }
+                for await value in finder.me { self?.receive(me: value) }
             },
             Task { [weak self, finder] in
-                for await value in finder.status { self?.status = value }
+                for await value in finder.status { self?.receive(status: value) }
             },
             Task { [weak self, finder] in
                 for await value in finder.diagnostics { self?.diagnostics = value }
+            },
+            Task { [weak self, finder] in
+                for await value in finder.crowd { self?.receive(crowd: value) }
+            },
+            Task { [weak self, finder] in
+                for await value in finder.places { self?.receive(places: value) }
             },
         ]
         pings.friendName = { [weak self] id in
             self?.friends.first { $0.id == id }?.name
         }
         pings.openFriend = { [weak self] id in self?.openCompass(id) }
+        pings.openAnnouncements = { [weak self] in self?.openAnnouncements() }
+        announcements.isAvailable = { [weak self] in self?.status.announcementsAvailable ?? false }
     }
 
-    /// What the main screen shows: the person's choice once they made one, otherwise the map
-    /// while the internet works and the radar when it does not.
+    /// What the main screen shows: the person's choice once they made one, otherwise the map,
+    /// and the radar only once the internet worked in this launch and was then lost.
     var mapView: MapViewKind {
-        chosenView ?? (status.internetReachable ? .map : .radar)
+        chosenView ?? (hasSeenInternet && !status.internetReachable ? .radar : .map)
+    }
+
+    /// The selected friend, if a friend is selected.
+    var selectedFriend: FriendID? {
+        if case let .friend(id) = selection { return id }
+        return nil
+    }
+
+    /// The selected place's id, if a place is selected.
+    var selectedPlaceID: String? {
+        if case let .place(id) = selection { return id }
+        return nil
+    }
+
+    /// The selected place, while it is still listed.
+    var selectedPlace: Place? {
+        guard let id = selectedPlaceID else { return nil }
+        return venue.places.first { $0.id == id }
+    }
+
+    /// Places come from the backend; without one, the app says nothing about them.
+    var placesAvailable: Bool { status.venueAvailable }
+
+    /// The crowd layer is on offer and the person has not hidden it.
+    var drawsCrowdLayer: Bool { status.crowdAvailable && showsCrowdLayer }
+
+    /// Selects a friend or a place, or clears the selection with `nil`. Selecting asks the map
+    /// to frame it, also when it was already selected.
+    func select(_ new: MapSelection?) {
+        selection = new
+        if new != nil { selectionRequest &+= 1 }
     }
 
     /// A friend's name from the list, or the last one known for a friend who left it.
@@ -130,10 +237,37 @@ final class AppModel {
     }
 
     private func receive(friends value: [FriendState]) {
+        guard value != friends else { return }
         friends = value
         pings.remember(value)
         if let selected = selectedFriend, !value.contains(where: { $0.id == selected }), path.isEmpty {
-            selectedFriend = nil
+            selection = nil
+        }
+    }
+
+    private func receive(me value: SelfState) {
+        if value.coordinate != me.coordinate || value.accuracyMeters != me.accuracyMeters {
+            me = SelfState(coordinate: value.coordinate, accuracyMeters: value.accuracyMeters, updatedAt: value.updatedAt)
+        }
+        if heading.degrees != value.headingDegrees { heading.degrees = value.headingDegrees }
+    }
+
+    private func receive(status value: FriendFinderStatus) {
+        if value.internetReachable && !hasSeenInternet { hasSeenInternet = true }
+        status = value
+        offerCrowdConsentIfNeeded()
+    }
+
+    private func receive(crowd value: CrowdSnapshot) {
+        guard value != crowd else { return }
+        crowd = value
+    }
+
+    private func receive(places value: PlacesSnapshot) {
+        guard value != venue else { return }
+        venue = value
+        if let id = selectedPlaceID, !value.places.contains(where: { $0.id == id }), path.isEmpty {
+            selection = nil
         }
     }
 
@@ -203,17 +337,41 @@ final class AppModel {
         defaults.set(true, forKey: Self.permissionsCompletedKey)
     }
 
-    /// Opens a friend's compass from the friends screen, whatever is on the stack now.
-    func openCompass(_ id: FriendID) {
-        guard status.group != nil else { return }
+    /// Closes whatever covers the main screen, so a compass or a list opened from a
+    /// notification is in view.
+    private func closeCovers() {
         shownInvitePayload = nil
         showsPermissions = false
         showsDiagnostics = false
+        showsAnnouncements = false
+        showsOrganizer = false
         pings.dismissBanner()
+    }
+
+    /// Opens a friend's compass from the main screen, whatever is on the stack now.
+    func openCompass(_ id: FriendID) {
+        guard status.group != nil else { return }
+        closeCovers()
         // Coming back from the compass leaves this friend selected on the map.
-        selectedFriend = id
-        friendsPanelExpanded = false
-        path = [id]
+        select(.friend(id))
+        panelExpanded = false
+        path = [.friend(id)]
+    }
+
+    /// Opens the compass toward a place.
+    func openPlaceCompass(_ id: String) {
+        guard status.group != nil else { return }
+        select(.place(id))
+        panelExpanded = false
+        path = [.place(id)]
+    }
+
+    /// Opens the announcements list, for example from a notification.
+    func openAnnouncements() {
+        guard status.announcementsAvailable, status.group != nil else { return }
+        closeCovers()
+        path = []
+        showsAnnouncements = true
     }
 
     func pauseSharing(_ duration: PauseDuration) {
@@ -222,6 +380,34 @@ final class AppModel {
 
     func resumeSharing() {
         finder.setSharing(true, until: nil)
+    }
+
+    // MARK: Crowd consent
+
+    /// Shows the consent card once, after the person is in a group, when the crowd service is
+    /// there and the person has not turned reporting on already.
+    func offerCrowdConsentIfNeeded() {
+        guard !crowdConsentAsked, status.crowdAvailable, status.group != nil, !status.isCrowdSharing,
+              permissionsCompleted, !showsCrowdConsent else { return }
+        showsCrowdConsent = true
+    }
+
+    /// The answer of the consent card. Either way the card is not offered again by itself.
+    func answerCrowdConsent(share: Bool) {
+        finder.setCrowdSharing(share)
+        markCrowdConsentAsked()
+        showsCrowdConsent = false
+    }
+
+    /// Closes the consent card without changing anything.
+    func closeCrowdConsent() {
+        markCrowdConsentAsked()
+        showsCrowdConsent = false
+    }
+
+    private func markCrowdConsentAsked() {
+        crowdConsentAsked = true
+        defaults.set(true, forKey: Self.crowdConsentAskedKey)
     }
 
     /// Shows `text` for a few seconds.
@@ -269,8 +455,10 @@ final class AppModel {
         shownInvitePayload = nil
         showsPermissions = false
         showsDiagnostics = false
-        selectedFriend = nil
-        friendsPanelExpanded = false
+        showsAnnouncements = false
+        showsCrowdConsent = false
+        selection = nil
+        panelExpanded = false
         path = []
     }
 
