@@ -173,6 +173,11 @@ struct FriendMapView: View {
                     }
                 }
                 .overlay {
+                    if let placer = meeting?.placer, placer.isPlacing {
+                        MeetingPinOverlay(placer: placer)
+                    }
+                }
+                .overlay {
                     HeadingUpDriver(heading: heading, isOn: headingUp, camera: liveCamera) { position = .camera($0) }
                 }
         }
@@ -253,9 +258,13 @@ struct FriendMapView: View {
         .mapControls { MapScaleView() }
         .onMapCameraChange(frequency: .onEnd) { context in
             VenueZoom.shared.update(context)
+            meeting?.placer.cameraSettled(at: context.camera.centerCoordinate)
             onCameraSettled(MapFraming.uncovered(context.rect, top: insets.top, bottom: insets.bottom, innerHeight: innerHeight))
         }
-        .onMapCameraChange(frequency: .continuous) { context in liveCamera.camera = context.camera }
+        .onMapCameraChange(frequency: .continuous) { context in
+            liveCamera.camera = context.camera
+            meeting?.placer.cameraMoved(to: context.camera.centerCoordinate)
+        }
         .onChange(of: position.positionedByUser) { _, byUser in
             if byUser { onUserMovedCamera() }
         }
