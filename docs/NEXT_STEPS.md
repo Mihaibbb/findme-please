@@ -251,6 +251,16 @@ De știut:
 - Cinci oameni care n-au văzut aplicația se găsesc într-un parc (criteriul M3).
 - Un anunț care ajunge la un telefon aflat la două salturi de organizator.
 
+## Extensia pentru Dynamic Island și ecranul blocat
+
+Proiectul are două ținte: `FriendFinderDemo` (aplicația) și `FriendFinderWidgets` (extensia cu Live Activity, decizia 56). Extensia se construiește și se încorporează singură (`FriendFinderDemo.app/PlugIns/FriendFinderWidgets.appex`) când construiești schema aplicației; nu există o schemă separată de rulat.
+
+- **Identificatori.** Extensia are identificatorul aplicației plus `.widgets` (`app.findme.FriendFinderDemo.widgets`). Cu un `PRODUCT_BUNDLE_IDENTIFIER` propriu în `Local.xcconfig` (de exemplu `app.findme.FriendFinderDemo.numele-tau`), extensia devine `…numele-tau.widgets` fără altă schimbare. Același `DEVELOPMENT_TEAM` se aplică ambelor ținte.
+- **Semnare.** Cu un Apple ID gratuit, Xcode creează singur două profiluri (aplicația și extensia). Nu e nevoie de nicio capacitate. Dacă Xcode se plânge că `….widgets` nu e disponibil, e aceeași problemă ca la aplicație: alege un nume propriu în `Local.xcconfig`.
+- **Fișiere.** `Widgets/` (doar extensia), `Shared/` (în ambele ținte: atributele activității și paleta prietenilor), `Config/Widgets.xcconfig` și `Config/WidgetInfo.plist`. Aplicația are `NSSupportsLiveActivities` în `Config/Info.plist`; codul aplicației e în `Sources/Features/LiveSearch/`.
+- **Verificare fără telefon.** Aceeași comandă ca înainte (`xcodebuild … -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`), apoi caută `PlugIns/FriendFinderWidgets.appex`. Pe simulator, build-ul fără semnare nu se instalează; semnează ad hoc întâi `codesign -f -s - …appex` și apoi `.app`.
+- **De încercat pe telefon.** Selectează un prieten pe hartă și blochează telefonul: apare bannerul cu prenumele, săgeata și distanța. Pe un iPhone cu Dynamic Island, ieși din aplicație: săgeata și distanța apar în insulă; apasă lung ca să o extinzi. Oprește partajarea sau închide cardul prietenului: activitatea dispare. Rândul „Arată căutarea pe ecranul blocat și în Dynamic Island” din meniul „…” o oprește. Cu aplicația în fundal, actualizările se răresc (aplicația rulează doar când o trezesc Bluetooth sau locația); după 60 s fără actualizare se vede „poziție veche”.
+
 ## Cum testezi cu un singur telefon
 
 `Tools/ffnode` rulează motorul real pe Mac. Aplicația are, doar în build-urile de depanare, argumente de lansare care o conduc fără atingeri: `-FFAutoName`, `-FFAutoCreate`, `-FFAutoJoin <invitație>`, `-FFAutoLeave`, `-FFAutoStart`, `-FFAutoPing`, `-FFLogToStdout`. Jurnalul ajunge și în `Documents/ff-automation.jsonl`, în containerul aplicației.

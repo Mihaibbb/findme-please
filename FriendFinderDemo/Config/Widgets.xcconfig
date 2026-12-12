@@ -1,0 +1,11 @@
+// Build settings of the FriendFinderWidgets extension (the Live Activity). Everything else
+// (deployment target, Swift settings, DEVELOPMENT_TEAM from Local.xcconfig) comes from the
+// project level, which uses Base.xcconfig.
+
+// The extension's bundle identifier is the app's, plus ".widgets". $(inherited) is the
+// project-level value, so a PRODUCT_BUNDLE_IDENTIFIER set in Local.xcconfig carries over.
+PRODUCT_BUNDLE_IDENTIFIER = $(inherited).widgets
+INFOPLIST_FILE = Config/WidgetInfo.plist
+SKIP_INSTALL = YES
+APPLICATION_EXTENSION_API_ONLY = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

@@ -20,12 +20,12 @@ struct FriendPlace: Identifiable, Equatable {
         return words.compactMap { $0.first.map(String.init) }.joined().uppercased()
     }
 
-    /// The friend's colour on the map, stable for the life of the group. Never blue (that is me),
-    /// never grey (an old position), and none of the crowd layer's yellow, orange and plum.
-    var color: Color {
-        let palette: [Color] = [.purple, .pink, .indigo, .brown, .cyan, .teal, .mint]
-        return palette[Int(friend.id.rawValue % UInt64(palette.count))]
-    }
+    /// The friend's colour on the map, stable for the life of the group. The palette is shared
+    /// with the Live Activity (`Shared/FriendSearchPalette.swift`), which draws the same colour.
+    var color: Color { FriendSearchPalette.color(at: colorIndex) }
+
+    /// Which palette entry is the friend's.
+    var colorIndex: Int { Int(friend.id.rawValue % UInt64(FriendSearchPalette.colors.count)) }
 
     /// The position is old or missing: the marker is grey, and so is everything drawn for it.
     func isOld(at now: Date) -> Bool {
