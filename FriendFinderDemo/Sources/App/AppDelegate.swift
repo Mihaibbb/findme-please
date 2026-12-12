@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   location or network is used, and the real app's settings are left alone.
 /// - `-FFDemoView map|radar`: preselects the view, as if the person had touched the switch.
 /// - `-FFDemoSelect <n>`: selects the n-th friend of the panel (0 is the nearest).
+/// - `-FFDemoCompass YES`: with `-FFDemoSelect`, opens that friend's compass screen.
 /// - `-FFDemoSelectPlace <n>`: selects the n-th place (0 is the busiest).
 /// - `-FFDemoPanel expanded`: opens the panel's whole list.
 /// - `-FFDemoSegment places`: shows the "Locuri" list in the panel.
@@ -51,6 +52,7 @@ struct DemoLaunch {
     var view: MapViewKind?
     var selectIndex: Int?
     var selectPlaceIndex: Int?
+    var compass = false
     var panelExpanded = false
     var placesSegment = false
     var offline = false
@@ -73,6 +75,7 @@ struct DemoLaunch {
         if defaults.object(forKey: "FFDemoSelectPlace") != nil {
             launch.selectPlaceIndex = defaults.integer(forKey: "FFDemoSelectPlace")
         }
+        launch.compass = defaults.bool(forKey: "FFDemoCompass")
         launch.panelExpanded = defaults.string(forKey: "FFDemoPanel") == "expanded"
         launch.placesSegment = defaults.string(forKey: "FFDemoSegment") == "places"
         launch.offline = defaults.bool(forKey: "FFDemoOffline")
@@ -144,7 +147,10 @@ struct DemoLaunch {
                     try? await Task.sleep(for: .seconds(1.5))
                     if let selectIndex {
                         let places = FriendPlaces.make(friends: model.friends, me: model.me)
-                        if places.indices.contains(selectIndex) { model.select(.friend(places[selectIndex].id)) }
+                        if places.indices.contains(selectIndex) {
+                            model.select(.friend(places[selectIndex].id))
+                            if compass { model.openCompass(places[selectIndex].id) }
+                        }
                     } else if let selectPlaceIndex, model.venue.places.indices.contains(selectPlaceIndex) {
                         model.select(.place(model.venue.places[selectPlaceIndex].id))
                     }

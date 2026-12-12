@@ -123,9 +123,6 @@ struct BottomPanel: View {
                     Button { select(.friend(place.id)) } label: { FriendRow(place: place) }
                         .foregroundStyle(.primary)
                         .listRowBackground(Color.clear)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            PingSwipeAction(model: model, friend: place.id)
-                        }
                 }
             }
             .listStyle(.plain)

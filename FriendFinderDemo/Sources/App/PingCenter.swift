@@ -37,24 +37,18 @@ struct PingThrottle {
 }
 
 /// Owns everything about pings on the app side: consumes the finder's events for the life of the
-/// app, shows the banner or a local notification, routes taps to a compass, and keeps the
-/// "sent" cooldown of the "Vino la mine" button. The package only reports and sends the pings.
+/// app, shows the banner or a local notification and routes taps to a compass. The app sends no
+/// pings; one that arrives from a phone running an older build is still shown.
 @MainActor @Observable
 final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     static let bannerLifetime: TimeInterval = 20
-    static let sentCooldown: TimeInterval = 10
     private nonisolated static let friendIDKey = "friendID"
     /// Ping notifications carry this prefix, so clearing them leaves announcements alone.
     private nonisolated static let pingIdentifierPrefix = "ping-"
-    private static let explainedKey = "ff.pingExplained"
 
     /// The banner on screen, if any.
     private(set) var banner: PingBanner?
-    /// When each friend's button becomes available again.
-    private(set) var sentUntil: [FriendID: Date] = [:]
     private(set) var notificationPermission: NotificationPermission = .unknown
-    /// False until the first ping was sent, so the one-line explanation shows once.
-    private(set) var hasSentPing: Bool
 
     /// Set by the model: a friend's name from the friends list, for events that carry none.
     @ObservationIgnored var friendName: (FriendID) -> String? = { _ in nil }
@@ -64,8 +58,6 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     /// delegate of the app, so it routes the taps on announcement notifications too.
     @ObservationIgnored var openAnnouncements: () -> Void = {}
 
-    @ObservationIgnored private let finder: any FriendFinder
-    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let isInPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
     @ObservationIgnored private var throttle = PingThrottle()
     /// The last non-empty name seen for each friend, from the list or from a ping, so a friend who
@@ -73,12 +65,8 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private var knownNames: [FriendID: String] = [:]
     @ObservationIgnored private var eventsTask: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
-    @ObservationIgnored private var cooldownTask: Task<Void, Never>?
 
-    init(finder: any FriendFinder, defaults: UserDefaults) {
-        self.finder = finder
-        self.defaults = defaults
-        hasSentPing = defaults.bool(forKey: Self.explainedKey)
+    init(finder: any FriendFinder) {
         super.init()
         if isInPreview {
             notificationPermission = .allowed
@@ -96,40 +84,6 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
                     break
                 }
             }
-        }
-    }
-
-    // MARK: Sending
-
-    func isCoolingDown(_ friend: FriendID, at now: Date) -> Bool {
-        guard let until = sentUntil[friend] else { return false }
-        return now < until
-    }
-
-    /// Sends "Vino la mine" to a friend. Ignored during the cooldown.
-    func send(to friend: FriendID, now: Date = Date()) {
-        guard !isCoolingDown(friend, at: now) else { return }
-        sentUntil[friend] = now.addingTimeInterval(Self.sentCooldown)
-        sentUntil = sentUntil.filter { $0.value > now }
-        scheduleCooldownEnd()
-        if !hasSentPing {
-            hasSentPing = true
-            defaults.set(true, forKey: Self.explainedKey)
-        }
-        Task { [finder] in await finder.ping(friend) }
-    }
-
-    /// Drops each cooldown entry when it ends, so every view that shows "Trimis" is refreshed
-    /// by the change, also the swipe actions of the list, which have no clock of their own.
-    private func scheduleCooldownEnd() {
-        cooldownTask?.cancel()
-        guard let next = sentUntil.values.min() else { return }
-        cooldownTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow) + 0.05))
-            guard !Task.isCancelled, let self else { return }
-            let now = Date()
-            sentUntil = sentUntil.filter { $0.value > now }
-            scheduleCooldownEnd()
         }
     }
 
