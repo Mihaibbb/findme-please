@@ -24,15 +24,14 @@ Demo pentru stațiunea-festival Nibiru. Toată logica stă într-un pachet Swift
 
 ## Instalare
 
-### 1. Clonează și treci pe ramura de lucru
+### 1. Clonează
 
 ```sh
 git clone https://github.com/Mihaibbb/findme-please.git
 cd findme-please
-git checkout m3-demo
 ```
 
-Ramura `main` are doar scheletul. Lucrul curent e pe `m3-demo`.
+Tot lucrul e pe ramura `main`. Ramurile `m1-bluetooth-direct`, `m2-internet-bridge` și `m3-demo` marchează sfârșitul fiecărui milestone.
 
 ### 2. Rulează testele pachetului
 
