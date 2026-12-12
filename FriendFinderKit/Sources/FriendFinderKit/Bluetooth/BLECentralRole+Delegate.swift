@@ -244,10 +244,11 @@ extension BLECentralRole {
             centralManager?.stopScan()
             scheduler.schedule(after: BLEConfig.bleRestartScanDelaySeconds) { [weak self] in
                 guard let self else { return }
-                self.radio.startScanning()
-                // Re-plan with the links left: a pending duty-cycle "off" must
-                // not stop this scan while the lost peer is being looked for.
-                self.radio.updateScanningDutyCycle(connectedCount: self.linkStateStore.openLinkCount)
+                // Re-plan with the links left. In the foreground a running
+                // duty cycle restarts with a fresh "on" window, so a pending
+                // "off" does not stop this scan while the lost peer is being
+                // looked for.
+                self.radio.restartScanningAfterLinkLoss(connectedCount: self.linkStateStore.openLinkCount)
             }
         }
         // Attempt to fill freed slot from queue

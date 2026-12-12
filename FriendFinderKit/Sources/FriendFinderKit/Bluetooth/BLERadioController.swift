@@ -239,6 +239,21 @@ final class BLERadioController: @unchecked Sendable {
         scheduleDutyOff()
     }
 
+    /// Restarts scanning after a link was lost and re-plans the duty cycle
+    /// with the links left. When `BLEScanDutyPolicy` says so, a running duty
+    /// cycle is stopped first, so the re-plan opens a fresh scan-on window
+    /// instead of keeping the pending "off" while the lost peer is looked for.
+    func restartScanningAfterLinkLoss(connectedCount: Int) {
+        if BLEScanDutyPolicy.restartsOnWindowAfterLinkLoss(
+            appIsActive: isAppActive,
+            dutyCycleRunning: dutyCycleRunning
+        ) {
+            stopDutyCycle()
+        }
+        startScanning()
+        updateScanningDutyCycle(connectedCount: connectedCount)
+    }
+
     /// True while the foreground scan duty cycle is running.
     var isDutyCycling: Bool { dutyCycleRunning }
 
@@ -578,6 +593,14 @@ enum BLEScanDutyPlan: Equatable {
 }
 
 enum BLEScanDutyPolicy {
+    /// Whether losing a link must cancel the running duty cycle before the
+    /// re-plan, so scanning gets a full "on" window to find the lost peer.
+    /// Only a foreground duty cycle has a pending "off" to cancel; background
+    /// scans are always continuous.
+    static func restartsOnWindowAfterLinkLoss(appIsActive: Bool, dutyCycleRunning: Bool) -> Bool {
+        appIsActive && dutyCycleRunning
+    }
+
     static func plan(
         appIsActive: Bool,
         connectedCount: Int,

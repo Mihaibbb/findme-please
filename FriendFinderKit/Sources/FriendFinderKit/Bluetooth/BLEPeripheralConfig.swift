@@ -44,4 +44,8 @@ extension BLEConfig {
     /// New; Bitchat logged each dropped notification. Minimum interval between
     /// two "dropped queued notification(s)" log lines; every drop is counted.
     static let blePeripheralDroppedFrameLogIntervalSeconds: TimeInterval = 10
+    /// New; no Bitchat equivalent. Minimum interval between two "discarded
+    /// trailing byte(s)" log lines for the same inbound link, matching
+    /// `bleCentralDiscardedBytesLogIntervalSeconds` on the central side.
+    static let blePeripheralDiscardedBytesLogIntervalSeconds: TimeInterval = 10
 }

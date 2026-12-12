@@ -100,4 +100,21 @@ struct BLEScanDutyPolicyTests {
         )
         #expect(activePlan == .continuous)
     }
+
+    @Test
+    func losingALinkInTheForegroundRestartsARunningDutyCycle() {
+        // Two links open and quiet: the duty cycle runs with an "off" pending.
+        // One link drops and one is left, so the plan is the same duty cycle;
+        // without a restart the pending "off" would stop the rescan early.
+        #expect(BLEScanDutyPolicy.plan(appIsActive: true, connectedCount: 1, hasRecentTraffic: false)
+            == BLEScanDutyPolicy.plan(appIsActive: true, connectedCount: 2, hasRecentTraffic: false))
+        #expect(BLEScanDutyPolicy.restartsOnWindowAfterLinkLoss(appIsActive: true, dutyCycleRunning: true))
+    }
+
+    @Test
+    func losingALinkWithNoDutyCycleOrInTheBackgroundLeavesTheScanPlanAlone() {
+        #expect(!BLEScanDutyPolicy.restartsOnWindowAfterLinkLoss(appIsActive: true, dutyCycleRunning: false))
+        #expect(!BLEScanDutyPolicy.restartsOnWindowAfterLinkLoss(appIsActive: false, dutyCycleRunning: true))
+        #expect(!BLEScanDutyPolicy.restartsOnWindowAfterLinkLoss(appIsActive: false, dutyCycleRunning: false))
+    }
 }

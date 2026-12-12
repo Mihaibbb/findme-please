@@ -496,7 +496,11 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
         case .invalidLength(let declared):
             Log.bluetooth.warning("Dropping write declaring a \(declared, privacy: .public)-byte frame from \(link.rawValue, privacy: .public)")
         }
-        if result.discardedBytes > 0 {
+        if result.discardedBytes > 0,
+           logLimiter.shouldLog(
+            key: "write-discarded:\(link.rawValue)",
+            minimumInterval: BLEConfig.blePeripheralDiscardedBytesLogIntervalSeconds
+           ) {
             Log.bluetooth.notice("Discarded \(result.discardedBytes, privacy: .public) trailing byte(s) from \(link.rawValue, privacy: .public)")
         }
         if result.status == .waiting {
