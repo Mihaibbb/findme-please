@@ -3,12 +3,6 @@ import MapKit
 import Observation
 import SwiftUI
 
-/// A point the person is about to set, with the place it was asked for.
-struct MeetingDraft: Identifiable, Equatable {
-    let id = UUID()
-    let coordinate: Coordinate
-}
-
 /// The longest label the package accepts, in bytes of UTF-8.
 enum MeetingLabel {
     static let maxBytes = 32

@@ -145,10 +145,6 @@ final class AppModel {
     var showsOrganizerComposer = false {
         didSet { coversChanged() }
     }
-    /// The sheet that asks for the meeting point's name is open, for this place.
-    var meetingDraft: MeetingDraft? {
-        didSet { coversChanged() }
-    }
     /// Set only by `offerCrowdConsentIfNeeded()`, `openCrowdConsent()` and the card's answers, so
     /// the card never asks to appear while another sheet is up.
     private(set) var showsCrowdConsent = false
@@ -504,7 +500,7 @@ final class AppModel {
     /// consent card waits for it to close: only one sheet can be presented at a time, and a
     /// second one asked for meanwhile is dropped.
     var hasCover: Bool {
-        shownQR != nil || showsDiagnostics || showsOrganizer || showsOrganizerComposer || meetingDraft != nil
+        shownQR != nil || showsDiagnostics || showsOrganizer || showsOrganizerComposer
     }
 
     /// What the person sees already shows an arriving announcement: the map, with its banner and

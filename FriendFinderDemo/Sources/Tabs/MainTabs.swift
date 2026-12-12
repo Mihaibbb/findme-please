@@ -35,7 +35,6 @@ struct MainTabs: View {
         .environment(\.myPositionNote, model.myPositionNote)
         .diagnosticsSheet(model)
         .venue3DCover(model: model)
-        .meetingPointSheet(model)
         .sheet(isPresented: $model.showsOrganizer) {
             OrganizerEntryView(finder: model.finder)
         }

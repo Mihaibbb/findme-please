@@ -358,60 +358,6 @@ private struct MeetingPointCard: View {
     }
 }
 
-// MARK: Sheet
-
-/// The small sheet that asks for the name and puts the point.
-struct MeetingPointSheet: View {
-    let onSet: (String?) -> Void
-    let onCancel: () -> Void
-
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    private var used: Int { text.utf8.count }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label(Strings.meetingSheetTitle, systemImage: "flag.fill")
-                    .font(.title3.bold())
-                    .foregroundStyle(MeetingStyle.color)
-                Spacer()
-                Button(Strings.cancel, action: onCancel)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                TextField(Strings.meetingNamePlaceholder, text: $text)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focused)
-                    .submitLabel(.done)
-                    .onSubmit { onSet(MeetingLabel.normalized(text)) }
-                    .onChange(of: text) { _, new in
-                        let clamped = MeetingLabel.clamped(new)
-                        if clamped != new { text = clamped }
-                    }
-                HStack {
-                    Text(Strings.meetingBytesHint)
-                    Spacer()
-                    Text(Strings.meetingBytes(used: used, limit: MeetingLabel.maxBytes))
-                        .monospacedDigit()
-                        .foregroundStyle(used >= MeetingLabel.maxBytes ? Color.orange : .secondary)
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
-            Button { onSet(MeetingLabel.normalized(text)) } label: {
-                Text(Strings.meetingSet).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-        }
-        .padding()
-        .presentationDetents([.height(250), .large])
-        .presentationDragIndicator(.visible)
-        .onAppear { focused = true }
-    }
-}
-
 // MARK: Compass
 
 /// The compass toward the meeting point: a fixed spot, so the rules of the place compass: the

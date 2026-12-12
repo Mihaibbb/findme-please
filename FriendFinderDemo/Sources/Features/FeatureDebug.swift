@@ -8,7 +8,6 @@ import Foundation
 /// - `-FFDemoMeeting YES`: Ana set a meeting point named "Terasa Verde" 140 m away, 3 minutes ago.
 /// - `-FFDemoMeetingMine YES`: this phone's user set it, without a name.
 /// - `-FFDemoMeetingSelect YES`: selects the point once it is there.
-/// - `-FFDemoMeetingSheet YES`: opens the sheet that asks for the name.
 /// - `-FFDemoPlacing <metres>`: enters placing mode with the pin that many metres north-east of me
 ///   (`0`: at me). With `-FFDemoPlacingName <text>` the name field is filled in,
 ///   `-FFDemoPlacingMove YES` keeps the map moving under the pin, `-FFDemoPlacingConfirm YES`
@@ -24,8 +23,7 @@ enum DemoFeatureLaunch {
         let point = defaults.bool(forKey: "FFDemoMeeting")
         let mine = defaults.bool(forKey: "FFDemoMeetingMine")
         let select = defaults.bool(forKey: "FFDemoMeetingSelect")
-        let sheet = defaults.bool(forKey: "FFDemoMeetingSheet")
-        guard point || mine || select || sheet else { return }
+        guard point || mine || select else { return }
         Task { @MainActor [weak model] in
             for _ in 0..<50 {
                 guard let model else { return }
@@ -38,7 +36,6 @@ enum DemoFeatureLaunch {
                             demo.setDemoMeetingPoint(there, label: "Terasa Verde", by: ana, minutesAgo: 3)
                         }
                     }
-                    if sheet { model.meetingDraft = MeetingDraft(coordinate: me) }
                     if select {
                         try? await Task.sleep(for: .seconds(1.5))
                         model.meeting.select()

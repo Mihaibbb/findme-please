@@ -148,8 +148,8 @@ struct MeetingPlacingBar: View {
     let model: AppModel
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// The limit shows from this many bytes on.
-    private static let hintFrom = MeetingLabel.maxBytes - 8
+    /// Counts the times the field refused text at the limit, for a light haptic.
+    @State private var limitHits = 0
 
     private var placer: MeetingPlacer { model.meeting.placer }
     private var isMap: Bool { model.mapView == .map }
@@ -162,7 +162,6 @@ struct MeetingPlacingBar: View {
 
     var body: some View {
         @Bindable var placer = placer
-        let used = placer.name.utf8.count
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(Strings.meetingPlacingTitle)
@@ -179,22 +178,18 @@ struct MeetingPlacingBar: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack(spacing: 8) {
-                TextField(Strings.meetingNamePlaceholder, text: $placer.name)
-                    .textFieldStyle(.roundedBorder)
-                    .submitLabel(.done)
-                    .onChange(of: placer.name) { _, new in
-                        let clamped = MeetingLabel.clamped(new)
-                        if clamped != new { placer.name = clamped }
+            // The limit is kept silently: the field stops taking text, with a light tap.
+            TextField(Strings.meetingNamePlaceholder, text: $placer.name)
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.done)
+                .onChange(of: placer.name) { _, new in
+                    let clamped = MeetingLabel.clamped(new)
+                    if clamped != new {
+                        placer.name = clamped
+                        limitHits += 1
                     }
-                if used >= Self.hintFrom {
-                    Text(Strings.meetingBytes(used: used, limit: MeetingLabel.maxBytes))
-                        .font(.footnote)
-                        .monospacedDigit()
-                        .foregroundStyle(used >= MeetingLabel.maxBytes ? Color.orange : .secondary)
-                        .fixedSize()
                 }
-            }
+                .sensoryFeedback(.impact(weight: .light), trigger: limitHits)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { cancelButton; placeButton }
                 VStack(spacing: 10) { placeButton; cancelButton }

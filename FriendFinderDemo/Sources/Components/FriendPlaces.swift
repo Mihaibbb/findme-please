@@ -15,7 +15,7 @@ struct FriendPlace: Identifiable, Equatable {
     /// claimed and the friend is drawn close to me.
     var isNearbyByRadio = false
     /// The distance is the Bluetooth signal's band, in words, not a number: no GPS distance is
-    /// claimed because the band contradicts it, says more than it does, or there is none.
+    /// claimed because the band contradicts it or there is none.
     var usesProximity = false
     /// Where the disc is drawn when the GPS position cannot be trusted or ultra-wideband knows better.
     var shownCoordinate: Coordinate?

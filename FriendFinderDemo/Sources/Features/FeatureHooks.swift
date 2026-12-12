@@ -50,36 +50,20 @@ private struct FeatureHooks: ViewModifier {
     }
 }
 
-/// The group's meeting point, set from where I stand: a row of "Prieteni". Long-pressing the map
-/// sets it somewhere else.
+/// The group's meeting point, set from where I stand: a row of "Prieteni" that starts the placing
+/// mode on the map with the pin at my position. The "+" control and a long press start it elsewhere.
 struct MeetingPointRow: View {
     let model: AppModel
 
     var body: some View {
         Button {
-            if let mine = model.me.coordinate { model.meetingDraft = MeetingDraft(coordinate: mine) }
+            if let mine = model.me.coordinate { model.startPlacing(at: mine) }
         } label: {
             Label(Strings.meetingMenuRow, systemImage: "flag")
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .disabled(model.me.coordinate == nil)
-    }
-}
-
-extension View {
-    /// The sheet that asks for the meeting point's name. Attached above the tabs, so it opens from
-    /// the map (long press) and from "Prieteni" alike.
-    func meetingPointSheet(_ model: AppModel) -> some View {
-        sheet(item: Binding(get: { model.meetingDraft }, set: { model.meetingDraft = $0 })) { draft in
-            MeetingPointSheet(
-                onSet: { label in
-                    model.meeting.set(draft.coordinate, label: label)
-                    model.meetingDraft = nil
-                },
-                onCancel: { model.meetingDraft = nil }
-            )
-        }
     }
 }
 

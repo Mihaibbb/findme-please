@@ -3,12 +3,7 @@ import Foundation
 /// Romanian text for the meeting point ("Ne vedem aici").
 extension Strings {
     static let meetingTitle = "Punct de întâlnire"
-    static let meetingSheetTitle = "Ne vedem aici"
     static let meetingNamePlaceholder = "Nume (opțional)"
-    /// Under the name field, while the person types. The limit is in bytes, not letters.
-    static func meetingBytes(used: Int, limit: Int) -> String { "\(used) din \(limit) de octeți" }
-    static let meetingBytesHint = "Diacriticele ocupă câte 2 octeți."
-    static let meetingSet = "Pune punctul"
     static let meetingMenuRow = "Pune punct de întâlnire aici"
     static let meetingNoPosition = "Încă nu îți știm poziția, așa că nu putem pune punctul aici."
 
