@@ -137,6 +137,8 @@ final class MeshRelay: @unchecked Sendable {
     private var announcementContent = AnnouncementContentRecord()
 
     private var frameHandler: (@Sendable (ReceivedFrame) -> Void)?
+    private var directDuplicateHandler: (@Sendable (ReceivedFrame) -> Void)?
+    private var signalHandler: (@Sendable (LinkID, Int) -> Void)?
     private var neighbourHandler: (@Sendable (NeighbourChange) -> Void)?
     private var availabilityHandler: (@Sendable (LinkLayerAvailability) -> Void)?
 
@@ -178,6 +180,29 @@ final class MeshRelay: @unchecked Sendable {
     /// Every accepted non-hello frame, exactly once, whatever its group. Called on the mesh queue.
     func setFrameHandler(_ handler: @escaping @Sendable (ReceivedFrame) -> Void) {
         perform { frameHandler = handler }
+    }
+
+    /// A group frame that arrived with zero hops and was already seen (rule 4: the same frame
+    /// reached this phone first over another link, typically the friend's other BLE role).
+    /// Offered so the engine can still learn which link belongs to the friend; never relayed,
+    /// never delivered as a frame. Called on the mesh queue.
+    func setDirectDuplicateHandler(_ handler: @escaping @Sendable (ReceivedFrame) -> Void) {
+        perform { directDuplicateHandler = handler }
+    }
+
+    /// A signal strength reading (dBm) of an open link, taken just now. Called on the mesh queue.
+    func setSignalHandler(_ handler: @escaping @Sendable (LinkID, Int) -> Void) {
+        perform { signalHandler = handler }
+    }
+
+    /// The ttl of a frame at its origin: a frame of a group type that arrives with exactly this
+    /// ttl was not relayed (a relay sends it on with a smaller one; the ttl is not
+    /// authenticated, see `DirectLinkMap`). Precision frames start lower and are not covered.
+    var originTTL: UInt8 { config.originTTL }
+
+    /// Asks the link layer to read the signal of these links often.
+    func setSignalPriority(_ links: Set<LinkID>) {
+        link.setSignalPriority(links)
     }
 
     /// Called on the mesh queue.
@@ -356,6 +381,9 @@ final class MeshRelay: @unchecked Sendable {
             handleReceived(data, from: id)
         case .availabilityChanged(let availability):
             availabilityHandler?(availability)
+        case .signal(let id, let rssi, _):
+            guard isRunning, openLinks[id] != nil else { return }
+            signalHandler?(id, rssi)
         }
     }
 
@@ -437,6 +465,9 @@ final class MeshRelay: @unchecked Sendable {
 
         if deduplicator.isDuplicate(messageID) {
             counterValues.duplicates += 1
+            if frame.header.type.isGroupFrame, frame.header.ttl == config.originTTL {
+                directDuplicateHandler?(ReceivedFrame(frame: frame, link: id, receivedAt: now))
+            }
             // Broadcast duplicate suppression (Bitchat): a distinct neighbour already
             // relayed this frame while our relay waits in its jitter window.
             let degree = currentDegree()

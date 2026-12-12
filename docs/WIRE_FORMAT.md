@@ -473,3 +473,17 @@ The code is a short authentication string. Its job is not to hide anything: it l
 - **What it cannot do.** Obtain the group key without the inviter's person confirming a code that the attacker's phone displayed, which is the same person who was asked to check the phone in the other hand; read an invite sent to someone else; make a joiner open an invite that the inviter's phone did not seal for this attempt.
 
 Known limits of this path (DECISIONS 56): the people confirm, not the group; any member can add by this path as by QR; the inviter cannot be sure the key arrived (an `ack` can be lost); nearness by signal strength is weak and UWB nearness has no token exchange defined here yet; CryptoKit keys cannot be erased from memory, only dropped.
+
+## 17. Bluetooth proximity and borrowed position
+
+Nothing new is added to the wire for the Bluetooth distance bands (DECISIONS 65). A phone reads the signal strength of its own links and works out the bands locally; the band is not sent to the friend. Sections 1 to 9 are unchanged.
+
+### What is read
+
+- **Which link belongs to a friend.** A group frame (types `0x10` position, `0x11` profile, `0x12` ping, `0x15` seek) that arrives with `ttl` equal to the origin ttl (7, so zero hops) on link L and opens with this group's key was sent by the member named inside it; L is mapped to that member. The same frame arriving again on a second link with the same ttl maps the second link, too. A frame with a smaller ttl (a relayed one), a meeting point (anyone may send one again) and a precision frame (it starts with a smaller ttl) never create or refresh a mapping. A mapping is forgotten when the link closes or 30 s after the last such frame.
+- **Trust.** The ttl is not authenticated and all members share one key, so a member (or anybody replaying a captured frame) can make a phone map a link to the wrong member. The result is a wrong distance band for that friend for at most 30 s; nothing is exposed and nothing is accepted that was not already.
+- **The signal.** `CBPeripheral.readRSSI` on links where this phone is the central: every 2 s while a friend is mapped to the link, every 10 s otherwise. The peripheral role has no reading. Readings are never sent, logged or written to disk.
+
+### Borrowed position
+
+A phone that borrows (DECISIONS 66) sends its position as an ordinary position packet (section 5): the donor's coordinate, the donor's fix time (never later than the sender's own clock), and `accuracy` set to the donor's accuracy plus the upper bound of the Bluetooth band, rounded up, at least 31 and at most 254. Flags are as for any fix (`paused` and `no fix` clear). There is no "borrowed" flag: bit 2 stays 0, as section 5 requires. Receivers cannot tell a borrowed position from a poor one, which is what it is. An accuracy of 31 m or more makes the position unfit to lend (a donor needs 30 m or better), so there are no chains.

@@ -98,4 +98,20 @@ extension BLEConfig {
     /// New; no Bitchat equivalent. Minimum interval between two "discarded
     /// bytes from a notification" log lines for the same link.
     static let bleCentralDiscardedBytesLogIntervalSeconds: TimeInterval = 10
+
+    // MARK: Signal strength of open links
+
+    /// New; no Bitchat equivalent. Gap between two `readRSSI` calls on a link that carries a
+    /// friend's direct frames: the engine turns the readings into a distance band
+    /// (docs/DECISIONS.md, entry 65).
+    static let bleSignalPriorityIntervalSeconds: TimeInterval = 2
+    /// New. The same for every other open link: the reading costs little but is only worth
+    /// having when a friend might turn out to be on it.
+    static let bleSignalIntervalSeconds: TimeInterval = 10
+    /// New. How often the central looks for a link whose reading is due. Also run on every
+    /// frame moving (`noteTraffic`), because timers do not run while the app is suspended.
+    static let bleSignalTickSeconds: TimeInterval = 1
+    /// New. A reading is due this much before its interval ends, so tick jitter does not
+    /// push 2 s readings to 3 s.
+    static let bleSignalDueSlackSeconds: TimeInterval = 0.1
 }

@@ -14,6 +14,7 @@ private final class EventLog: @unchecked Sendable {
         case .closed(let link): text = "closed \(link)"
         case .received(let frame, let link): text = "received \(frame.count) from \(link)"
         case .availabilityChanged(let value): text = "availability \(value)"
+        case .signal(let link, let rssi, _): text = "signal \(rssi) on \(link)"
         }
         lock.lock()
         stored.append(text)
@@ -117,6 +118,50 @@ struct CoreBluetoothLinkLayerTests {
         f.layer.stop()
         #expect(f.layer.links().isEmpty)
         #expect(f.log.events == ["opened c:1", "opened p:1", "closed c:1", "closed p:1"])
+    }
+
+    // MARK: - Signal strength
+
+    @Test
+    func aSignalReadingOfAnOpenLinkIsPassedOnAndOneOfAClosedLinkIsNot() {
+        let f = Fixture()
+        f.onQueue {
+            f.central.open(c1)
+            f.central.emit(.signal(c1, rssi: -61, at: Date()))
+            f.central.emit(.signal(c2, rssi: -70, at: Date()))
+            f.central.close(c1)
+            f.central.emit(.signal(c1, rssi: -64, at: Date()))
+        }
+        #expect(f.log.events == ["opened c:1", "signal -61 on c:1", "closed c:1"])
+    }
+
+    @Test
+    func theLinksToReadOftenGoToEveryRole() {
+        let f = Fixture()
+        f.layer.setSignalPriority([c1])
+        f.drain()
+        #expect(f.onQueue { f.central.signalPriority } == [c1])
+        #expect(f.onQueue { f.peripheral.signalPriority } == [c1])
+    }
+
+    @Test
+    func aSignalIsReadEveryTwoSecondsOnPriorityLinksAndEveryTenOnOthers() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(BLECentralSignalPolicy.isDue(priority: true, lastReadAt: nil, now: now))
+        #expect(!BLECentralSignalPolicy.isDue(priority: true, lastReadAt: now, now: now.addingTimeInterval(1)))
+        #expect(BLECentralSignalPolicy.isDue(priority: true, lastReadAt: now, now: now.addingTimeInterval(1.95)))
+        #expect(!BLECentralSignalPolicy.isDue(priority: false, lastReadAt: now, now: now.addingTimeInterval(5)))
+        #expect(BLECentralSignalPolicy.isDue(priority: false, lastReadAt: now, now: now.addingTimeInterval(9.95)))
+        // The wall clock went back: read at once.
+        #expect(BLECentralSignalPolicy.isDue(priority: false, lastReadAt: now, now: now.addingTimeInterval(-100)))
+    }
+
+    @Test
+    func onlyRealSignalStrengthsAreUsed() {
+        #expect(BLECentralSignalPolicy.usableReading(-60) == -60)
+        #expect(BLECentralSignalPolicy.usableReading(127) == nil)
+        #expect(BLECentralSignalPolicy.usableReading(0) == nil)
+        #expect(BLECentralSignalPolicy.usableReading(-128) == nil)
     }
 
     // MARK: - Target resolution

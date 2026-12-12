@@ -255,6 +255,8 @@ De știut:
 - Un telefon în mod avion, văzut prin al treilea (criteriul M2), cu trei iPhone-uri.
 - Cinci oameni care n-au văzut aplicația se găsesc într-un parc (criteriul M3).
 - Un anunț care ajunge la un telefon aflat la două salturi de organizator.
+- **Semnalul Bluetooth ca distanță** (DECISIONS 65, nemăsurat pe telefoane): două telefoane în grup, deschise, la 0,3 m, 2 m, 5 m și 15 m unul de altul, mai întâi pe masă, apoi unul în buzunar. Notează banda de pe fiecare telefon (partea centrală are citire, cealaltă poate să nu aibă) și estimarea din diagnostic după 10 s de stat pe loc. Așteptat: 0,3 m „lângă tine”, 2 m „la 1–3 m”, 5 m „la câțiva metri”, 15 m „aproape, sub 20 m”; cu telefonul în buzunar, o bandă mai departe. Dacă ies sistematic alte benzi, se schimbă `referenceRSSI` și `pathLossExponent` din `ProximityConfig`. Apoi cu aplicația în fundal și cu ecranul blocat 30 s: banda trebuie să rămână (citirile continuă cât legătura primește cadre).
+- **Poziția împrumutată** (DECISIONS 66): un telefon fără GPS bun (mod avion cu Bluetooth pornit, în interior, sau după „Resetare locație”) lângă unul cu GPS bun, la mai puțin de 3 m: după câteva secunde punctul propriu trebuie să zică „poziție aproximativă, de la <nume>” și să stea lângă prieten, iar al treilea telefon să vadă pe primul cu o precizie de cel puțin 31 m. Apoi depărtează-i la 10 m: împrumutul trebuie să se oprească. Verifică și că două telefoane cu GPS bun, la 50 m unul de altul, nu împrumută nimic.
 
 ## Extensia pentru Dynamic Island și ecranul blocat
 

@@ -222,6 +222,7 @@ final class InMemoryLinkLayer: LinkLayer, @unchecked Sendable {
     private var handler: (@Sendable (LinkEvent) -> Void)?
     private var started = false
     private var currentAvailability: LinkLayerAvailability = .unknown
+    private var priorityHistory: [Set<LinkID>] = []
 
     fileprivate init(name: String, network: InMemoryLinkNetwork) {
         self.name = name
@@ -275,7 +276,21 @@ final class InMemoryLinkLayer: LinkLayer, @unchecked Sendable {
         network.withLock { currentAvailability }
     }
 
+    func setSignalPriority(_ links: Set<LinkID>) {
+        network.withLock { priorityHistory.append(links) }
+    }
+
     // MARK: Test API
+
+    /// Every set of links the consumer asked to have read often, oldest first.
+    var signalPriorityHistory: [Set<LinkID>] {
+        network.withLock { priorityHistory }
+    }
+
+    /// Queues a signal strength reading (dBm) of `link`, as the central side of a link gives.
+    func emitSignal(_ link: LinkID, rssi: Int) {
+        network.enqueue(.signal(link, rssi: rssi, at: Date()), to: self)
+    }
 
     /// Changes availability and queues `.availabilityChanged`.
     func setAvailability(_ availability: LinkLayerAvailability) {

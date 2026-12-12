@@ -8,6 +8,8 @@ enum BLERoleEvent: Sendable {
     /// Exactly one whole frame, from a link that is open.
     case received(Data, from: LinkID)
     case availabilityChanged(LinkLayerAvailability)
+    /// A signal strength reading of an open link (central role only).
+    case signal(LinkID, rssi: Int, at: Date)
 }
 
 /// One CoreBluetooth role: this phone as central, or this phone as peripheral.
@@ -53,4 +55,11 @@ protocol BLERole: AnyObject {
     /// a frame moving while backgrounded (the radio woke the app) to run the
     /// maintenance pass their suspended timer would have run.
     func noteTraffic()
+
+    /// The links whose signal strength is read often. Only the central role reads any.
+    func setSignalPriority(_ links: Set<LinkID>)
+}
+
+extension BLERole {
+    func setSignalPriority(_ links: Set<LinkID>) {}
 }

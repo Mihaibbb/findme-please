@@ -18,6 +18,9 @@ struct BLECentralPeripheralLinkState {
     var lastConnectionAttempt: Date?
     /// Last RSSI from discovery, in dBm.
     var rssi: Int?
+    /// When `rssi` was read from the open link (`readRSSI`); nil while it is only the
+    /// discovery value.
+    var rssiReadAt: Date? = nil
     /// When the connected peripheral entered the discover → subscribe chain
     /// (connect, restored rediscovery or service change). Nil when no open
     /// deadline runs: not connected yet, restored before poweredOn, or the

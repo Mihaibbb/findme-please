@@ -72,6 +72,13 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
     var centralManager: CBCentralManager?
     var pendingPeripheralWrites = BLEOutboundWriteBuffer()
 
+    // Signal strength readings (see BLECentralRole+Signal.swift)
+    /// The links the engine wants read every `bleSignalPriorityIntervalSeconds`.
+    var signalPriorityLinks: Set<LinkID> = []
+    /// When `readRSSI` was last called, per peripheral identifier.
+    var lastSignalReadAt: [String: Date] = [:]
+    var signalWorkItem: DispatchWorkItem?
+
     /// Between `start()` and `stop()`. Plays the part of Bitchat's panic latch:
     /// delegate callbacks that would open links are ignored while false.
     private(set) var isRunning = false
@@ -128,6 +135,7 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
         guard isRunning else { return }
         isRunning = false
         stopMaintenance()
+        stopSignalReads()
         radio.stopScanning()
         radio.reset()
 
@@ -196,6 +204,7 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
     func noteTraffic() {
         assertOnQueue()
         guard isRunning else { return }
+        readSignalsIfDue(now: Date())
         radio.noteTraffic(at: Date())
         // Traffic forces continuous scanning; end a running duty cycle now
         // rather than at the next maintenance pass.
@@ -219,6 +228,7 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
                     id: BLECentralLinkIDs.linkID(forPeripheralID: state.peripheral.identifier.uuidString),
                     role: .central,
                     rssi: state.rssi,
+                    rssiAt: state.rssiReadAt,
                     writeLimit: state.peripheral.maximumWriteValueLength(for: .withoutResponse)
                 )
             }
@@ -328,6 +338,7 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
     /// entry. Emits `.closed` if the link was open.
     func discardPeripheralLinkPhysical(_ peripheralID: String) {
         pendingPeripheralWrites.discardAll(for: peripheralID)
+        lastSignalReadAt.removeValue(forKey: peripheralID)
         if let removed = linkStateStore.removePeripheral(peripheralID), removed.isOpen {
             emit(.closed(BLECentralLinkIDs.linkID(forPeripheralID: peripheralID)))
         }

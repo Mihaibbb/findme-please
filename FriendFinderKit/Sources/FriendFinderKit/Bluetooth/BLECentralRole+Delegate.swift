@@ -509,9 +509,11 @@ extension BLECentralRole {
                 let limit = peripheral.maximumWriteValueLength(for: .withoutResponse)
                 Log.bluetooth.info("link open link=\(link.rawValue, privacy: .public) writeLimit=\(limit, privacy: .public)")
                 emit(.opened(link))
+                startSignalReadsIfNeeded()
 
             case .emitClosed:
                 pendingPeripheralWrites.discardAll(for: peripheralID)
+                lastSignalReadAt.removeValue(forKey: peripheralID)
                 Log.bluetooth.info("link closed link=\(link.rawValue, privacy: .public)")
                 emit(.closed(link))
             }

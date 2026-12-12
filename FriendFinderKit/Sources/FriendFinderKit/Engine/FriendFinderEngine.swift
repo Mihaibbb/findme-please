@@ -274,6 +274,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     static let headingPublishInterval: TimeInterval = 0.1
     /// Only unusable compass readings for this long: the heading becomes nil.
     static let headingUnusableGrace: TimeInterval = 5
+    /// A proximity change reaches the friends stream at most this often.
+    static let proximityPublishInterval: TimeInterval = 1
     /// The timer may send this fraction of an interval early: it runs on the uptime clock
     /// while sends are timed on the wall clock, and the two drift apart slightly.
     private static let timerSlackFraction = 0.1
@@ -421,6 +423,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var headingUnusableGeneration: UInt64 = 0
     /// Values given to `me`. For tests.
     private var selfPublishCount = 0
+    private var friendsPublishCount = 0
     /// The group's meeting point; nil while in no group. Holds a coordinate: never logged.
     private var meetingBoard: MeetingPointBoard?
     /// The later copies of a meeting point this phone set or cleared, by an ID of their own.
@@ -449,6 +452,18 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var seekExpiryGeneration: UInt64 = 0
     /// When a meeting point record last arrived from the internet or a bridge (this phone's clock).
     private var lastMeetingPointFromInternetAt: Date?
+    /// Which link belongs to which friend, and the signal of each link. Never logged.
+    private var proximityBook = ProximityBook()
+    /// What the friends stream last carried of the proximity data.
+    private var publishedProximity = ProximitySignature()
+    /// When a proximity change last made the friends stream publish (this phone's clock).
+    private var lastProximityPublishAt: Date?
+    private var proximityPublishWork: MeshScheduledWork?
+    private var proximityPublishGeneration: UInt64 = 0
+    /// The links the link layer was last told to read often.
+    private var signalPriorityLinks: Set<LinkID> = []
+    /// The position borrowed from a friend, while one is. Holds a coordinate: never logged.
+    private var borrowedPosition: BorrowedPosition?
 
     // MARK: - Init
 
@@ -546,6 +561,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         mesh.setAvailabilityHandler { [weak self] availability in
             self?.hop { $0.handleAvailability(availability) }
+        }
+        mesh.setDirectDuplicateHandler { [weak self] received in
+            self?.hop { $0.handleDirectDuplicate(received) }
+        }
+        mesh.setSignalHandler { [weak self] link, rssi in
+            self?.hop { $0.handleSignal(link: link, rssi: rssi) }
         }
         radio.setHandler { [weak self] event, generation in
             self?.hop { $0.handlePrecisionEvent(event, generation: generation) }
@@ -949,7 +970,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // MARK: - Synchronous snapshots (tests)
 
     func currentFriends() -> [FriendState] {
-        queue.sync { friendTable.states }
+        queue.sync { friendStates(now: clock.now()) }
     }
 
     func currentStatus() -> FriendFinderStatus {
@@ -963,6 +984,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// How many values `me` has been given since init.
     func currentSelfPublishCount() -> Int {
         queue.sync { selfPublishCount }
+    }
+
+    /// How many values `friends` has been given since init.
+    func currentFriendsPublishCount() -> Int {
+        queue.sync { friendsPublishCount }
     }
 
     func currentDiagnostics() -> Diagnostics {
@@ -1153,6 +1179,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         crowdReporter?.stop()
         venueSync?.stop()
         readyLinks.removeAll()
+        resetProximity()
         // Heading updates stopped with location: a direction kept now would go stale.
         forgetHeading()
         applyHeadingTarget()
@@ -1195,6 +1222,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private func groupDidChange() {
         courier?.setGroup(group?.cipher.tag)
         internetCadence.reset()
+        resetProximity()
         cancelPendingPingCopies()
         lastPingEventAt.removeAll()
         rebuildMeetingBoard()
@@ -1748,6 +1776,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             feedCrowdFix()
         }
         removeSilentFriends()
+        proximityTick(now: clock.now())
         meetingTick()
         seekTick()
         precisionTick()
@@ -1889,6 +1918,15 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private func currentPositionState() -> PositionPacket.State {
         applySharingFlipIfDue()
         guard persisted.isSharing else { return .paused }
+        // A borrowed position goes out as an ordinary fix with the larger accuracy: WIRE_FORMAT
+        // section 5 has no flag for it (docs/WIRE_FORMAT.md, section 17).
+        if let borrowed = currentBorrow(now: clock.now(), ownFix: location.lastFix) {
+            return .fix(PositionPacket.Fix(
+                time: borrowed.fixTime,
+                coordinate: borrowed.coordinate,
+                accuracyMeters: Self.wireAccuracy(borrowed.accuracyMeters)
+            ))
+        }
         guard let fix = usableFix() else { return .noFix }
         return .fix(PositionPacket.Fix(
             time: fix.timestamp,
@@ -1946,7 +1984,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         if received.frame.header.type.travelsOverInternet {
             courier?.offerForBridge(received.frame)
         }
-        ingest(received.frame, source: .bluetooth, at: received.receivedAt)
+        // Zero hops: the frame still has the ttl it was sent with, so the link it came on
+        // is the sender's own (an unauthenticated ttl: see `DirectLinkMap` for the trust).
+        let directLink = received.frame.header.ttl == mesh.originTTL ? received.link : nil
+        ingest(received.frame, source: .bluetooth, at: received.receivedAt, directLink: directLink)
     }
 
     /// A frame the courier fetched (`source` is `.internet` or `.bridge`). Only ingested:
@@ -1960,7 +2001,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// group-level acceptance rules (WIRE_FORMAT §6 rules 5 and 6, and rule 7 for frames
     /// that did not come over Bluetooth); an accepted frame may also trigger a due position
     /// send. Call on the engine queue.
-    func ingest(_ frame: MeshFrame, source: Source, at now: Date) {
+    ///
+    /// `directLink` is the link the frame arrived on when it arrived with zero hops, else nil.
+    func ingest(_ frame: MeshFrame, source: Source, at now: Date, directLink: LinkID? = nil) {
         dispatchPrecondition(condition: .onQueue(queue))
         if source != .bluetooth, now.timeIntervalSince(frame.header.sentAt) > Self.maxInternetPacketAge {
             groupCounters.tooOld += 1
@@ -1984,6 +2027,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         case .packet(.meetingPoint(let point)):
             handleMeetingPoint(point, frame: frame, source: source, now: now)
         case .packet(let packet):
+            if let directLink {
+                noteDirectSighting(packet, on: directLink, now: now)
+            }
             if case .ping(let ping) = packet, ping.to != group.memberID, ping.from != group.memberID {
                 groupCounters.pingsForOthers += 1
                 return
@@ -2036,6 +2082,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 // A new name, or a member evicted by the size cap.
                 persistKnownFriendsIfChanged()
                 publishFriends()
+                if case .position = packet {
+                    // The friend may be the one this phone borrows from, or could become it.
+                    reevaluateBorrowing(now: now)
+                }
                 if source != .bluetooth, friendTable.entries[packet.memberID]?.name.isEmpty == true {
                     publishProfileForUnknownMemberIfDue(now: now)
                 }
@@ -2068,6 +2118,189 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         lastDecryptFailureReport = now
     }
 
+    // MARK: - Bluetooth proximity and borrowed position (queue)
+
+    /// What the friends stream shows of the proximity data: the key of each friend's
+    /// proximity, and which friends are heard directly.
+    private struct ProximitySignature: Equatable {
+        var keys: [FriendID: ProximityBook.Key] = [:]
+        var direct: Set<FriendID> = []
+    }
+
+    private func proximitySignature(now: Date) -> ProximitySignature {
+        ProximitySignature(
+            keys: proximityBook.proximities(now: now).mapValues(ProximityBook.Key.init),
+            direct: Set(friendTable.entries.keys.filter { proximityBook.isHeardDirectly($0, now: now) })
+        )
+    }
+
+    /// The friend table's states with the proximity data added.
+    private func friendStates(now: Date) -> [FriendState] {
+        let proximities = proximityBook.proximities(now: now)
+        return friendTable.states.map { state in
+            state.with(
+                proximity: proximities[state.id],
+                isHeardDirectly: proximityBook.isHeardDirectly(state.id, now: now)
+            )
+        }
+    }
+
+    /// A group frame of `packet`'s sender arrived on `link` with zero hops (first copy or a
+    /// duplicate over another link). Only the packets the sender itself originates count: a
+    /// meeting point can be sent again by anyone, and a precision frame starts with a smaller ttl.
+    private func noteDirectSighting(_ packet: GroupPacket, on link: LinkID, now: Date) {
+        guard let group, packet.memberID != group.memberID else { return }
+        switch packet {
+        case .position, .profile, .ping, .seek:
+            proximityBook.noteDirect(friend: packet.memberID, on: link, at: now)
+            proximityDidChange(now: now)
+        case .meetingPoint, .precision:
+            return
+        }
+    }
+
+    /// A frame already seen came again with zero hops, on another link (a friend reached over
+    /// both Bluetooth roles): the second link may be the one whose signal this phone reads.
+    private func handleDirectDuplicate(_ received: ReceivedFrame) {
+        guard isRunning, let group else { return }
+        guard case .packet(let packet) = PacketSealer.open(received.frame, cipher: group.cipher) else { return }
+        noteDirectSighting(packet, on: received.link, now: clock.now())
+    }
+
+    /// A signal strength reading of an open link, taken just now.
+    private func handleSignal(link: LinkID, rssi: Int) {
+        guard isRunning else { return }
+        let now = clock.now()
+        proximityBook.addReading(rssi: rssi, on: link, at: now)
+        proximityDidChange(now: now)
+    }
+
+    /// A link went away: its mapping and readings go with it.
+    private func forgetProximity(ofLink link: LinkID) {
+        proximityBook.linkClosed(link)
+        proximityDidChange(now: clock.now())
+    }
+
+    /// Everything that depends on the proximity data: which links to read often, the borrowed
+    /// position and what the friends stream shows.
+    private func proximityDidChange(now: Date) {
+        let priority = proximityBook.priorityLinks(now: now)
+        if priority != signalPriorityLinks {
+            signalPriorityLinks = priority
+            mesh.setSignalPriority(priority)
+        }
+        reevaluateBorrowing(now: now)
+        publishProximityWhenAllowed(now: now)
+    }
+
+    /// Publishes friends now when the proximity data changed and the stream last carried a
+    /// proximity change at least `proximityPublishInterval` ago (or the clock went back);
+    /// otherwise once that much time has passed. One waiting publish at most.
+    private func publishProximityWhenAllowed(now: Date) {
+        guard proximitySignature(now: now) != publishedProximity else {
+            proximityPublishWork?.cancel()
+            proximityPublishWork = nil
+            return
+        }
+        if let last = lastProximityPublishAt {
+            let elapsed = now.timeIntervalSince(last)
+            if elapsed >= 0, elapsed < Self.proximityPublishInterval {
+                guard proximityPublishWork == nil else { return }
+                let generation = proximityPublishGeneration
+                proximityPublishWork = scheduler.schedule(after: Self.proximityPublishInterval - elapsed) { [weak self] in
+                    self?.hop { $0.proximityPublishFired(generation: generation) }
+                }
+                return
+            }
+        }
+        publishProximityNow(now: now)
+    }
+
+    private func proximityPublishFired(generation: UInt64) {
+        guard generation == proximityPublishGeneration else { return }
+        proximityPublishWork = nil
+        let now = clock.now()
+        if proximitySignature(now: now) != publishedProximity {
+            publishProximityNow(now: now)
+        }
+    }
+
+    private func publishProximityNow(now: Date) {
+        proximityPublishWork?.cancel()
+        proximityPublishWork = nil
+        lastProximityPublishAt = now
+        publishFriends()
+    }
+
+    private func cancelProximityPublish() {
+        proximityPublishWork?.cancel()
+        proximityPublishWork = nil
+        proximityPublishGeneration &+= 1
+    }
+
+    /// Forgets all proximity data (stop, a new group).
+    private func resetProximity() {
+        proximityBook.removeAll()
+        cancelProximityPublish()
+        lastProximityPublishAt = nil
+        if !signalPriorityLinks.isEmpty {
+            signalPriorityLinks = []
+            mesh.setSignalPriority([])
+        }
+        if borrowedPosition != nil {
+            borrowedPosition = nil
+            applyHeadingTarget()
+        }
+        publishedProximity = ProximitySignature()
+    }
+
+    /// The tick: forget what went stale, and let the stream and the borrowing follow.
+    private func proximityTick(now: Date) {
+        proximityBook.prune(now: now)
+        proximityDidChange(now: now)
+    }
+
+    // MARK: Borrowed position
+
+    /// The position to borrow now, or nil. Never while stopped, in no group, or with
+    /// location refused or not decided (the user did not agree to a position being used).
+    private func currentBorrow(now: Date, ownFix: LocationFix?) -> BorrowedPosition? {
+        guard isRunning, group != nil else { return nil }
+        let authorization = location.authorization
+        guard authorization == .whenInUse || authorization == .always else { return nil }
+        guard BorrowRule.ownFixIsPoor(ownFix, now: now) else { return nil }
+        let candidates: [BorrowRule.Candidate] = proximityBook.proximities(now: now).compactMap { id, proximity in
+            guard case .fix(let fix)? = friendTable.entries[id]?.position else { return nil }
+            return BorrowRule.Candidate(id: id, fix: fix, proximity: proximity)
+        }
+        return BorrowRule.choose(candidates: candidates, current: borrowedPosition?.donor, now: now)
+    }
+
+    /// Recomputes `borrowedPosition` and logs when borrowing starts or ends. Returns whether it
+    /// changed; the caller puts it into `selfState`. `ownFix` is the newest fix.
+    @discardableResult
+    private func refreshBorrowed(now: Date, ownFix: LocationFix?) -> Bool {
+        let next = currentBorrow(now: now, ownFix: ownFix)
+        guard next != borrowedPosition else { return false }
+        if borrowedPosition == nil {
+            appendLog("own position is poor: borrowing the position of a friend heard next to this phone")
+        } else if next == nil {
+            appendLog("stopped borrowing a friend's position")
+        }
+        borrowedPosition = next
+        return true
+    }
+
+    /// Takes the borrowed position into account after anything it depends on changed. Updates
+    /// `me` when it changed, and sends a position when borrowing is on.
+    private func reevaluateBorrowing(now: Date) {
+        guard refreshBorrowed(now: now, ownFix: location.lastFix) else { return }
+        applyHeadingTarget()
+        if borrowedPosition != nil {
+            sendPositionIfDue(.groupFrame)
+        }
+    }
+
     // MARK: - Other callbacks (queue)
 
     private func handleNeighbourChange(_ change: NeighbourChange) {
@@ -2090,6 +2323,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         case .gone(let linkID):
             guard readyLinks.removeValue(forKey: linkID) != nil else { return }
             appendLog("link closed")
+            forgetProximity(ofLink: linkID)
         }
         publishStatus()
         refreshDiagnostics()
@@ -2132,7 +2366,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 appendLog("first location fix")
             }
             // Never held back: it carries the newest heading, so a waiting one goes with it.
-            selfState = Self.selfState(fix: fix, heading: headingTarget)
+            // A good fix ends borrowing here; a poor one may start it.
+            refreshBorrowed(now: clock.now(), ownFix: fix)
+            selfState = Self.selfState(fix: fix, heading: headingTarget, borrowed: borrowedPosition)
             publishSelf()
             if !sendPositionIfDue(.locationFix) {
                 publishMoveToInternetIfDue()
@@ -2151,6 +2387,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 // Positions stop carrying the old fix (`usableFix`); the own view drops it,
                 // and the heading, too.
                 forgetHeading()
+                if borrowedPosition != nil {
+                    appendLog("stopped borrowing a friend's position")
+                    borrowedPosition = nil
+                }
                 if selfState != SelfState() {
                     selfState = SelfState()
                     publishSelf()
@@ -2225,14 +2465,18 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         applyHeadingTarget()
     }
 
-    /// Puts `headingTarget` into `selfState` and publishes it if that changed anything.
+    /// Puts `headingTarget` and `borrowedPosition` into `selfState` and publishes it if that
+    /// changed anything.
     private func applyHeadingTarget() {
         let next = SelfState(
             coordinate: selfState.coordinate,
             accuracyMeters: selfState.accuracyMeters,
             headingDegrees: headingTarget?.degrees,
             updatedAt: selfState.updatedAt,
-            headingAccuracyDegrees: headingTarget?.accuracyDegrees
+            headingAccuracyDegrees: headingTarget?.accuracyDegrees,
+            positionSource: borrowedPosition.map { .borrowed(from: $0.donor) } ?? .device,
+            borrowedCoordinate: borrowedPosition?.coordinate,
+            borrowedAccuracyMeters: borrowedPosition?.accuracyMeters
         )
         guard next != selfState else { return }
         selfState = next
@@ -2820,7 +3064,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     }
 
     private func publishFriends() {
-        friendsOut.update(friendTable.states)
+        let now = clock.now()
+        publishedProximity = proximitySignature(now: now)
+        friendsOut.update(friendStates(now: now))
+        friendsPublishCount += 1
     }
 
     private func refreshDiagnostics() {
@@ -2950,13 +3197,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         return UInt8(min(254, meters.rounded()))
     }
 
-    private static func selfState(fix: LocationFix?, heading: HeadingReading?) -> SelfState {
+    private static func selfState(fix: LocationFix?, heading: HeadingReading?, borrowed: BorrowedPosition? = nil) -> SelfState {
         SelfState(
             coordinate: fix?.coordinate,
             accuracyMeters: fix?.accuracyMeters,
             headingDegrees: heading?.degrees,
             updatedAt: fix?.timestamp,
-            headingAccuracyDegrees: heading?.accuracyDegrees
+            headingAccuracyDegrees: heading?.accuracyDegrees,
+            positionSource: borrowed.map { .borrowed(from: $0.donor) } ?? .device,
+            borrowedCoordinate: borrowed?.coordinate,
+            borrowedAccuracyMeters: borrowed?.accuracyMeters
         )
     }
 

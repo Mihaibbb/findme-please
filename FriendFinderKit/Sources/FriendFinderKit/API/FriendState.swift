@@ -28,6 +28,15 @@ public struct FriendState: Sendable, Equatable, Identifiable {
     public let accuracyMeters: Double?
     /// Whether the friend paused sharing.
     public let isPaused: Bool
+    /// What the Bluetooth signal says about the distance, while the friend is heard directly
+    /// (a frame of theirs arrived with zero hops on a link whose signal this phone reads, in the
+    /// last 30 s); `nil` otherwise. Rough and without direction (see `FriendProximity`).
+    public let proximity: FriendProximity?
+    /// Whether a frame of this friend arrived with zero hops in the last 30 s, so the friend is
+    /// in Bluetooth range of this phone itself and not only reached through other phones.
+    /// `proximity` can still be `nil` then: this phone reads the signal of a link only where it
+    /// is the Bluetooth central.
+    public let isHeardDirectly: Bool
 
     /// Creates a friend state.
     public init(
@@ -38,7 +47,9 @@ public struct FriendState: Sendable, Equatable, Identifiable {
         source: Source,
         battery: UInt8?,
         accuracyMeters: Double?,
-        isPaused: Bool
+        isPaused: Bool,
+        proximity: FriendProximity? = nil,
+        isHeardDirectly: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -48,6 +59,24 @@ public struct FriendState: Sendable, Equatable, Identifiable {
         self.battery = battery
         self.accuracyMeters = accuracyMeters
         self.isPaused = isPaused
+        self.proximity = proximity
+        self.isHeardDirectly = isHeardDirectly
+    }
+
+    /// The same state with the proximity data replaced.
+    func with(proximity: FriendProximity?, isHeardDirectly: Bool) -> FriendState {
+        FriendState(
+            id: id,
+            name: name,
+            coordinate: coordinate,
+            updatedAt: updatedAt,
+            source: source,
+            battery: battery,
+            accuracyMeters: accuracyMeters,
+            isPaused: isPaused,
+            proximity: proximity,
+            isHeardDirectly: isHeardDirectly
+        )
     }
 
     /// How fresh the position is at `now`; `nil` when `updatedAt` is `nil`.

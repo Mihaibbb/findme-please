@@ -147,6 +147,14 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
         return linkSnapshot
     }
 
+    func setSignalPriority(_ links: Set<LinkID>) {
+        queue.async { [self] in
+            for role in roles {
+                role.setSignalPriority(links)
+            }
+        }
+    }
+
     var availability: LinkLayerAvailability {
         lock.lock()
         defer { lock.unlock() }
@@ -195,6 +203,11 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
             }
             emit(.received(frame, from: link))
             noteTrafficOnEveryRole()
+
+        case .signal(let link, let rssi, let at):
+            guard openLinks[link] != nil else { return }
+            refreshSnapshot()
+            emit(.signal(link, rssi: rssi, at: at))
 
         case .availabilityChanged(let value):
             refreshSnapshot(override: (index, value))

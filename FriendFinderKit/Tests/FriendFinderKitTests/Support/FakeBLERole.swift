@@ -25,6 +25,8 @@ final class FakeBLERole: BLERole, @unchecked Sendable {
     /// How many times the facade reported traffic with `noteTraffic()`.
     private(set) var trafficNotes = 0
     var refusesSends = false
+    /// The links the facade asked this role to read often, last call.
+    private(set) var signalPriority: Set<LinkID> = []
     var availability: LinkLayerAvailability = .unknown
     /// What `linkInfos()` returns.
     var infos: [LinkInfo] = []
@@ -63,6 +65,11 @@ final class FakeBLERole: BLERole, @unchecked Sendable {
     }
 
     // MARK: BLERole
+
+    func setSignalPriority(_ links: Set<LinkID>) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        signalPriority = links
+    }
 
     func start() {
         dispatchPrecondition(condition: .onQueue(queue))

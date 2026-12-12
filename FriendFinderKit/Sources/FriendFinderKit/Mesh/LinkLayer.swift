@@ -43,6 +43,9 @@ struct LinkInfo: Sendable, Equatable {
     let id: LinkID
     let role: LinkRole
     var rssi: Int?
+    /// When `rssi` was read from the link itself (`readRSSI` on the central side); nil for
+    /// a value that came from scanning, or when there is none.
+    var rssiAt: Date? = nil
     /// Largest frame the link accepts in one write or notification, when known.
     var writeLimit: Int?
 }
@@ -54,6 +57,9 @@ enum LinkEvent: Sendable {
     /// Exactly one whole frame.
     case received(Data, from: LinkID)
     case availabilityChanged(LinkLayerAvailability)
+    /// A signal strength reading of an open link, in dBm, taken at the given time. Only links
+    /// where this phone is the central produce them: a peripheral has no way to read it.
+    case signal(LinkID, rssi: Int, at: Date)
 }
 
 /// Moves whole frames between this phone and its direct neighbours.
@@ -71,4 +77,11 @@ protocol LinkLayer: AnyObject, Sendable {
     func send(_ frame: Data, to target: LinkTarget)
     func links() -> [LinkInfo]
     var availability: LinkLayerAvailability { get }
+    /// The links whose signal strength is worth reading often (about every 2 s): the ones that
+    /// carry a friend's direct frames. Others are read less often. Never blocks; the default does nothing.
+    func setSignalPriority(_ links: Set<LinkID>)
+}
+
+extension LinkLayer {
+    func setSignalPriority(_ links: Set<LinkID>) {}
 }
