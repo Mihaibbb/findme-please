@@ -63,6 +63,8 @@ struct ConnectionBanner: View {
             .padding(.horizontal)
             .padding(.vertical, 10)
             .background(.orange.opacity(0.25))
+            // Opaque enough to read over map imagery.
+            .background(.regularMaterial)
             .accessibilityElement(children: .contain)
         }
     }
@@ -76,17 +78,17 @@ extension View {
 }
 
 #Preview("Bluetooth oprit") {
-    FriendsScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.bluetooth = .poweredOff }))
+    MapScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.bluetooth = .poweredOff }))
 }
 
 #Preview("Fără permisiune Bluetooth") {
-    FriendsScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.bluetooth = .unauthorized }))
+    MapScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.bluetooth = .unauthorized }))
 }
 
 #Preview("Locație refuzată") {
-    FriendsScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.location = .denied }))
+    MapScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.location = .denied }))
 }
 
 #Preview("Nepornit") {
-    FriendsScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.isRunning = false }))
+    MapScreen(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.isRunning = false }))
 }

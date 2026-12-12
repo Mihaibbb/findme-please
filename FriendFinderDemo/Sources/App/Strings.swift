@@ -56,8 +56,12 @@ enum Strings {
     static let bannerNotRunning = "Căutarea prietenilor nu e pornită. Încearcă din nou."
 
     // Compass screen
-    static let compassNoNewsYet = "Încă nu avem vești de la acest prieten."
-    static let compassBack = "Înapoi la listă"
+    /// "Încă nu avem vești de la Ana.", or "de la acest prieten" when no name was ever known.
+    static func compassNoNewsYet(name: String?) -> String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return "Încă nu avem vești de la \(trimmed.isEmpty ? "acest prieten" : trimmed)."
+    }
+    static let compassBack = "Înapoi la hartă"
     static let freshnessLabel = "Poziție"
     static let freshnessLiveValue = "în direct"
     static let freshnessRecentValue = "de acum câteva minute"
@@ -127,7 +131,7 @@ enum Strings {
     static let resume = "Reia"
 
     // Location hint
-    static let locationHint = "Ca prietenii să te găsească și când telefonul e în buzunar, intră în Configurări (Settings) › Locație și alege «Întotdeauna» («Always»)."
+    static let locationHint = "Ca prietenii să te găsească și când telefonul e în buzunar, intră în Configurări (Settings) › Locație (Location) și alege «Întotdeauna» («Always»)."
 
     // Permissions
     static let permissionsOpen = "Permisiuni"
@@ -152,7 +156,7 @@ enum Strings {
     static let permBluetoothChecking = "Verificăm Bluetooth-ul."
     static let permBluetoothUnsupported = "Telefonul acesta nu are Bluetooth, deci aplicația nu poate găsi prieteni."
     static let permLocationAlways = "Locația e permisă mereu."
-    static let permLocationWhenInUse = "Locația merge doar cât ai aplicația deschisă. Ca prietenii să te găsească și cu telefonul în buzunar, intră în Configurări (Settings) › Locație și alege «Întotdeauna» («Always»)."
+    static let permLocationWhenInUse = "Locația merge doar cât ai aplicația deschisă. Ca prietenii să te găsească și cu telefonul în buzunar, intră în Configurări (Settings) › Locație (Location) și alege «Întotdeauna» («Always»)."
     static let permLocationUnset = "Încă nu ai răspuns la întrebarea despre locație."
     static let permNotificationsAllowed = "Notificările sunt permise."
     static let permNotificationsDenied = "Notificările sunt oprite. Vei vedea cine te caută doar cât ai aplicația deschisă."
@@ -222,6 +226,43 @@ enum Strings {
     static func diagAge(of date: Date?, now: Date) -> String {
         guard let date else { return diagNever }
         return age(seconds: now.timeIntervalSince(date))
+    }
+
+    // Map screen
+    static let viewMap = "Hartă"
+    static let viewRadar = "Radar"
+    static let viewSwitchLabel = "Alege între hartă și radar"
+    static let radarOfflineNote = "Fără internet, harta nu se poate încărca. Îți arătăm prietenii pe radar."
+    static let fitAll = "Toți"
+    static let fitAllLabel = "Arată-i pe toți"
+    static let centerMe = "Eu"
+    static let centerMeLabel = "Arată unde ești tu"
+    static let meMarker = "Tu"
+    static let meMarkerLabel = "Tu ești aici"
+    static let moreMenu = "Mai multe"
+    static let openCompass = "Busolă"
+    static let panelExpand = "Arată lista prietenilor"
+    static let panelCollapse = "Ascunde lista prietenilor"
+    static let radarNoMyPosition = "Încă nu îți știm poziția, așa că radarul nu poate arăta prietenii."
+    static func radarLabel(outerRing: String) -> String { "Radar cu nordul în sus. Cercul cel mai mare are \(outerRing)." }
+    static let radarPinchHint = "Apropie sau depărtează două degete ca să schimbi distanța."
+    static let radarBeyond = "mai departe de cercul cel mai mare"
+    static func cardNoPosition(name: String) -> String { "Încă nu știm unde e \(name). Poziția apare de obicei în câteva secunde." }
+    static func cardFreshness(_ freshness: Freshness) -> String { "\(freshnessLabel) \(freshnessValue(freshness))" }
+    static func cardSource(_ value: Source) -> String { "\(sourceLabel): \(source(value))" }
+    static let cardClose = "Închide fișa"
+    /// "Ana, 180 m, în fața ta, poziție recentă". Parts that are not known are left out.
+    static func friendLabel(name: String, distance: String?, direction: String?, freshness: String?) -> String {
+        [name, distance, direction, freshness].compactMap { $0 }.joined(separator: ", ")
+    }
+    /// A ring of the radar: "250 m", "1 km", "2,5 km".
+    static func ringLabel(meters: Double) -> String {
+        if meters < 1000 { return "\(Int(meters.rounded())) m" }
+        let km = meters / 1000
+        let format = FloatingPointFormatStyle<Double>.number
+            .precision(.fractionLength(0...1))
+            .locale(Locale(identifier: "ro_RO"))
+        return km.formatted(format) + " km"
     }
 
     // Status

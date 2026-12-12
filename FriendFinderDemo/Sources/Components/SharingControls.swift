@@ -1,29 +1,6 @@
 import SwiftUI
 
-/// The row on the friends screen that says "you are sharing" and offers a pause.
-struct SharingMenu: View {
-    let model: AppModel
-
-    var body: some View {
-        Menu {
-            Button(Strings.pause15) { model.pauseSharing(.quarterHour) }
-            Button(Strings.pause60) { model.pauseSharing(.hour) }
-            Button(Strings.pauseUntilResumed) { model.pauseSharing(.untilResumed) }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "location.fill").foregroundStyle(.green)
-                Text(Strings.sharingOn).foregroundStyle(.primary)
-                Spacer()
-                Text(Strings.pauseMenu)
-                Image(systemName: "pause.circle")
-            }
-            .contentShape(Rectangle())
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// Pinned above the friends while sharing is paused, with the time it resumes, if known.
+/// Pinned above the map while sharing is paused, with the time it resumes, if known.
 struct PausedBanner: View {
     let model: AppModel
 
@@ -43,6 +20,8 @@ struct PausedBanner: View {
             .padding(.horizontal)
             .padding(.vertical, 10)
             .background(.yellow.opacity(0.3))
+            // Opaque enough to read over map imagery.
+            .background(.regularMaterial)
             .accessibilityElement(children: .contain)
         }
     }
@@ -78,7 +57,7 @@ extension View {
 }
 
 #Preview("În pauză") {
-    FriendsScreen(model: AppModel(
+    MapScreen(model: AppModel(
         finder: DemoFriendFinder(name: "Mihai", inGroup: true) {
             $0.isSharing = false
             $0.sharingResumesAt = Date().addingTimeInterval(15 * 60)
@@ -87,7 +66,7 @@ extension View {
 }
 
 #Preview("În pauză fără oră") {
-    FriendsScreen(model: AppModel(
+    MapScreen(model: AppModel(
         finder: DemoFriendFinder(name: "Mihai", inGroup: true) { $0.isSharing = false }
     ))
 }

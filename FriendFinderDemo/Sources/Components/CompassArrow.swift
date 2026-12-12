@@ -21,23 +21,29 @@ struct CompassArrow: View {
     }
 
     var body: some View {
-        ZStack {
-            Circle().stroke(.quaternary, lineWidth: 4)
-            if showsNorthMarker {
-                Text(Strings.northMarker)
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 8)
+        // Proportions of the 240 pt compass, so the same arrow also works small, on the map's card.
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            ZStack {
+                Circle().stroke(.quaternary, lineWidth: max(2, side / 60))
+                if showsNorthMarker {
+                    Text(Strings.northMarker)
+                        .font(.system(size: max(9, side * 0.07), weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, side / 30)
+                }
+                Image(systemName: "location.north.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .padding(side / 4)
+                    .foregroundStyle(.tint)
+                    .opacity(opacity)
+                    .rotationEffect(.degrees(unwrappedAngle))
+                    .animation(.easeOut(duration: 0.3), value: unwrappedAngle)
             }
-            Image(systemName: "location.north.fill")
-                .resizable()
-                .scaledToFit()
-                .padding(60)
-                .foregroundStyle(.tint)
-                .opacity(opacity)
-                .rotationEffect(.degrees(unwrappedAngle))
-                .animation(.easeOut(duration: 0.3), value: unwrappedAngle)
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onChange(of: angleDegrees) { _, new in
             unwrappedAngle = Self.unwrapped(previous: unwrappedAngle, next: new)
@@ -55,6 +61,10 @@ struct CompassArrow: View {
 
 #Preview {
     CompassArrow(angleDegrees: 40, showsNorthMarker: true).frame(width: 240, height: 240)
+}
+
+#Preview("Mică") {
+    CompassArrow(angleDegrees: 120, showsNorthMarker: true).frame(width: 56, height: 56)
 }
 
 #Preview("Poziție veche") {

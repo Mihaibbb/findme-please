@@ -32,6 +32,14 @@ enum PauseDuration: CaseIterable {
     }
 }
 
+/// The two ways the main screen shows friends.
+enum MapViewKind: Hashable, CaseIterable {
+    /// Apple Maps; needs the internet to load.
+    case map
+    /// Distance rings around me; needs no map data.
+    case radar
+}
+
 /// Mirrors the package's streams for SwiftUI and forwards user intents. No logic of its own.
 @MainActor @Observable
 final class AppModel {
@@ -62,6 +70,15 @@ final class AppModel {
     var locationHintDismissed = false
     /// A short confirmation shown over the current screen, for example after joining a group.
     private(set) var notice: String?
+    /// The friend selected on the map, the radar or the panel. Survives a visit to the compass.
+    var selectedFriend: FriendID?
+    /// Map or radar as the person chose with the switch; `nil` until they touch it, and then the
+    /// app decides. Not saved: a relaunch lets the app decide again.
+    var chosenView: MapViewKind?
+    /// The friends panel shows the whole list instead of one row of chips.
+    var friendsPanelExpanded = false
+    /// The line that explains the radar was shown. Lasts until the app is launched again.
+    var offlineRadarNoteSeen = false
 
     /// Received and sent pings, and the notifications around them.
     @ObservationIgnored let pings: PingCenter
@@ -82,7 +99,7 @@ final class AppModel {
         pings = PingCenter(finder: finder, defaults: defaults)
         streamTasks = [
             Task { [weak self, finder] in
-                for await value in finder.friends { self?.friends = value }
+                for await value in finder.friends { self?.receive(friends: value) }
             },
             Task { [weak self, finder] in
                 for await value in finder.me { self?.me = value }
@@ -98,6 +115,26 @@ final class AppModel {
             self?.friends.first { $0.id == id }?.name
         }
         pings.openFriend = { [weak self] id in self?.openCompass(id) }
+    }
+
+    /// What the main screen shows: the person's choice once they made one, otherwise the map
+    /// while the internet works and the radar when it does not.
+    var mapView: MapViewKind {
+        chosenView ?? (status.internetReachable ? .map : .radar)
+    }
+
+    /// A friend's name from the list, or the last one known for a friend who left it.
+    func friendName(_ id: FriendID) -> String? {
+        if let name = friends.first(where: { $0.id == id })?.name, !name.isEmpty { return name }
+        return pings.lastKnownName(id)
+    }
+
+    private func receive(friends value: [FriendState]) {
+        friends = value
+        pings.remember(value)
+        if let selected = selectedFriend, !value.contains(where: { $0.id == selected }), path.isEmpty {
+            selectedFriend = nil
+        }
     }
 
     /// Called at launch: if a group was restored, start the transports again.
@@ -173,6 +210,9 @@ final class AppModel {
         showsPermissions = false
         showsDiagnostics = false
         pings.dismissBanner()
+        // Coming back from the compass leaves this friend selected on the map.
+        selectedFriend = id
+        friendsPanelExpanded = false
         path = [id]
     }
 
@@ -229,6 +269,8 @@ final class AppModel {
         shownInvitePayload = nil
         showsPermissions = false
         showsDiagnostics = false
+        selectedFriend = nil
+        friendsPanelExpanded = false
         path = []
     }
 

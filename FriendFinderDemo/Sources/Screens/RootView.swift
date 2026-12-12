@@ -13,11 +13,16 @@ struct RootView: View {
             } else if model.status.group == nil {
                 PairingScreen(model: model)
             } else {
-                FriendsScreen(model: model)
+                MapScreen(model: model)
             }
         }
-        .overlay(alignment: .top) { pingBanner }
-        .overlay(alignment: .bottom) { noticeToast }
+        .overlay(alignment: .top) {
+            VStack(spacing: 8) {
+                pingBanner
+                // At the top, so it does not cover the friends panel at the bottom of the map.
+                noticeToast
+            }
+        }
         .animation(.default, value: model.pings.banner)
         .animation(.default, value: model.notice)
         .sheet(isPresented: Binding(
@@ -67,8 +72,8 @@ struct RootView: View {
                 .padding(.vertical, 12)
                 .background(.regularMaterial, in: Capsule())
                 .shadow(radius: 6, y: 2)
-                .padding(.bottom, 24)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .padding(.top, 52)
+                .transition(.move(edge: .top).combined(with: .opacity))
                 .accessibilityAddTraits(.updatesFrequently)
         }
     }
@@ -83,5 +88,7 @@ struct RootView: View {
 }
 
 #Preview("În grup") {
-    RootView(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true)))
+    RootView(model: AppModel(finder: DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown) {
+        $0.internetReachable = true
+    }))
 }

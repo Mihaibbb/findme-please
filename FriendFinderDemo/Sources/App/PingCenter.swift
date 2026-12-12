@@ -63,6 +63,9 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let isInPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
     @ObservationIgnored private var throttle = PingThrottle()
+    /// The last non-empty name seen for each friend, from the list or from a ping, so a friend who
+    /// left the list can still be named.
+    @ObservationIgnored private var knownNames: [FriendID: String] = [:]
     @ObservationIgnored private var eventsTask: Task<Void, Never>?
     @ObservationIgnored private var bannerTask: Task<Void, Never>?
     @ObservationIgnored private var cooldownTask: Task<Void, Never>?
@@ -123,6 +126,20 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    // MARK: Names
+
+    /// Keeps the names of the friends in `friends`, for when they are gone from the list.
+    func remember(_ friends: [FriendState]) {
+        for friend in friends {
+            let name = friend.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty, knownNames[friend.id] != name { knownNames[friend.id] = name }
+        }
+    }
+
+    func lastKnownName(_ friend: FriendID) -> String? {
+        knownNames[friend]
+    }
+
     // MARK: Receiving
 
     /// Haptic and in-app banner while the app is open, and always the local notification too:
@@ -130,7 +147,9 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     func receivePing(from friend: FriendID, name: String, isAppActive: Bool? = nil, now: Date = Date()) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let known = friendName(friend)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let shown = !trimmed.isEmpty ? trimmed : (!known.isEmpty ? known : Strings.unknownFriend)
+        let remembered = knownNames[friend] ?? ""
+        let shown = !trimmed.isEmpty ? trimmed : (!known.isEmpty ? known : (!remembered.isEmpty ? remembered : Strings.unknownFriend))
+        if !trimmed.isEmpty { knownNames[friend] = trimmed }
         let active = isAppActive ?? (UIApplication.shared.applicationState == .active)
         if active {
             UINotificationFeedbackGenerator().notificationOccurred(.success)

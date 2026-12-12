@@ -26,13 +26,13 @@ struct CompassScreen: View {
             }
         }
         .connectionBanner(model)
-        .navigationTitle(friend.map { $0.name.isEmpty ? Strings.unnamedFriend : $0.name } ?? Strings.unnamedFriend)
+        .navigationTitle(model.friendName(friendID) ?? Strings.unnamedFriend)
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private var goneContent: some View {
         VStack(spacing: 20) {
-            Text(Strings.compassNoNewsYet)
+            Text(Strings.compassNoNewsYet(name: model.friendName(friendID)))
                 .font(.title3)
                 .multilineTextAlignment(.center)
             Button(Strings.compassBack) { dismiss() }
@@ -48,6 +48,7 @@ struct CompassScreen: View {
         if friend.isPaused {
             // A paused friend sends no position; whatever we still hold would be stale.
             pausedContent(name: name)
+                .onAppear { wasClose = false }
             pingButton(for: friend, now: now)
         } else if let target = friend.coordinate, let mine = model.me.coordinate {
             let meters = Geo.distanceMeters(from: mine, to: target)
@@ -75,6 +76,8 @@ struct CompassScreen: View {
             }
             .padding(.top, 40)
             .accessibilityElement(children: .combine)
+            // Without a position the close-by memory means nothing; start afresh when it returns.
+            .onAppear { wasClose = false }
             pingButton(for: friend, now: now)
             details(for: friend, now: now)
         }

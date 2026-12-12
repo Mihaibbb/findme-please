@@ -13,7 +13,14 @@ struct DiagnosticsButton: View {
             Image(systemName: "stethoscope")
         }
         .accessibilityLabel(Strings.diagnosticsOpen)
-        .sheet(isPresented: $model.showsDiagnostics) {
+        .diagnosticsSheet(model)
+    }
+}
+
+extension View {
+    /// Presents the diagnostics screen while `model.showsDiagnostics` is set.
+    func diagnosticsSheet(_ model: AppModel) -> some View {
+        sheet(isPresented: Binding(get: { model.showsDiagnostics }, set: { model.showsDiagnostics = $0 })) {
             NavigationStack {
                 DiagnosticsScreen(status: model.status, diagnostics: model.diagnostics)
                     .toolbar {
