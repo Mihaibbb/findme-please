@@ -6,7 +6,7 @@ Pașii prin care se verifică fiecare criteriu de trecere pe iPhone-uri reale. T
 
 ### Ce trebuie pregătit
 
-- Două iPhone-uri cu iOS 17 sau mai nou pentru Testele 1–7, 11, 13 și 14. Testul 10 cere un iPhone și Mac-ul; Testul 11, pe lângă cele două, are nevoie de Mac la pasul 8. Trei pentru Testele 8, 9, 12 și 22 (M2, lanțul de salturi, anunțul la două salturi). Cinci pentru Testul 15 (M3). Testele 16–24 spun la început câte telefoane cer; unele cer și Mac-ul cu `Tools/ffnode`.
+- Două iPhone-uri cu iOS 17 sau mai nou pentru Testele 1–7, 11, 13 și 14. Testul 10 cere un iPhone legat prin cablu la Mac. Trei pentru Testele 8, 9, 12 și 22 (M2, lanțul de salturi, anunțul la două salturi). Cinci pentru Testul 15 (M3). Testele 16–24 spun la început câte telefoane cer; unele cer și Mac-ul cu `Tools/ffnode`.
 - Internet pe telefoane (Wi-Fi sau date mobile) pentru Testele 7–11. Testele 8 și 9 cer un telefon fără semnal, pe care îl faci din modul avion.
 - Un ceas sau un cronometru, și o hârtie sau o notiță pentru cifrele cerute.
 - Pentru Testele 16–24: cheia API a serverului, cheia publică de organizator și codul de organizator. Nu sunt în depozit și nu se scriu în acest document; vezi începutul secțiunii „Funcții cu server”.
@@ -221,7 +221,20 @@ Planul nu fixează praguri pentru aceste două funcții. Testele spun ce trebuie
 
 Aplicația nu mai trimite pinguri (decizia 52, a proprietarului, 12 dec 2026), deci le trimite Mac-ul cu `--ping-every`. Varianta cu două iPhone-uri nu se mai poate face: niciun telefon nu mai poate trimite.
 
-**Mac-ul** trimite, **B** (telefonul) primește. Mac-ul e în același grup cu B și pornește după ce B e deschis. Numele nodului vine din `--name`; mai jos e `MacNode`, iar bannerul de pe B scrie **MacNode te caută**. `--ping-every N` trimite un ping la fiecare N secunde către toți prietenii pe care îi cunoaște, primul după N secunde, în trei copii la 1,5 s. Nu trimite nimic până nu apare linia `"event":"friend"` pentru B; fiecare ping trimis apare ca linie `"event":"pingSent"`. La B, notificările trebuie să fie permise: **Settings → Notifications → FindMe**. În aplicație le vezi la **Mai multe** → **Permisiuni**, rândul **Notificări**: **Notificările sunt permise.**
+**Mac-ul** trimite, **B** (telefonul) primește. Grupul îl creează Mac-ul, iar B intră în el. Numele nodului vine din `--name`; mai jos e `MacNode`, iar bannerul de pe B scrie **MacNode te caută**. `--ping-every N` trimite un ping la fiecare N secunde către toți prietenii pe care îi cunoaște, primul după N secunde, în trei copii la 1,5 s. Nu trimite nimic până nu apare linia `"event":"friend"` pentru B; fiecare ping trimis apare ca linie `"event":"pingSent"`. La B, notificările trebuie să fie permise: **Settings → Notifications → FindMe**. În aplicație le vezi la **Mai multe** → **Permisiuni**, rândul **Notificări**: **Notificările sunt permise.**
+
+Cum ajunge B în grupul Mac-ului. Nodul nu afișează un cod QR, ci invitația ca text, așa că B intră cu un argument de lansare, prin cablu. Merge doar cu un build de depanare, instalat din Xcode, și cu telefonul deblocat:
+
+1. Pe Mac, pornești nodul cu comanda din varianta pe care o faci. La prima pornire apare linia `"event":"invite"`, cu textul invitației (`ffk1:...`). Fișierul din `--state` ține grupul, deci la pornirile următoare nodul rămâne în același grup și B nu trebuie să intre din nou.
+2. Tot pe Mac, în alt terminal, pornești aplicația pe B cu invitația. Identificatorul telefonului îl dă `xcrun devicectl list devices`:
+
+```sh
+xcrun devicectl device process launch --terminate-existing \
+  --device <identificator> app.findme.FriendFinderDemo -- \
+  -FFAutoLeave YES -FFAutoName B -FFAutoJoin "<invitație>" -FFAutoStart YES
+```
+
+Invitația și fișierul de stare conțin cheia grupului. E un grup de probă: nu-l folosi pentru altceva și nu pune fișierul în depozit.
 
 #### Pe Bluetooth
 
@@ -229,20 +242,21 @@ B în mod avion, cu Bluetooth-ul pornit din **Settings**, la 5 m de Mac. Nu exis
 
 ```sh
 cd Tools/ffnode
-swift run ffnode run --name MacNode --join 'ffk1:...' --ping-every 30 --duration 600
+swift run ffnode run --name MacNode --create --state /tmp/findme-ping.json --ping-every 30 --duration 600
 ```
 
 | Pas | Ce faci | Ce trebuie să vezi |
 | --- | --- | --- |
-| 1 | Pornești nodul și aștepți linia `"event":"friend"` pentru B | Linia `friend`. După 30 de secunde, linia `"event":"pingSent"` cu `"friends":1` |
+| 1 | Pornești nodul, bagi B în grup cum scrie mai sus și aștepți linia `"event":"friend"` pentru B | Linia `friend`. După 30 de secunde, linia `"event":"pingSent"` cu `"friends":1` |
 | 2 | Pe B, cu aplicația deschisă pe hartă | B vibrează scurt. Sus apare un banner cu **MacNode te caută** și butonul **Arată-mi unde e**. Poate apărea și bannerul iOS al notificării, cu sunet: e normal. Notează în cât timp a sosit |
 | 3 | Pe B, aștepți fără să atingi | Bannerul dispare singur după circa 20 de secunde |
 | 4 | La următorul ping (30 de secunde mai târziu), pe B apeși **Arată-mi unde e** | Se deschide ecranul **Busolă** al lui MacNode |
 | 5 | La următorul ping, pe B apeși **X** de pe banner (**Închide**) | Bannerul se închide |
 | 6 | B: aștepți cel puțin 20 de secunde de la ultimul ping, blochezi ecranul. La următorul ping | Pe ecranul blocat al lui B apare o notificare cu titlul **MacNode te caută** și textul **Deschide FindMe ca să vezi încotro e.**, cu sunet. Notează în cât timp |
 | 7 | Pe B, apeși pe notificare | Aplicația se deschide direct pe **Busolă**, la MacNode |
-| 8 | Oprești nodul (Ctrl-C) și îl pornești cu `--ping-every 12`. B: blochezi din nou. Aștepți două pinguri, la 12 secunde unul de altul | O singură notificare: pentru același prieten se trimite cel mult una la 20 de secunde |
+| 8 | Oprești nodul (Ctrl-C) și îl pornești fără `--create`, cu `--ping-every 12` (`swift run ffnode run --name MacNode --state /tmp/findme-ping.json --ping-every 12 --duration 300`). B: blochezi din nou. Aștepți două pinguri, la 12 secunde unul de altul | O singură notificare: pentru același prieten se trimite cel mult una la 20 de secunde |
 | 9 | Pe B, **Mai multe** → **Diagnostic** → **Jurnal** | Câte o linie „ping received” pentru fiecare ping trimis de Mac (câte o linie `pingSent`), nu câte trei. Un ping pleacă în trei copii, dar B afișează unul |
+| 10 | Pe B, **Mai multe** → **Pauză până apăs «Reia»**. Aștepți următorul ping, apoi apeși **Reia** | Pingul sosește și în pauză: banner **MacNode te caută**. Pauza îți ascunde poziția, nu oprește un ping primit |
 
 La pasul 8, dacă a doua notificare apare totuși, spune-mi cât a trecut între pinguri.
 
@@ -252,7 +266,7 @@ Fără mod avion. B își oprește Bluetooth-ul din **Settings**, sau stă depar
 
 ```sh
 cd Tools/ffnode
-swift run ffnode run --name MacNode --join 'ffk1:...' --internet nostr --no-bluetooth --ping-every 30 --duration 600
+swift run ffnode run --name MacNode --state /tmp/findme-ping.json --internet nostr --no-bluetooth --ping-every 30 --duration 600
 ```
 
 | Pas | Ce faci | Ce trebuie să vezi |
@@ -274,7 +288,7 @@ Testul 10 trece dacă pașii 1–7 de la Bluetooth și pasul 1 de la internet tr
 
 ### Testul 11 · Pauza
 
-**A** se uită, **B** pune pauză. Același grup, aplicațiile deschise, telefoanele lângă voi, pe Bluetooth. La pasul 8 intră și Mac-ul, ca să trimită un ping (telefoanele nu mai pot).
+**A** se uită, **B** pune pauză. Același grup, aplicațiile deschise, telefoanele lângă voi, pe Bluetooth.
 
 | Pas | Ce faci | Ce trebuie să vezi |
 | --- | --- | --- |
@@ -285,7 +299,7 @@ Testul 10 trece dacă pașii 1–7 de la Bluetooth și pasul 1 de la internet tr
 | 5 | Pe A, te uiți în panou | B apare cu „a pus pauză”, fără distanță, cu cercul gri. Notează în cât timp |
 | 6 | Pe A, apeși pe B | Fișa spune **B a pus pauză. Nu îți arată unde e până reia.** (cu numele lui B). B dispare de pe hartă și de pe radar |
 | 7 | Pe A, apeși **Busolă** | Același text, cu o pictogramă de pauză. Nicio săgeată, nicio distanță |
-| 8 | Pe Mac, în grupul lor (din `Tools/ffnode`: `swift run ffnode run --name MacNode --join 'ffk1:...' --ping-every 20 --duration 300`), aștepți linia `"event":"friend"` pentru B, apoi primul ping | Pe B sosește pingul, ca la Testul 10 (banner **MacNode te caută**). Un ping merge și în timpul pauzei. Pe A apare și el: e normal. Dacă pentru B nu apare nicio linie `friend`, nodul nu l-a cunoscut în pauză și pasul nu se poate face așa: notează asta. Oprești nodul (Ctrl-C) înainte de pasul 9 |
+| 8 | Nimic. Pingul primit în timpul pauzei se probează la Testul 10, pasul 10, pentru că telefoanele nu mai pot trimite pinguri | — |
 | 9 | Pe B, apeși **Reia** | Bannerul dispare |
 | 10 | Pe A, te uiți în panou | B revine cu distanță și vechime. Notează în cât timp |
 
