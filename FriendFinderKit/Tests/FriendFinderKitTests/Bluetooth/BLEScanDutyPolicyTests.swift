@@ -60,14 +60,27 @@ struct BLEScanDutyPolicyTests {
     }
 
     @Test
-    func lowPowerModeDutyCyclesEvenWhenDisconnectedOrSparse() {
-        let idlePlan = BLEScanDutyPolicy.plan(
+    func lowPowerModeScansContinuouslyWithNoOpenLink() {
+        // Bitchat duty-cycled 3 s on / 15 s off here: an isolated phone could
+        // miss a newcomer for 15 s.
+        let isolatedPlan = BLEScanDutyPolicy.plan(
             appIsActive: true,
             connectedCount: 0,
             hasRecentTraffic: false,
             lowPowerMode: true
         )
-        #expect(idlePlan == .dutyCycle(onDuration: 3.0, offDuration: 15.0))
+        #expect(isolatedPlan == .continuous)
+    }
+
+    @Test
+    func lowPowerModeDutyCyclesOnceALinkIsOpen() {
+        let sparsePlan = BLEScanDutyPolicy.plan(
+            appIsActive: true,
+            connectedCount: 1,
+            hasRecentTraffic: false,
+            lowPowerMode: true
+        )
+        #expect(sparsePlan == .dutyCycle(onDuration: 3.0, offDuration: 15.0))
 
         let densePlan = BLEScanDutyPolicy.plan(
             appIsActive: true,

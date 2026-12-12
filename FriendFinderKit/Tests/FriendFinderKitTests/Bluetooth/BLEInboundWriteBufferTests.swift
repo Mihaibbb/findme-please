@@ -62,17 +62,52 @@ struct BLEInboundWriteBufferTests {
     // MARK: Offset writes
 
     @Test
-    func frameSplitAcrossOffsetWritesInTwoCalls() {
+    func aPartialFrameInAPlainWriteIsDroppedAndCounted() {
+        // A central never splits a frame across writes: a value written only
+        // at offset 0 must hold whole frames. Nothing is kept for the next write.
         var buffer = BLEInboundWriteBuffer()
         let frame = makeFrame(payloadSize: 80)
         let split = frame.count / 2
 
         let first = buffer.append(chunks: [chunk(0, frame.prefix(split))], for: "central-1", capBytes: cap)
         #expect(first.frames.isEmpty)
+        #expect(first.status == .complete)
+        #expect(first.discardedBytes == split)
+        #expect(buffer.trackedCentralCount == 0)
+
+        // A continuation of what was dropped has nothing to attach to.
+        let second = buffer.append(chunks: [chunk(split, frame.suffix(from: split))], for: "central-1", capBytes: cap)
+        #expect(second.frames.isEmpty)
+        #expect(second.status == .discontiguous)
+    }
+
+    @Test
+    func wholeFramesThenAPartialOneInAPlainWriteKeepsTheWholeOnes() {
+        var buffer = BLEInboundWriteBuffer()
+        let frame = makeFrame(payloadSize: 20)
+        let next = makeFrame(payloadSize: 50)
+
+        let result = buffer.append(chunks: [chunk(0, frame + next.prefix(30))], for: "central-1", capBytes: cap)
+        #expect(result.frames == [frame])
+        #expect(result.status == .complete)
+        #expect(result.discardedBytes == 30)
+        #expect(buffer.trackedCentralCount == 0)
+    }
+
+    @Test
+    func frameSplitAcrossOffsetWritesInTwoCalls() {
+        // A long write whose first callback already carried a chunk above
+        // offset 0 may continue in a later callback.
+        var buffer = BLEInboundWriteBuffer()
+        let frame = makeFrame(payloadSize: 80)
+        let split = frame.count / 2
+
+        let first = buffer.append(chunks: longWritePrefix(frame, split), for: "central-1", capBytes: cap)
+        #expect(first.frames.isEmpty)
         #expect(first.status == .waiting)
         #expect(first.metadata.accumulatedBytes == split)
         #expect(first.metadata.appendedBytes == split)
-        #expect(first.metadata.offsets == [0])
+        #expect(first.metadata.offsets == [0, split / 2])
 
         let second = buffer.append(chunks: [chunk(split, frame.suffix(from: split))], for: "central-1", capBytes: cap)
         #expect(second.frames == [frame])
@@ -87,7 +122,7 @@ struct BLEInboundWriteBufferTests {
         var buffer = BLEInboundWriteBuffer()
         let frame = makeFrame(payloadSize: 30)
 
-        let first = buffer.append(chunks: [chunk(0, frame.prefix(10))], for: "central-1", capBytes: cap)
+        let first = buffer.append(chunks: longWritePrefix(frame, 10), for: "central-1", capBytes: cap)
         #expect(first.status == .waiting)
 
         let second = buffer.append(chunks: [chunk(10, frame.suffix(from: 10))], for: "central-1", capBytes: cap)
@@ -123,7 +158,13 @@ struct BLEInboundWriteBufferTests {
 
         let firstSlice = frame.prefix(split).offsetSlice
         #expect(firstSlice.startIndex != 0)
-        let first = buffer.append(chunks: [chunk(0, firstSlice)], for: "central-1", capBytes: cap)
+        // The second chunk rewrites the last two bytes in place, so this
+        // callback is a long write and its partial frame is kept.
+        let first = buffer.append(
+            chunks: [chunk(0, firstSlice), chunk(split - 2, frame[(split - 2)..<split])],
+            for: "central-1",
+            capBytes: cap
+        )
         #expect(first.status == .waiting)
 
         // Overlapping non-sequential write triggers replaceSubrange on the buffer.
@@ -237,11 +278,28 @@ struct BLEInboundWriteBufferTests {
     }
 
     @Test
-    func garbageShorterThanAHeaderWaitsAndANewWriteReplacesIt() {
+    func garbageShorterThanAHeaderInAPlainWriteIsDropped() {
         var buffer = BLEInboundWriteBuffer()
         let garbage = Data(hex: "deadbeef00112233")
 
         let first = buffer.append(chunks: [chunk(0, garbage)], for: "central-1", capBytes: cap)
+        #expect(first.frames.isEmpty)
+        #expect(first.status == .complete)
+        #expect(first.discardedBytes == garbage.count)
+        #expect(buffer.trackedCentralCount == 0)
+
+        let frame = makeFrame(payloadSize: 30)
+        let second = buffer.append(chunks: [chunk(0, frame)], for: "central-1", capBytes: cap)
+        #expect(second.frames == [frame])
+        #expect(second.discardedBytes == 0)
+    }
+
+    @Test
+    func garbageShorterThanAHeaderWaitsAndANewWriteReplacesIt() {
+        var buffer = BLEInboundWriteBuffer()
+        let garbage = Data(hex: "deadbeef00112233")
+
+        let first = buffer.append(chunks: longWritePrefix(garbage, garbage.count), for: "central-1", capBytes: cap)
         #expect(first.frames.isEmpty)
         #expect(first.status == .waiting)
         #expect(buffer.trackedCentralCount == 1)
@@ -258,7 +316,7 @@ struct BLEInboundWriteBufferTests {
     func newWriteReplacesAStalePartialFrameLongerThanItself() {
         var buffer = BLEInboundWriteBuffer()
         let stale = makeFrame(payloadSize: 150)
-        _ = buffer.append(chunks: [chunk(0, stale.prefix(120))], for: "central-1", capBytes: cap)
+        _ = buffer.append(chunks: longWritePrefix(stale, 120), for: "central-1", capBytes: cap)
 
         let frame = makeFrame(payloadSize: 10)
         let result = buffer.append(chunks: [chunk(0, frame)], for: "central-1", capBytes: cap)
@@ -332,8 +390,8 @@ struct BLEInboundWriteBufferTests {
         let frameA = makeFrame(payloadSize: 60, ttl: 1)
         let frameB = makeFrame(payloadSize: 90, ttl: 2)
 
-        _ = buffer.append(chunks: [chunk(0, frameA.prefix(30))], for: "central-a", capBytes: cap)
-        _ = buffer.append(chunks: [chunk(0, frameB.prefix(40))], for: "central-b", capBytes: cap)
+        _ = buffer.append(chunks: longWritePrefix(frameA, 30), for: "central-a", capBytes: cap)
+        _ = buffer.append(chunks: longWritePrefix(frameB, 40), for: "central-b", capBytes: cap)
         #expect(buffer.trackedCentralCount == 2)
 
         let b = buffer.append(chunks: [chunk(40, frameB.suffix(from: 40))], for: "central-b", capBytes: cap)
@@ -349,7 +407,7 @@ struct BLEInboundWriteBufferTests {
         let frame = makeFrame(payloadSize: 60)
         let split = frame.count / 2
 
-        _ = buffer.append(chunks: [chunk(0, frame.prefix(split))], for: "central-1", capBytes: cap)
+        _ = buffer.append(chunks: longWritePrefix(frame, split), for: "central-1", capBytes: cap)
         buffer.removeAll()
 
         let result = buffer.append(chunks: [chunk(split, frame.suffix(from: split))], for: "central-1", capBytes: cap)
@@ -365,8 +423,8 @@ struct BLEInboundWriteBufferTests {
         let frame = makeFrame(payloadSize: 60)
         let split = frame.count / 2
 
-        _ = buffer.append(chunks: [chunk(0, frame.prefix(split))], for: "central-1", capBytes: cap)
-        _ = buffer.append(chunks: [chunk(0, frame.prefix(split))], for: "central-2", capBytes: cap)
+        _ = buffer.append(chunks: longWritePrefix(frame, split), for: "central-1", capBytes: cap)
+        _ = buffer.append(chunks: longWritePrefix(frame, split), for: "central-2", capBytes: cap)
 
         buffer.remove(for: "central-1")
 
@@ -385,7 +443,7 @@ struct BLEInboundWriteBufferTests {
 
         for central in ["central-a", "central-b", "central-c"] {
             _ = buffer.append(
-                chunks: [chunk(0, frame.prefix(split))],
+                chunks: longWritePrefix(frame, split),
                 for: central,
                 capBytes: cap,
                 maxTrackedCentrals: 2
@@ -424,6 +482,14 @@ struct BLEInboundWriteBufferTests {
 
     private func chunk(_ offset: Int, _ data: Data) -> BLEInboundWriteChunk {
         BLEInboundWriteChunk(offset: offset, data: data)
+    }
+
+    /// The first `length` bytes of `data` as one long-write callback: two
+    /// chunks, the second above offset 0, so a partial frame is kept for a
+    /// continuation. `data` must start at index 0.
+    private func longWritePrefix(_ data: Data, _ length: Int) -> [BLEInboundWriteChunk] {
+        let half = length / 2
+        return [chunk(0, data.prefix(half)), chunk(half, data[half..<length])]
     }
 
     private func makeHeader(payloadLength: UInt16, ttl: UInt8 = 7) -> Data {

@@ -35,6 +35,18 @@ struct BLEPeripheralDecisionTests {
         #expect(BLEPeripheralRole.linkAvailability(state: .unsupported, authorization: .denied) == .unsupported)
     }
 
+    // MARK: Dropping centrals
+
+    @Test(arguments: [CBManagerState.poweredOff, .unauthorized, .unsupported, .resetting, .unknown])
+    func everyStateButPoweredOnDropsAllCentrals(state: CBManagerState) {
+        #expect(BLEPeripheralRole.dropsAllCentrals(on: state))
+    }
+
+    @Test
+    func poweredOnKeepsTheCentrals() {
+        #expect(!BLEPeripheralRole.dropsAllCentrals(on: .poweredOn))
+    }
+
     // MARK: poweredOn action
 
     @Test

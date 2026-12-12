@@ -7,9 +7,18 @@
 // - Where Bitchat sends an announce after subscribing, we emit nothing until
 //   `didUpdateNotificationStateFor` confirms notify; then `.opened(link)`.
 //   `.closed(link)` on disconnect, notify off, service invalidation, power off.
-// - Notifications reach the layer above only on an open link, re-framed by
+// - Notifications reach the layer above only on an open link, split by
 //   `NotificationStreamAssembler` on our header; frames are not decoded here.
+//   Each notification is decoded on its own: nothing carries over to the next.
 // - Panic latch, peer bookkeeping, link events and fragment scan pauses are gone.
+// - Manager states go through `BLECentralManagerStatePolicy`: every state but
+//   poweredOn retires the links, the candidates and the backoff (`.resetting`
+//   also the recent-peripheral cache); poweredOn while backgrounded arms
+//   pending background connects. Bitchat only logged `.resetting`.
+// - Service discovery is retried at most `bleCentralServiceDiscoveryMaxRetries`
+//   times, and the chain has an open deadline (see `enforceOpenDeadline`).
+// - A disconnect re-plans the scan duty cycle with the remaining links.
+// - Traffic and background catch-up come from `noteTraffic()`, not from here.
 @preconcurrency import CoreBluetooth
 import Foundation
 
@@ -45,7 +54,6 @@ extension BLECentralRole {
                         // Nil: a restored pending connect has no attempt clock and
                         // is reclaimed as stale on foreground.
                         lastConnectionAttempt: nil,
-                        assembler: NotificationStreamAssembler(),
                         rssi: nil
                     ),
                     for: identifier
@@ -77,50 +85,72 @@ extension BLECentralRole {
         switch central.state {
         case .poweredOn:
             Log.bluetooth.info("central powered on")
-            guard isRunning else { return }
-            // Links restored as connected have no characteristic in the new
-            // process; without rediscovery they sit connected-but-unusable
-            // until the peer disconnects. Runs here (not willRestoreState)
-            // because commands issued before poweredOn are dropped.
-            for state in linkStateStore.peripheralStates
-            where state.phase.awaitsCharacteristic && state.peripheral.state == .connected {
-                let link = BLECentralLinkIDs.linkID(forPeripheralID: state.peripheral.identifier.uuidString)
-                Log.bluetooth.info("rediscovering services on restored link=\(link.rawValue, privacy: .public)")
-                apply(.poweredOn, to: state.peripheral)
-            }
-
-            // Start scanning - allow duplicates for faster discovery when active
-            radio.startScanning()
-
         case .poweredOff:
             // CoreBluetooth has already transitioned out of poweredOn. Do
             // not issue stop/cancel commands now; they are rejected as API
             // misuse. Retire our link state locally instead.
             Log.bluetooth.info("Bluetooth powered off - cleaning up central state")
-            retireAllLinksLocally()
-
         case .unauthorized:
             // User denied Bluetooth permission
             Log.bluetooth.warning("Bluetooth unauthorized - user denied permission")
-            retireAllLinksLocally()
-
         case .unsupported:
             Log.bluetooth.error("Bluetooth LE not supported on this device")
-
         case .resetting:
-            // Bluetooth stack is resetting - will get another state update when done
-            Log.bluetooth.info("Bluetooth stack resetting")
-
+            // Bluetooth stack is resetting - will get another state update when
+            // done. Every CBPeripheral is invalid now and no didDisconnect
+            // follows, so the links are retired here like on power off.
+            Log.bluetooth.info("Bluetooth stack resetting - cleaning up central state")
         case .unknown:
             Log.bluetooth.debug("Bluetooth state unknown (initializing)")
-
         @unknown default:
             Log.bluetooth.warning("unknown Bluetooth state \(central.state.rawValue, privacy: .public)")
         }
+
+        let actions = BLECentralManagerStatePolicy.actions(
+            for: central.state,
+            isRunning: isRunning,
+            isAppActive: isAppActive
+        )
+        for action in actions {
+            switch action {
+            case .retireAllLinks:
+                retireAllLinksLocally()
+
+            case .forgetRecentPeripherals:
+                radio.forgetRecentPeripherals()
+
+            case .rediscoverRestoredLinks:
+                // Links restored as connected have no characteristic in the new
+                // process; without rediscovery they sit connected-but-unusable
+                // until the peer disconnects. Runs here (not willRestoreState)
+                // because commands issued before poweredOn are dropped.
+                for state in linkStateStore.peripheralStates
+                where state.phase.awaitsCharacteristic && state.peripheral.state == .connected {
+                    let link = BLECentralLinkIDs.linkID(forPeripheralID: state.peripheral.identifier.uuidString)
+                    Log.bluetooth.info("rediscovering services on restored link=\(link.rawValue, privacy: .public)")
+                    apply(.poweredOn, to: state.peripheral)
+                }
+
+            case .startScanning:
+                // Start scanning - allow duplicates for faster discovery when active
+                radio.startScanning()
+
+            case .armBackgroundConnects:
+                // appDidEnterBackground (a background relaunch, or a power cycle
+                // while backgrounded) could not arm anything before poweredOn.
+                #if os(iOS)
+                radio.armPendingBackgroundConnects()
+                #endif
+            }
+        }
     }
 
+    /// Forgets every link without CoreBluetooth calls (power off, reset, lost
+    /// authorization): open links are closed, queued writes dropped, and the
+    /// candidate queue and backoff state cleared so nothing discovered before
+    /// the power loss is connected after it.
     private func retireAllLinksLocally() {
-        radio.stopDutyCycle()
+        radio.reset()
         let states = linkStateStore.peripheralStates
         for state in states {
             pendingPeripheralWrites.discardAll(for: state.peripheral.identifier.uuidString)
@@ -128,6 +158,9 @@ extension BLECentralRole {
         linkStateStore.clearPeripherals()
         for state in states where state.isOpen {
             emit(.closed(BLECentralLinkIDs.linkID(forPeripheralID: state.peripheral.identifier.uuidString)))
+        }
+        if !states.isEmpty {
+            Log.bluetooth.info("retired \(states.count, privacy: .public) central link(s) locally, \(states.filter(\.isOpen).count, privacy: .public) open")
         }
     }
 
@@ -210,7 +243,11 @@ extension BLECentralRole {
             // Stop and restart scanning to ensure we get fresh discovery events
             centralManager?.stopScan()
             scheduler.schedule(after: BLEConfig.bleRestartScanDelaySeconds) { [weak self] in
-                self?.radio.startScanning()
+                guard let self else { return }
+                self.radio.startScanning()
+                // Re-plan with the links left: a pending duty-cycle "off" must
+                // not stop this scan while the lost peer is being looked for.
+                self.radio.updateScanningDutyCycle(connectedCount: self.linkStateStore.openLinkCount)
             }
         }
         // Attempt to fill freed slot from queue
@@ -311,39 +348,33 @@ extension BLECentralRole {
         let peripheralID = peripheral.identifier.uuidString
         let link = BLECentralLinkIDs.linkID(forPeripheralID: peripheralID)
 
-        let appended = linkStateStore.modifyPeripheral(peripheralID) { state -> NotificationStreamAssembler.AppendResult? in
-            guard BLECentralLinkMachine.deliversNotifications(in: state.phase) else { return nil }
-            return state.assembler.append(chunk)
-        }
-        guard let result = appended ?? nil else {
+        guard let state = linkStateStore.state(forPeripheralID: peripheralID),
+              BLECentralLinkMachine.deliversNotifications(in: state.phase) else {
             if logRateLimiter.shouldLog(key: "notify-not-open:\(peripheralID)") {
                 Log.bluetooth.warning("dropping notification on link that is not open link=\(link.rawValue, privacy: .public) bytes=\(chunk.count, privacy: .public)")
             }
             return
         }
 
-        if !result.droppedPrefixes.isEmpty {
-            Log.bluetooth.warning("dropped \(result.droppedPrefixes.count, privacy: .public) byte(s) from notification stream link=\(link.rawValue, privacy: .public)")
-        }
-        if result.reset {
-            Log.bluetooth.error("invalid frame length or stalled frame; reset notification stream link=\(link.rawValue, privacy: .public)")
+        // Our senders never split a frame across notifications: decode this
+        // one on its own and carry nothing into the next.
+        let result = NotificationStreamAssembler().append(chunk)
+
+        if !result.droppedPrefixes.isEmpty || result.invalidLength || result.discardedBytes > 0,
+           logRateLimiter.shouldLog(
+            key: "notify-discarded:\(peripheralID)",
+            minimumInterval: BLEConfig.bleCentralDiscardedBytesLogIntervalSeconds
+           ) {
+            Log.bluetooth.warning("discarded bytes from notification link=\(link.rawValue, privacy: .public) skipped=\(result.droppedPrefixes.count, privacy: .public) trailing=\(result.discardedBytes, privacy: .public) invalidLength=\(result.invalidLength, privacy: .public)")
         }
 
-        if !result.frames.isEmpty {
-            radio.noteTraffic(at: Date())
-        }
         for frame in result.frames {
             // The layer above may close the link (stop()) while handling a frame.
             guard linkStateStore.state(forPeripheralID: peripheralID)?.isOpen == true else { break }
             emit(.received(frame, from: link))
         }
-
-        // The maintenance timer is suspended with the app, so a frame arriving
-        // while backgrounded means the radio woke us - use the wake window to
-        // run the pass the timer would have run.
-        if !isAppActive {
-            performBackgroundWakeMaintenanceIfStale()
-        }
+        // Traffic and the background catch-up pass: the facade calls
+        // `noteTraffic()` on every role for each frame delivered.
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -412,8 +443,20 @@ extension BLECentralRole {
         let peripheralID = peripheral.identifier.uuidString
         guard let current = linkStateStore.state(forPeripheralID: peripheralID) else { return }
         let transition = BLECentralLinkMachine.next(from: current.phase, on: input)
-        linkStateStore.updatePeripheral(peripheralID) { $0.phase = transition.phase }
+        let entersChain = BLECentralLinkMachine.entersChain(from: current.phase, to: transition.phase)
+        linkStateStore.updatePeripheral(peripheralID) {
+            $0.phase = transition.phase
+            if entersChain {
+                $0.chainStartedAt = Date()
+                $0.serviceDiscoveryRetries = 0
+            }
+        }
         let link = BLECentralLinkIDs.linkID(forPeripheralID: peripheralID)
+        if entersChain {
+            scheduler.schedule(after: BLEConfig.bleCentralOpenDeadlineSeconds) { [weak self] in
+                self?.enforceOpenDeadline(forPeripheralID: peripheralID, now: Date())
+            }
+        }
 
         for command in transition.commands {
             switch command {
@@ -421,9 +464,20 @@ extension BLECentralRole {
                 peripheral.discoverServices([BLEIdentifiers.serviceUUID])
 
             case .retryDiscoverServices(let delay):
+                let retriesSoFar = linkStateStore.state(forPeripheralID: peripheralID)?.serviceDiscoveryRetries ?? 0
+                guard BLECentralLinkMachine.allowsServiceDiscoveryRetry(retriesSoFar: retriesSoFar) else {
+                    // A peer whose GATT keeps failing would hold the slot and
+                    // retry forever: disconnect and let backoff take over.
+                    Log.bluetooth.warning("service discovery failed \(retriesSoFar + 1, privacy: .public) times, disconnecting link=\(link.rawValue, privacy: .public)")
+                    radio.recordConnectionFailure(peripheralID: peripheralID)
+                    centralManager?.cancelPeripheralConnection(peripheral)
+                    continue
+                }
+                linkStateStore.updatePeripheral(peripheralID) { $0.serviceDiscoveryRetries += 1 }
                 // Retry service discovery on the Bluetooth queue after a delay
                 scheduler.schedule(after: delay) { [weak self] in
-                    guard let self, self.isRunning, peripheral.state == .connected else { return }
+                    guard let self, self.isRunning, peripheral.state == .connected,
+                          self.linkStateStore.state(forPeripheralID: peripheralID) != nil else { return }
                     peripheral.discoverServices([BLEIdentifiers.serviceUUID])
                 }
 
@@ -444,10 +498,7 @@ extension BLECentralRole {
 
             case .forgetCharacteristic:
                 pendingPeripheralWrites.discardAll(for: peripheralID)
-                linkStateStore.updatePeripheral(peripheralID) {
-                    $0.characteristic = nil
-                    $0.assembler = NotificationStreamAssembler()
-                }
+                linkStateStore.updatePeripheral(peripheralID) { $0.characteristic = nil }
 
             case .cancelConnection:
                 // Not one of our phones - disconnect
@@ -460,7 +511,6 @@ extension BLECentralRole {
 
             case .emitClosed:
                 pendingPeripheralWrites.discardAll(for: peripheralID)
-                linkStateStore.updatePeripheral(peripheralID) { $0.assembler = NotificationStreamAssembler() }
                 Log.bluetooth.info("link closed link=\(link.rawValue, privacy: .public)")
                 emit(.closed(link))
             }

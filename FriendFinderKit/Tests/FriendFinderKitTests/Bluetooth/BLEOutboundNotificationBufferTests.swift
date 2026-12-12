@@ -29,19 +29,51 @@ struct BLEOutboundNotificationBufferTests {
     }
 
     @Test
-    func enqueueRejectsWhenCapIsFull() {
+    func aFullBufferDropsTheOldestToTakeTheNewest() {
+        // Bitchat refused the newest here and kept stale positions.
         var buffer = BLEOutboundNotificationBuffer<String>()
 
-        _ = buffer.enqueue(data: Data([0x01]), targets: nil, capCount: 1)
-        let result = buffer.enqueue(data: Data([0x02]), targets: nil, capCount: 1)
+        _ = buffer.enqueue(data: Data([0x01]), targets: nil, capCount: 2)
+        _ = buffer.enqueue(data: Data([0x02]), targets: nil, capCount: 2)
+        let result = buffer.enqueue(data: Data([0x03]), targets: nil, capCount: 2)
 
-        if case let .full(count) = result {
-            #expect(count == 1)
-        } else {
-            Issue.record("Expected full notification buffer")
+        #expect(result == .enqueuedDroppingOldest(count: 2))
+        #expect(buffer.takeAll().map(\.data) == [Data([0x02]), Data([0x03])])
+    }
+
+    @Test
+    func drainDropsNotificationsOlderThanTheMaximumAge() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var buffer = BLEOutboundNotificationBuffer<String>()
+        _ = buffer.enqueue(data: Data([0x01]), targets: nil, capCount: 8, now: start)
+        _ = buffer.enqueue(data: Data([0x02]), targets: nil, capCount: 8, now: start.addingTimeInterval(4))
+        _ = buffer.enqueue(data: Data([0x03]), targets: nil, capCount: 8, now: start.addingTimeInterval(6))
+
+        var sent: [Data] = []
+        let result = buffer.drain(now: start.addingTimeInterval(9.5), maxAge: 5) { item in
+            sent.append(item.data)
+            return true
         }
 
-        #expect(buffer.count == 1)
+        #expect(result == .init(sent: 1, expired: 2))
+        #expect(sent == [Data([0x03])])
+        #expect(buffer.isEmpty)
+    }
+
+    @Test
+    func drainStopsAtBackpressureAndKeepsTheRestInOrder() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var buffer = BLEOutboundNotificationBuffer<String>()
+        for byte in UInt8(1)...3 {
+            _ = buffer.enqueue(data: Data([byte]), targets: nil, capCount: 8, now: start)
+        }
+        var accepted = 1
+        let result = buffer.drain(now: start, maxAge: 5) { _ in
+            defer { accepted -= 1 }
+            return accepted > 0
+        }
+        #expect(result == .init(sent: 1, expired: 0))
+        #expect(buffer.takeAll().map(\.data) == [Data([2]), Data([3])])
     }
 
     @Test

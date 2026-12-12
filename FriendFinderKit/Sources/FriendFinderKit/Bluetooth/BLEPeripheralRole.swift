@@ -15,6 +15,13 @@
 // opens when a central subscribes and closes when it unsubscribes; writes from
 // a central that is not subscribed are dropped; frames larger than the
 // central's `maximumUpdateValueLength` are refused instead of fragmented.
+// Every manager state other than poweredOn drops all centrals (Bitchat did so
+// only for poweredOff, unauthorized and resetting). Outbound: a frame is sent
+// directly only when nothing is queued ahead of it; a full queue drops its
+// oldest frame instead of starting Bitchat's 80-attempt retry chain; queued
+// frames older than `blePeripheralQueuedFrameMaxAgeSeconds` are dropped; drops
+// are counted. Background catch-up maintenance runs on `noteTraffic()`, which
+// the facade calls for traffic on any link of either role.
 
 @preconcurrency import CoreBluetooth
 import Foundation
@@ -45,6 +52,9 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
     private var lastMaintenanceAt = Date()
     private var isAppActive = true
     private var backpressureLogCount = 0
+    /// Frames dropped before reaching the radio: pushed out of a full queue or
+    /// expired in it. Diagnostics only.
+    private(set) var droppedFrameCount = 0
     private let logLimiter = BLELogRateLimiter(
         defaultMinimumInterval: BLEConfig.blePeripheralDroppedWriteLogInterval
     )
@@ -117,12 +127,15 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
             Log.bluetooth.error("Dropping frame (\(frame.count, privacy: .public) bytes) for \(link.rawValue, privacy: .public): above the link's limit of \(limit, privacy: .public)")
             return false
         }
-        if manager.updateValue(frame, for: characteristic, onSubscribedCentrals: [central]) {
+        // Frames already queued go first, so the radio sees them in order.
+        drainPendingNotifications(logPrefix: "Sent")
+        if pendingNotifications.isEmpty,
+           manager.updateValue(frame, for: characteristic, onSubscribedCentrals: [central]) {
             return true
         }
-        // Notification queue full: queue for retry to prevent silent loss.
-        // `peripheralManagerIsReady(toUpdateSubscribers:)` drains it.
-        enqueuePendingNotification(frame, to: centralID, attempt: 0)
+        // Notification queue full: queue the frame. `peripheralManagerIsReady
+        // (toUpdateSubscribers:)` drains it.
+        enqueuePendingNotification(frame, to: central)
         return true
     }
 
@@ -148,6 +161,21 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
         isAppActive = true
     }
 
+    func noteTraffic() {
+        assertOnQueue()
+        // The maintenance timer is suspended with the app, so a frame moving
+        // while backgrounded means the radio woke us: use the wake window to
+        // run the pass the timer would have run.
+        if isStarted, Self.shouldRunBackgroundCatchUp(
+            isAppActive: isAppActive,
+            lastMaintenanceAt: lastMaintenanceAt,
+            now: Date(),
+            interval: BLEConfig.blePeripheralMaintenanceInterval
+        ) {
+            performMaintenance()
+        }
+    }
+
     // MARK: - CBPeripheralManagerDelegate
 
     func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
@@ -156,6 +184,13 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
         updateAvailability(
             Self.linkAvailability(state: peripheral.state, authorization: CBPeripheralManager.authorization)
         )
+
+        // Any state but poweredOn invalidates every subscription (power off,
+        // reset, lost authorization, and anything unexpected): close the links
+        // here, because no unsubscribe callback follows.
+        if Self.dropsAllCentrals(on: peripheral.state) {
+            dropAllCentrals()
+        }
 
         switch peripheral.state {
         case .poweredOn:
@@ -166,12 +201,10 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
             // Bluetooth was turned off - clean up peripheral state.
             // Subscribed centrals are now invalid.
             Log.bluetooth.info("Bluetooth powered off - cleaning up peripheral state")
-            dropAllCentrals()
 
         case .unauthorized:
             // User denied Bluetooth permission.
             Log.bluetooth.warning("Bluetooth unauthorized for peripheral role")
-            dropAllCentrals()
 
         case .unsupported:
             // Device doesn't support the BLE peripheral role.
@@ -181,7 +214,6 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
             // CoreBluetooth drops all published GATT services on stack reset;
             // clear local state so the subsequent poweredOn rebuilds cleanly.
             Log.bluetooth.info("Bluetooth peripheral stack resetting")
-            dropAllCentrals()
 
         case .unknown:
             Log.bluetooth.debug("Peripheral Bluetooth state unknown (initializing)")
@@ -301,7 +333,6 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
         let writes = requests.map {
             BLEPeripheralWrite(centralID: $0.central.identifier, offset: $0.offset, value: $0.value)
         }
-        var receivedAny = false
         for group in BLEPeripheralWrite.groupByCentral(writes) {
             let link = Self.linkID(forCentral: group.centralID)
             // The central writes only after its side reports the link open,
@@ -321,22 +352,11 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
             )
             logWriteResult(result, link: link)
             for frame in result.frames {
-                receivedAny = true
                 emit(.received(frame, from: link))
             }
         }
-
-        // The maintenance timer is suspended with the app, so a frame arriving
-        // while backgrounded means the radio woke us: use the wake window to
-        // run the pass the timer would have run.
-        if receivedAny, isStarted, Self.shouldRunBackgroundCatchUp(
-            isAppActive: isAppActive,
-            lastMaintenanceAt: lastMaintenanceAt,
-            now: Date(),
-            interval: BLEConfig.blePeripheralMaintenanceInterval
-        ) {
-            performMaintenance()
-        }
+        // Background catch-up runs from `noteTraffic()`, which the facade
+        // calls for every frame received.
     }
 
     // MARK: - Power and state
@@ -401,48 +421,55 @@ final class BLEPeripheralRole: NSObject, BLERole, CBPeripheralManagerDelegate, @
 
     // MARK: - Outbound
 
-    private func enqueuePendingNotification(_ data: Data, to centralID: UUID, attempt: Int) {
-        guard isStarted, let central = subscribers.openCentral(for: centralID) else {
-            Log.bluetooth.notice("Dropping queued frame for \(Self.linkID(forCentral: centralID).rawValue, privacy: .public): link closed")
-            return
-        }
+    /// Queues a frame the radio refused. A full queue drops its oldest frame
+    /// (Bitchat retried the new one for up to about 81 s instead).
+    private func enqueuePendingNotification(_ data: Data, to central: CBCentral) {
         let result = pendingNotifications.enqueue(
             data: data,
             targets: [central],
             capCount: BLEConfig.blePeripheralPendingNotificationsCapCount
         )
-
-        if case let .enqueued(count) = result {
-            logBackpressureSampled("Queued frame for retry (pending=\(count))")
-            return
-        }
-
-        if attempt >= BLEConfig.blePeripheralNotificationRetryMaxAttempts {
-            Log.bluetooth.error("Dropping frame after exhausting retry window (pending=\(self.pendingNotifications.count, privacy: .public))")
-            return
-        }
-
-        let backoff = BLEConfig.blePeripheralNotificationRetryDelayMs * max(1, attempt + 1)
-        scheduler.schedule(after: Double(backoff) / 1_000) { [weak self] in
-            self?.enqueuePendingNotification(data, to: centralID, attempt: attempt + 1)
+        switch result {
+        case .enqueued(let count):
+            logBackpressureSampled("Queued frame (pending=\(count))")
+        case .enqueuedDroppingOldest(let count):
+            recordDroppedFrames(1, reason: "queue full", pending: count)
         }
     }
 
     private func drainPendingNotifications(logPrefix: String) {
         guard let characteristic, let manager, !pendingNotifications.isEmpty else { return }
 
-        let sentCount = pendingNotifications.drain { notification in
+        let drained = pendingNotifications.drain(
+            maxAge: BLEConfig.blePeripheralQueuedFrameMaxAgeSeconds
+        ) { notification in
             manager.updateValue(
                 notification.data,
                 for: characteristic,
                 onSubscribedCentrals: notification.targets
             )
         }
+        let sentCount = drained.sent
+        if drained.expired > 0 {
+            recordDroppedFrames(drained.expired, reason: "expired", pending: pendingNotifications.count)
+        }
 
         if !pendingNotifications.isEmpty {
             logBackpressureSampled("Notification queue still full after \(sentCount) sent, \(pendingNotifications.count) still pending")
         } else if sentCount > 0 {
             logBackpressureSampled("\(logPrefix) \(sentCount) pending notifications from retry queue (0 still pending)")
+        }
+    }
+
+    /// Counts frames dropped before reaching the radio and logs them, at most
+    /// once per `blePeripheralDroppedFrameLogIntervalSeconds`.
+    private func recordDroppedFrames(_ count: Int, reason: String, pending: Int) {
+        droppedFrameCount &+= count
+        if logLimiter.shouldLog(
+            key: "dropped-frames",
+            minimumInterval: BLEConfig.blePeripheralDroppedFrameLogIntervalSeconds
+        ) {
+            Log.bluetooth.notice("Dropped \(count, privacy: .public) queued notification(s) (\(reason, privacy: .public)); total dropped=\(self.droppedFrameCount, privacy: .public) pending=\(pending, privacy: .public)")
         }
     }
 
@@ -614,6 +641,13 @@ extension BLEPeripheralRole {
         subscribedCentralCount: Int
     ) -> Bool {
         isStarted && isPoweredOn && !isAdvertising && subscribedCentralCount == 0
+    }
+
+    /// Every manager state but poweredOn invalidates the subscriptions, and no
+    /// unsubscribe callback follows. Bitchat dropped them only on poweredOff,
+    /// unauthorized and resetting.
+    static func dropsAllCentrals(on state: CBManagerState) -> Bool {
+        state != .poweredOn
     }
 
     /// Bitchat's `performBackgroundWakeMaintenanceIfStale`: at most one extra

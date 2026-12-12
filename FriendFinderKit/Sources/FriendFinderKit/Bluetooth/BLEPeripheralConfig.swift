@@ -16,12 +16,15 @@ extension BLEConfig {
     // MARK: Outbound notifications
 
     /// Bitchat: `blePendingNotificationsCapCount`. Original: 128.
+    /// A full queue drops its oldest frame to take the new one. Bitchat instead
+    /// retried the new frame (`bleNotificationRetryDelayMs` 25 ms × attempt,
+    /// `bleNotificationRetryMaxAttempts` 80, about 81 s in all); that retry
+    /// chain is gone, so no frame can be delivered that late.
     static let blePeripheralPendingNotificationsCapCount: Int = 128
-    /// Bitchat: `bleNotificationRetryDelayMs`. Original: 25 ms.
-    /// The retry waits `delay × attempt` when the pending queue is full.
-    static let blePeripheralNotificationRetryDelayMs: Int = 25
-    /// Bitchat: `bleNotificationRetryMaxAttempts`. Original: 80.
-    static let blePeripheralNotificationRetryMaxAttempts: Int = 80
+    /// New; Bitchat kept queued notifications until sent. A queued frame older
+    /// than this is dropped at drain time: a stale position is worth less than
+    /// the airtime.
+    static let blePeripheralQueuedFrameMaxAgeSeconds: TimeInterval = 5
     /// Bitchat: `bleBackpressureLogInterval`. Original: 25.
     /// Backpressure logs fire on the first event and then every this many.
     static let blePeripheralBackpressureLogInterval: Int = 25
@@ -38,4 +41,7 @@ extension BLEConfig {
     /// New; no Bitchat equivalent. Minimum interval between two "dropped write
     /// from a central that is not subscribed" log lines for the same central.
     static let blePeripheralDroppedWriteLogInterval: TimeInterval = 10
+    /// New; Bitchat logged each dropped notification. Minimum interval between
+    /// two "dropped queued notification(s)" log lines; every drop is counted.
+    static let blePeripheralDroppedFrameLogIntervalSeconds: TimeInterval = 10
 }

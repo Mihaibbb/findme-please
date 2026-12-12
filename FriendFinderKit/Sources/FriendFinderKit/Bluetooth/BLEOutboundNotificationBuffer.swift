@@ -1,15 +1,29 @@
 // Adapted from Bitchat (Unlicense): bitchat/Services/BLE/BLEOutboundNotificationBuffer.swift @ 669d5ea
+//
+// Changes from Bitchat: a full buffer drops its OLDEST notification to take the
+// new one (Bitchat refused the new one and the caller retried it for up to
+// about 81 s). Each notification records when it was queued, and `drain`
+// drops those older than a maximum age instead of sending them late.
 import Foundation
 
 struct BLEPendingNotification<Target> {
     let data: Data
     let targets: [Target]?
+    /// When the notification was queued; `drain` drops it once it is too old.
+    var enqueuedAt: Date = .distantPast
 }
 
 struct BLEOutboundNotificationBuffer<Target> {
-    enum EnqueueResult {
+    enum EnqueueResult: Equatable {
         case enqueued(count: Int)
-        case full(count: Int)
+        /// The buffer was full: the oldest notification was dropped to make room.
+        case enqueuedDroppingOldest(count: Int)
+    }
+
+    struct DrainResult: Equatable {
+        var sent: Int
+        /// Notifications dropped unsent because they were older than the maximum age.
+        var expired: Int
     }
 
     private var notifications: [BLEPendingNotification<Target>] = []
@@ -39,28 +53,46 @@ struct BLEOutboundNotificationBuffer<Target> {
         head = 0
     }
 
-    mutating func enqueue(data: Data, targets: [Target]?, capCount: Int) -> EnqueueResult {
-        guard count < capCount else {
-            return .full(count: count)
+    mutating func enqueue(
+        data: Data,
+        targets: [Target]?,
+        capCount: Int,
+        now: Date = Date()
+    ) -> EnqueueResult {
+        var droppedOldest = false
+        while count >= max(1, capCount) {
+            head &+= 1
+            droppedOldest = true
         }
-
-        notifications.append(BLEPendingNotification(data: data, targets: targets))
-        return .enqueued(count: count)
+        compactIfNeeded()
+        notifications.append(BLEPendingNotification(data: data, targets: targets, enqueuedAt: now))
+        return droppedOldest ? .enqueuedDroppingOldest(count: count) : .enqueued(count: count)
     }
 
     /// Pops and delivers pending notifications from `head` in O(sent) without
     /// copying/prepending the unsent tail when CoreBluetooth backpressures.
+    /// Notifications queued more than `maxAge` before `now` are dropped
+    /// instead of sent late.
     @discardableResult
-    mutating func drain(while send: (BLEPendingNotification<Target>) -> Bool) -> Int {
-        var sent = 0
+    mutating func drain(
+        now: Date = Date(),
+        maxAge: TimeInterval = .infinity,
+        while send: (BLEPendingNotification<Target>) -> Bool
+    ) -> DrainResult {
+        var result = DrainResult(sent: 0, expired: 0)
         while head < notifications.count {
             let item = notifications[head]
+            if now.timeIntervalSince(item.enqueuedAt) > maxAge {
+                head &+= 1
+                result.expired &+= 1
+                continue
+            }
             guard send(item) else { break }
             head &+= 1
-            sent &+= 1
+            result.sent &+= 1
         }
         compactIfNeeded()
-        return sent
+        return result
     }
 
     mutating func takeAll() -> [BLEPendingNotification<Target>] {
@@ -89,7 +121,7 @@ struct BLEOutboundNotificationBuffer<Target> {
             guard let targets = notification.targets else { return notification }
             let remaining = targets.filter { !matches($0) }
             guard !remaining.isEmpty else { return nil }
-            return BLEPendingNotification(data: notification.data, targets: remaining)
+            return BLEPendingNotification(data: notification.data, targets: remaining, enqueuedAt: notification.enqueuedAt)
         }
         head = 0
     }

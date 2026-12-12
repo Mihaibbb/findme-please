@@ -22,6 +22,8 @@ final class FakeBLERole: BLERole, @unchecked Sendable {
     var onEvent: ((BLERoleEvent) -> Void)?
     private(set) var calls: [Call] = []
     private(set) var sent: [SentFrame] = []
+    /// How many times the facade reported traffic with `noteTraffic()`.
+    private(set) var trafficNotes = 0
     var refusesSends = false
     var availability: LinkLayerAvailability = .unknown
     /// What `linkInfos()` returns.
@@ -95,5 +97,10 @@ final class FakeBLERole: BLERole, @unchecked Sendable {
     func appDidBecomeActive() {
         dispatchPrecondition(condition: .onQueue(queue))
         calls.append(.didBecomeActive)
+    }
+
+    func noteTraffic() {
+        dispatchPrecondition(condition: .onQueue(queue))
+        trafficNotes += 1
     }
 }

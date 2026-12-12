@@ -4,7 +4,10 @@
 // direct-link snapshot types are gone); `isConnecting`/`isConnected` are derived
 // from a `BLECentralLinkPhase`; `lastConnectedAt` (redundant-link policy) is gone;
 // each entry keeps the last RSSI seen for the peripheral. Renamed with a
-// `BLECentral` prefix so the peripheral role can keep its own store.
+// `BLECentral` prefix so the peripheral role can keep its own store. No
+// notification assembler per entry (each notification is decoded on its own);
+// each entry tracks when its connect-to-open chain started and how many
+// service-discovery retries it used, for the open deadline.
 @preconcurrency import CoreBluetooth
 import Foundation
 
@@ -13,9 +16,15 @@ struct BLECentralPeripheralLinkState {
     var characteristic: CBCharacteristic?
     var phase: BLECentralLinkPhase
     var lastConnectionAttempt: Date?
-    var assembler: NotificationStreamAssembler
     /// Last RSSI from discovery, in dBm.
     var rssi: Int?
+    /// When the connected peripheral entered the discover → subscribe chain
+    /// (connect, restored rediscovery or service change). Nil when no open
+    /// deadline runs: not connected yet, restored before poweredOn, or the
+    /// connection was already cancelled for missing it.
+    var chainStartedAt: Date? = nil
+    /// Service-discovery retries used since the chain started.
+    var serviceDiscoveryRetries: Int = 0
 
     var isConnecting: Bool { phase.isConnecting }
     var isConnected: Bool { phase.isConnected }
@@ -23,8 +32,7 @@ struct BLECentralPeripheralLinkState {
 }
 
 /// Owns the PHYSICAL state of the peripheral connections this phone holds as
-/// central: CB object handles, connect lifecycles, characteristics and stream
-/// assemblers. The store has no internal locking: every access must happen on
+/// central: CB object handles, connect lifecycles and characteristics. The store has no internal locking: every access must happen on
 /// the single owning queue (the Bluetooth queue). Call `assumeOwnership(of:)`
 /// to have debug builds trap any access from the wrong queue.
 final class BLECentralLinkStateStore {
@@ -96,17 +104,6 @@ final class BLECentralLinkStateStore {
         return peripherals[peripheralID]
     }
 
-    /// Mutates a peripheral's state in place without bumping COW refcounts on the
-    /// assembler's buffer. Returns nil when the peripheral is unknown.
-    func modifyPeripheral<Result>(
-        _ peripheralID: String,
-        _ body: (inout BLECentralPeripheralLinkState) -> Result
-    ) -> Result? {
-        assertOwned()
-        guard peripherals[peripheralID] != nil else { return nil }
-        return body(&peripherals[peripheralID]!)
-    }
-
     func beginConnecting(to peripheral: CBPeripheral, rssi: Int?, at date: Date?) {
         setPeripheralState(
             BLECentralPeripheralLinkState(
@@ -114,7 +111,6 @@ final class BLECentralLinkStateStore {
                 characteristic: nil,
                 phase: .connecting,
                 lastConnectionAttempt: date,
-                assembler: NotificationStreamAssembler(),
                 rssi: rssi
             ),
             for: peripheral.identifier.uuidString
@@ -132,7 +128,6 @@ final class BLECentralLinkStateStore {
                 characteristic: nil,
                 phase: .connecting,
                 lastConnectionAttempt: nil,
-                assembler: NotificationStreamAssembler(),
                 rssi: nil
             ),
             for: peripheralID

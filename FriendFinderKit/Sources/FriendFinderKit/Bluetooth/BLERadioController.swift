@@ -10,6 +10,11 @@
 //   callers are already on the Bluetooth queue (Bitchat hopped from main).
 // - Decisions that need no live `CBCentralManager` are static functions.
 // - Discovery also refreshes the RSSI kept for an existing link.
+// - The connect-timeout check is tied to its own attempt, so a timer from an
+//   earlier attempt cannot cancel a later one.
+// - Low Power Mode duty-cycles the scan only while a link is open (Bitchat:
+//   also with no link, so an isolated phone scanned 3 s out of every 18 s).
+// - The recent-peripheral cache can be emptied (after a stack reset).
 @preconcurrency import CoreBluetooth
 import Foundation
 
@@ -160,7 +165,8 @@ final class BLERadioController: @unchecked Sendable {
         startScanning()
     }
 
-    /// An inbound frame arrived; keeps scanning continuous for a while.
+    /// A frame was received or sent on any link of either role; keeps
+    /// scanning continuous for a while. (Bitchat: inbound packets only.)
     func noteTraffic(at date: Date) {
         lastTrafficAt = date
     }
@@ -232,6 +238,9 @@ final class BLERadioController: @unchecked Sendable {
         dutyActive = true
         scheduleDutyOff()
     }
+
+    /// True while the foreground scan duty cycle is running.
+    var isDutyCycling: Bool { dutyCycleRunning }
 
     func stopDutyCycle() {
         dutyWorkItem?.cancel()
@@ -327,13 +336,18 @@ final class BLERadioController: @unchecked Sendable {
         }
     }
 
+    /// `isSameAttempt`: the entry still belongs to the attempt that scheduled
+    /// this timeout (its `lastConnectionAttempt` is that attempt's start).
+    /// Bitchat checked only "still connecting", so attempt 1's timer could
+    /// cancel attempt 2 early and record a false timeout.
     static func connectTimeoutDecision(
+        isSameAttempt: Bool,
         isConnecting: Bool,
         isConnected: Bool,
         peripheralIsConnected: Bool,
         appIsActive: Bool
     ) -> BLEConnectTimeoutDecision {
-        guard isConnecting && !isConnected else { return .none }
+        guard isSameAttempt, isConnecting && !isConnected else { return .none }
         guard !peripheralIsConnected else { return .alreadyConnected }
         guard appIsActive else { return .deferWhileBackgrounded }
         return .cancel
@@ -348,10 +362,11 @@ final class BLERadioController: @unchecked Sendable {
         let peripheral = candidate.peripheral
         let peripheralID = candidate.peripheralID
         let link = BLECentralLinkIDs.linkID(forPeripheralID: peripheralID)
+        let attemptStartedAt = Date()
         linkStateStore.beginConnecting(
             to: peripheral,
             rssi: candidate.rssi == 127 ? nil : candidate.rssi,
-            at: Date()
+            at: attemptStartedAt
         )
         peripheral.delegate = peripheralDelegate
         // No CBConnectPeripheralOptionNotifyOn* keys. Those options are what
@@ -365,6 +380,7 @@ final class BLERadioController: @unchecked Sendable {
             guard let self else { return }
             let state = self.linkStateStore.state(forPeripheralID: peripheralID)
             let decision = Self.connectTimeoutDecision(
+                isSameAttempt: state?.lastConnectionAttempt == attemptStartedAt,
                 isConnecting: state?.isConnecting ?? false,
                 isConnected: state?.isConnected ?? false,
                 peripheralIsConnected: peripheral.state == .connected,
@@ -426,6 +442,12 @@ final class BLERadioController: @unchecked Sendable {
         #if os(iOS)
         expectedCancelledConnects.removeAll()
         #endif
+    }
+
+    /// A Bluetooth stack reset invalidates every `CBPeripheral` handle the
+    /// cache holds; connecting one fails with "Device is invalid".
+    func forgetRecentPeripherals() {
+        recentPeripheralCache.removeAll()
     }
 
     // MARK: - Background wake-on-proximity
@@ -563,7 +585,10 @@ enum BLEScanDutyPolicy {
         highDegreeThreshold: Int = BLEConfig.bleHighDegreeThreshold,
         lowPowerMode: Bool = false
     ) -> BLEScanDutyPlan {
-        if lowPowerMode && appIsActive && !hasRecentTraffic {
+        // Low Power Mode duty-cycles only while a link is open: with none,
+        // finding the first peer matters more than the saving. Bitchat
+        // duty-cycled here whatever `connectedCount` was.
+        if lowPowerMode && appIsActive && connectedCount > 0 && !hasRecentTraffic {
             if connectedCount >= highDegreeThreshold {
                 return .dutyCycle(
                     onDuration: BLEConfig.bleDutyOnDurationLowPowerDense,
@@ -625,6 +650,10 @@ final class BLERecentPeripheralCache<Peripheral> {
     }
 
     var count: Int { entries.count }
+
+    func removeAll() {
+        entries.removeAll()
+    }
 
     func record(_ peripheral: Peripheral, peripheralID: String, at now: Date) {
         entries[peripheralID] = Entry(peripheral: peripheral, lastSeen: now)

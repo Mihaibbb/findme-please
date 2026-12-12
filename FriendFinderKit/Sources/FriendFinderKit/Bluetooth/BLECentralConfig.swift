@@ -19,6 +19,15 @@ extension BLEConfig {
     /// Bitchat: literal `10.0` in `consumeExpectedCancelledConnect`
     /// (BLERadioController.swift). Original: 10 s.
     static let bleExpectedCancelledConnectWindowSeconds: TimeInterval = 10
+    /// New; no Bitchat equivalent (Bitchat relied on its announce timeout).
+    /// A connected peripheral that has not reached an open link this long
+    /// after the connect (or after its link was lost while connected) is
+    /// disconnected, so it stops holding a slot and hiding the peer.
+    /// Foreground only, like `bleConnectTimeoutSeconds`.
+    static let bleCentralOpenDeadlineSeconds: TimeInterval = 10
+    /// New. Bitchat retried a failed service discovery without limit. After
+    /// this many retries on one connection, the connection is cancelled.
+    static let bleCentralServiceDiscoveryMaxRetries: Int = 3
 
     // MARK: Scanning
 
@@ -70,18 +79,23 @@ extension BLEConfig {
     /// Demo value. Bitchat: 1,000,000. Frames are at most 180 bytes and a queued
     /// position goes stale in seconds; 4 KiB holds about 22 full-size frames.
     static let bleCentralPendingWriteBufferCapBytes: Int = 4_096
-    /// Bitchat: `bleNotificationAssemblerHardCapBytes`. Original: 8 MiB.
-    /// Demo value. Bitchat: 8 MiB (sized for fragments and files). Bounds the bytes
-    /// buffered for one peripheral: one notification (at most 512 bytes) plus one
-    /// partial frame (under 180 bytes) fits. A single frame is capped separately
-    /// at `MeshFrame.maxEncodedSize`.
-    static let bleNotificationAssemblerBufferCapBytes: Int = 1_024
-    /// Bitchat: `bleAssemblerStallResetMs`. Original: 250 ms.
-    static let bleAssemblerStallResetMs: Int = 250
+    /// New; Bitchat kept queued writes until sent. A queued frame older than
+    /// this is dropped at drain time: a stale position is worth less than the
+    /// airtime. A full queue drops its oldest frame (Bitchat dropped the newest).
+    static let bleCentralQueuedFrameMaxAgeSeconds: TimeInterval = 5
+    // Bitchat's `bleNotificationAssemblerHardCapBytes` (8 MiB) and
+    // `bleAssemblerStallResetMs` (250 ms) are gone: a notification is decoded
+    // on its own and nothing is carried into the next one.
 
     // MARK: Logging
 
     /// Bitchat: `BLELogRateLimiter(defaultMinimumInterval: 5)` in BLEService.swift.
     /// Original: 5 s.
     static let bleCentralLogRateLimitSeconds: TimeInterval = 5
+    /// New; Bitchat logged each trimmed write. Minimum interval between two
+    /// "dropped queued frame(s)" log lines; every drop is counted.
+    static let bleCentralDroppedFrameLogIntervalSeconds: TimeInterval = 10
+    /// New; no Bitchat equivalent. Minimum interval between two "discarded
+    /// bytes from a notification" log lines for the same link.
+    static let bleCentralDiscardedBytesLogIntervalSeconds: TimeInterval = 10
 }

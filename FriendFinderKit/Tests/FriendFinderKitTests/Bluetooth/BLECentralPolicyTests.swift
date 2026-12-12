@@ -16,27 +16,37 @@ struct BLECentralScanOptionTests {
 struct BLECentralConnectTimeoutTests {
     @Test func foregroundTimeoutCancelsAStillConnectingAttempt() {
         #expect(BLERadioController.connectTimeoutDecision(
-            isConnecting: true, isConnected: false, peripheralIsConnected: false, appIsActive: true
+            isSameAttempt: true, isConnecting: true, isConnected: false, peripheralIsConnected: false, appIsActive: true
         ) == .cancel)
     }
 
     @Test func backgroundTimeoutLeavesTheConnectPending() {
         #expect(BLERadioController.connectTimeoutDecision(
-            isConnecting: true, isConnected: false, peripheralIsConnected: false, appIsActive: false
+            isSameAttempt: true, isConnecting: true, isConnected: false, peripheralIsConnected: false, appIsActive: false
         ) == .deferWhileBackgrounded)
     }
 
     @Test func finishedAttemptsAreLeftAlone() {
         #expect(BLERadioController.connectTimeoutDecision(
-            isConnecting: false, isConnected: true, peripheralIsConnected: true, appIsActive: true
+            isSameAttempt: true, isConnecting: false, isConnected: true, peripheralIsConnected: true, appIsActive: true
         ) == .none)
         // Torn down or failed: no state left.
         #expect(BLERadioController.connectTimeoutDecision(
-            isConnecting: false, isConnected: false, peripheralIsConnected: false, appIsActive: true
+            isSameAttempt: true, isConnecting: false, isConnected: false, peripheralIsConnected: false, appIsActive: true
         ) == .none)
         #expect(BLERadioController.connectTimeoutDecision(
-            isConnecting: true, isConnected: false, peripheralIsConnected: true, appIsActive: true
+            isSameAttempt: true, isConnecting: true, isConnected: false, peripheralIsConnected: true, appIsActive: true
         ) == .alreadyConnected)
+    }
+
+    @Test func aTimerFromAnEarlierAttemptLeavesTheCurrentAttemptAlone() {
+        // Attempt 1 failed and attempt 2 began before attempt 1's timer fired.
+        #expect(BLERadioController.connectTimeoutDecision(
+            isSameAttempt: false, isConnecting: true, isConnected: false, peripheralIsConnected: false, appIsActive: true
+        ) == .none)
+        #expect(BLERadioController.connectTimeoutDecision(
+            isSameAttempt: false, isConnecting: true, isConnected: false, peripheralIsConnected: true, appIsActive: false
+        ) == .none)
     }
 
     @Test func keepsBitchatForegroundTimeoutAndLinkLimit() {

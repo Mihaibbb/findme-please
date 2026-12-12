@@ -117,13 +117,14 @@ struct BLEConnectionSchedulerTests {
         let scheduler = BLEConnectionScheduler<String>()
         let now = Date()
         scheduler.recordDisconnectError(peripheralID: "p1", at: now)
+        let inWindow = now.addingTimeInterval(BLEConfig.bleDisconnectDiscoveryIgnoreSeconds / 2)
 
         let during = scheduler.handleDiscovery(
-            makeCandidate(id: "p1", rssi: -80, now: now.addingTimeInterval(1)),
+            makeCandidate(id: "p1", rssi: -80, now: inWindow),
             connectedOrConnectingCount: 0,
             existingState: nil,
             peripheralState: .disconnected,
-            now: now.addingTimeInterval(1)
+            now: inWindow
         )
         #expect(during == .ignore)
 

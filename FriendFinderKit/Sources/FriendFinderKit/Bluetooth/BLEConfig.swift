@@ -39,7 +39,9 @@ enum BLEConfig {
     /// Demo value. Bitchat: 15 s.
     static let bleTimeoutDiscoveryIgnoreSeconds: TimeInterval = 3
     /// Bitchat: `bleDisconnectDiscoveryIgnoreSeconds`. Original: 3 s.
-    static let bleDisconnectDiscoveryIgnoreSeconds: TimeInterval = 3
+    /// Demo value. Bitchat: 3 s. A link dropped at range edge must come back
+    /// well inside the 10 s budget; also delays the background re-arm.
+    static let bleDisconnectDiscoveryIgnoreSeconds: TimeInterval = 1
     /// Bitchat: `bleRedundantLinkCooldownSeconds`. Original: 30 s.
     static let bleRedundantLinkCooldownSeconds: TimeInterval = 30
 }

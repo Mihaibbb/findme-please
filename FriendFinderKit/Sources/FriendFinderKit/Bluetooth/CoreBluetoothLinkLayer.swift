@@ -135,6 +135,9 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
                     Log.bluetooth.debug("Role refused a \(frame.count, privacy: .public)-byte frame for \(link.rawValue)")
                 }
             }
+            if !targets.isEmpty {
+                noteTrafficOnEveryRole()
+            }
         }
     }
 
@@ -191,9 +194,20 @@ final class CoreBluetoothLinkLayer: LinkLayer, @unchecked Sendable {
                 return
             }
             emit(.received(frame, from: link))
+            noteTrafficOnEveryRole()
 
         case .availabilityChanged(let value):
             refreshSnapshot(override: (index, value))
+        }
+    }
+
+    /// Traffic on one link counts for every role: frames from a neighbour
+    /// usually arrive on the peripheral role (neighbours send on their
+    /// central link), yet the central role's scan duty cycle and both roles'
+    /// background catch-up maintenance depend on it.
+    private func noteTrafficOnEveryRole() {
+        for role in roles {
+            role.noteTraffic()
         }
     }
 

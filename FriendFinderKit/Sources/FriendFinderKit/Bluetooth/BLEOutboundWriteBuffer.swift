@@ -1,4 +1,10 @@
 // Adapted from Bitchat (Unlicense): bitchat/Services/BLE/BLEOutboundWriteBuffer.swift @ 669d5ea
+//
+// Changes from Bitchat: over the cap, the OLDEST item of the lowest priority
+// present is dropped (Bitchat dropped the tail, which for equal priorities is
+// the frame just offered, so a full queue kept stale positions and refused the
+// newest). Each item records when it was queued, and `drain` skips items older
+// than a maximum age instead of sending them late.
 import Foundation
 
 // Bitchat's `fileTransfer` priority (chat file transfers) is removed; `low` is the lowest level.
@@ -23,6 +29,8 @@ struct BLEOutboundWritePriority: Comparable {
 struct BLEPendingWrite {
     let priority: BLEOutboundWritePriority
     let data: Data
+    /// When the write was queued; `drain` drops it once it is too old.
+    var enqueuedAt: Date = .distantPast
 }
 
 struct BLEOutboundWriteBuffer {
@@ -68,32 +76,36 @@ struct BLEOutboundWriteBuffer {
         data: Data,
         for peripheralID: String,
         priority: BLEOutboundWritePriority,
-        capBytes: Int
+        capBytes: Int,
+        now: Date = Date()
     ) -> EnqueueResult {
         enqueueReportingAcceptance(
             data: data,
             for: peripheralID,
             priority: priority,
-            capBytes: capBytes
+            capBytes: capBytes,
+            now: now
         ).result
     }
 
     /// Enqueues while also reporting whether the newly offered write survived
-    /// priority trimming. `EnqueueResult.enqueued` alone cannot express that:
-    /// a full queue may immediately trim the new lowest-priority item.
+    /// priority trimming, and how many queued writes were trimmed to make
+    /// room. `EnqueueResult.enqueued` alone cannot express that: a full queue
+    /// may immediately trim the new lowest-priority item.
     mutating func enqueueReportingAcceptance(
         data: Data,
         for peripheralID: String,
         priority: BLEOutboundWritePriority,
-        capBytes: Int
-    ) -> (result: EnqueueResult, accepted: Bool) {
+        capBytes: Int,
+        now: Date = Date()
+    ) -> (result: EnqueueResult, accepted: Bool, trimmedCount: Int) {
         guard data.count <= capBytes else {
-            return (.oversized(bytes: data.count), false)
+            return (.oversized(bytes: data.count), false, 0)
         }
 
         // Pop before mutating so `entry.items` stays uniquely referenced (no COW copy).
         var entry = queuesByPeripheralID.removeValue(forKey: peripheralID) ?? PeripheralWriteQueue()
-        let item = BLEPendingWrite(priority: priority, data: data)
+        let item = BLEPendingWrite(priority: priority, data: data, enqueuedAt: now)
 
         // Fast path: append when empty or priority >= tail (common case for fragment trains).
         let insertIndex: Int
@@ -118,41 +130,78 @@ struct BLEOutboundWriteBuffer {
         }
         entry.totalBytes += data.count
 
+        // Trim the lowest priority present first and, within it, the oldest
+        // item: for a queue of equal-priority positions that is the stalest.
+        var newItemIndex: Int? = insertIndex
         var trimmedBytes = 0
+        var trimmedCount = 0
         while entry.totalBytes > capBytes && !entry.isEmpty {
-            let removed = entry.items.removeLast()
+            let lowest = entry.items[entry.items.count - 1].priority
+            guard let victim = entry.items[entry.head...].firstIndex(where: { $0.priority == lowest }) else { break }
+            let removed = entry.items.remove(at: victim)
             trimmedBytes += removed.data.count
+            trimmedCount += 1
             entry.totalBytes -= removed.data.count
+            if let index = newItemIndex {
+                if victim == index {
+                    newItemIndex = nil
+                } else if victim < index {
+                    newItemIndex = index - 1
+                }
+            }
         }
-        let accepted = insertIndex < entry.items.count
+        let accepted = newItemIndex != nil
 
         if !entry.isEmpty {
             entry.compactIfNeeded()
             queuesByPeripheralID[peripheralID] = entry
         }
-        return (.enqueued(trimmedBytes: trimmedBytes, remainingBytes: entry.totalBytes), accepted)
+        return (.enqueued(trimmedBytes: trimmedBytes, remainingBytes: entry.totalBytes), accepted, trimmedCount)
+    }
+
+    struct DrainResult: Equatable {
+        var sent: Int
+        /// Items dropped unsent because they were older than the maximum age.
+        var expired: Int
     }
 
     /// Drains pending writes in place from `head` in O(sent) without removing
-    /// and re-prepending unsent items under backpressure.
+    /// and re-prepending unsent items under backpressure. Items queued more
+    /// than `maxAge` before `now` are dropped instead of sent late.
     @discardableResult
-    mutating func drain(for peripheralID: String, while send: (BLEPendingWrite) -> Bool) -> Int {
+    mutating func drain(
+        for peripheralID: String,
+        now: Date = Date(),
+        maxAge: TimeInterval = .infinity,
+        while send: (BLEPendingWrite) -> Bool
+    ) -> DrainResult {
         guard var entry = queuesByPeripheralID.removeValue(forKey: peripheralID) else {
-            return 0
+            return DrainResult(sent: 0, expired: 0)
         }
-        var sent = 0
+        var result = DrainResult(sent: 0, expired: 0)
         while entry.head < entry.items.count {
             let item = entry.items[entry.head]
+            if now.timeIntervalSince(item.enqueuedAt) > maxAge {
+                entry.totalBytes -= item.data.count
+                entry.head &+= 1
+                result.expired &+= 1
+                continue
+            }
             guard send(item) else { break }
             entry.totalBytes -= item.data.count
             entry.head &+= 1
-            sent &+= 1
+            result.sent &+= 1
         }
         if !entry.isEmpty {
             entry.compactIfNeeded()
             queuesByPeripheralID[peripheralID] = entry
         }
-        return sent
+        return result
+    }
+
+    /// True when nothing is queued for this peripheral.
+    func isEmpty(for peripheralID: String) -> Bool {
+        queuesByPeripheralID[peripheralID]?.isEmpty ?? true
     }
 
     mutating func takeAll(for peripheralID: String) -> [BLEPendingWrite] {

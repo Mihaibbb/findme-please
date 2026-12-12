@@ -27,6 +27,18 @@ struct BLERecentPeripheralCacheTests {
     }
 
     @Test
+    func removeAllForgetsEveryHandle() {
+        // After a Bluetooth stack reset every cached handle is invalid.
+        let cache = makeCache()
+        cache.record("p1", peripheralID: "A", at: base)
+        cache.record("p2", peripheralID: "B", at: base)
+        cache.removeAll()
+
+        #expect(cache.count == 0)
+        #expect(cache.reconnectTargets(now: base, limit: 10) { _ in false }.isEmpty)
+    }
+
+    @Test
     func overCapacityEvictsStalestEntry() {
         let cache = makeCache(capacity: 2)
         cache.record("p1", peripheralID: "A", at: base)

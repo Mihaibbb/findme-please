@@ -46,4 +46,11 @@ protocol BLERole: AnyObject {
 
     func appDidEnterBackground()
     func appDidBecomeActive()
+
+    /// A frame was received or sent on any link of any role. The facade calls
+    /// this on every role, so each role sees the phone's whole traffic: the
+    /// central keeps scanning continuously during traffic, and both roles use
+    /// a frame moving while backgrounded (the radio woke the app) to run the
+    /// maintenance pass their suspended timer would have run.
+    func noteTraffic()
 }

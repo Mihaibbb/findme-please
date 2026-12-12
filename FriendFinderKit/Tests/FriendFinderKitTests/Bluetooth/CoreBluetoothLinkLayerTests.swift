@@ -214,6 +214,44 @@ struct CoreBluetoothLinkLayerTests {
         ])
     }
 
+    // MARK: - Traffic
+
+    @Test
+    func aFrameReceivedOnEitherRoleIsReportedToEveryRole() {
+        let f = Fixture()
+        f.onQueue {
+            f.central.open(c1)
+            f.peripheral.open(p1)
+        }
+        #expect(f.onQueue { (f.central.trafficNotes, f.peripheral.trafficNotes) } == (0, 0))
+
+        // Neighbours send on their central link, so most frames arrive on the
+        // peripheral role: the central must hear about them too.
+        f.onQueue { f.peripheral.emit(.received(frame, from: p1)) }
+        #expect(f.onQueue { (f.central.trafficNotes, f.peripheral.trafficNotes) } == (1, 1))
+
+        f.onQueue { f.central.emit(.received(frame, from: c1)) }
+        #expect(f.onQueue { (f.central.trafficNotes, f.peripheral.trafficNotes) } == (2, 2))
+    }
+
+    @Test
+    func aFrameHandedToARoleIsReportedToEveryRole() {
+        let f = Fixture()
+        f.onQueue { f.peripheral.open(p1) }
+        f.layer.send(frame, to: .all)
+        f.drain()
+        #expect(f.onQueue { (f.central.trafficNotes, f.peripheral.trafficNotes) } == (1, 1))
+    }
+
+    @Test
+    func noTrafficIsReportedWithoutAFrameMoving() {
+        let f = Fixture()
+        f.onQueue { f.central.emit(.received(frame, from: c1)) } // not open: dropped
+        f.layer.send(frame, to: .all) // no open link
+        f.drain()
+        #expect(f.onQueue { (f.central.trafficNotes, f.peripheral.trafficNotes) } == (0, 0))
+    }
+
     @Test
     func receivedOnAClosedLinkIsDropped() {
         let f = Fixture()

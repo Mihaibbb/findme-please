@@ -7,6 +7,14 @@
 // The central half of Bitchat's `BLEService`, as its own object. No announces,
 // peer IDs, Noise, fragmentation or redundant-link policy: a link is
 // `c:<peripheral identifier>` and is open once notify is confirmed.
+//
+// Changes from Bitchat beyond that: traffic (for the scan duty cycle and the
+// background catch-up) is whatever the facade reports through `noteTraffic()`,
+// sent or received on either role. A frame is written directly only when
+// nothing is queued ahead of it; a full write queue drops its OLDEST frame
+// (Bitchat dropped the newest); queued frames older than
+// `bleCentralQueuedFrameMaxAgeSeconds` are dropped; drops are counted.
+// Maintenance also cancels connected peripherals that missed the open deadline.
 @preconcurrency import CoreBluetooth
 import Foundation
 
@@ -76,6 +84,9 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
     private var maintenanceIntervalSeconds: TimeInterval?
     private var maintenanceCounter = 0
     var lastMaintenanceAt: Date = .distantPast
+    /// Frames dropped before reaching the radio: pushed out of a full write
+    /// queue or expired in it. Diagnostics only.
+    private(set) var droppedFrameCount = 0
 
     init(queue: DispatchQueue, scheduler: BLEEngineScheduling? = nil) {
         self.queue = queue
@@ -156,7 +167,11 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
             return false
         }
 
-        if peripheral.canSendWriteWithoutResponse {
+        // Frames already queued go first, so the peer receives them in order.
+        if !pendingPeripheralWrites.isEmpty(for: peripheralID) {
+            drainPendingWrites(for: peripheral)
+        }
+        if pendingPeripheralWrites.isEmpty(for: peripheralID), peripheral.canSendWriteWithoutResponse {
             peripheral.writeValue(frame, for: characteristic, type: .withoutResponse)
             return true
         }
@@ -170,12 +185,29 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
         switch attempt.result {
         case .oversized(let bytes):
             Log.bluetooth.warning("rejecting oversized write (\(bytes, privacy: .public)B) link=\(link.rawValue, privacy: .public)")
-        case let .enqueued(trimmedBytes, remainingBytes) where trimmedBytes > 0:
-            Log.bluetooth.warning("trimmed pending writes by \(trimmedBytes, privacy: .public)B to \(remainingBytes, privacy: .public)B link=\(link.rawValue, privacy: .public)")
         case .enqueued:
-            break
+            if attempt.trimmedCount > 0 {
+                recordDroppedFrames(attempt.trimmedCount, reason: "queue full")
+            }
         }
         return attempt.accepted
+    }
+
+    func noteTraffic() {
+        assertOnQueue()
+        guard isRunning else { return }
+        radio.noteTraffic(at: Date())
+        // Traffic forces continuous scanning; end a running duty cycle now
+        // rather than at the next maintenance pass.
+        if radio.isDutyCycling {
+            radio.updateScanningDutyCycle(connectedCount: linkStateStore.openLinkCount)
+        }
+        // The maintenance timer is suspended with the app, so a frame moving
+        // while backgrounded means the radio woke us - use the wake window to
+        // run the pass the timer would have run.
+        if !isAppActive {
+            performBackgroundWakeMaintenanceIfStale()
+        }
     }
 
     func linkInfos() -> [LinkInfo] {
@@ -214,6 +246,8 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
         #if os(iOS)
         radio.cancelStalePendingConnects()
         #endif
+        // Chains left slow while backgrounded get their deadline back now.
+        enforceOpenDeadlines(now: Date())
         updateMaintenanceCadence(isIdle: false)
     }
 
@@ -255,10 +289,28 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
               state.isOpen,
               let characteristic = state.characteristic else { return }
 
-        pendingPeripheralWrites.drain(for: uuid) { item in
+        let drained = pendingPeripheralWrites.drain(
+            for: uuid,
+            maxAge: BLEConfig.bleCentralQueuedFrameMaxAgeSeconds
+        ) { item in
             guard peripheral.canSendWriteWithoutResponse else { return false }
             peripheral.writeValue(item.data, for: characteristic, type: .withoutResponse)
             return true
+        }
+        if drained.expired > 0 {
+            recordDroppedFrames(drained.expired, reason: "expired")
+        }
+    }
+
+    /// Counts frames dropped before reaching the radio and logs them, at most
+    /// once per `bleCentralDroppedFrameLogIntervalSeconds`.
+    func recordDroppedFrames(_ count: Int, reason: String) {
+        droppedFrameCount &+= count
+        if logRateLimiter.shouldLog(
+            key: "dropped-frames",
+            minimumInterval: BLEConfig.bleCentralDroppedFrameLogIntervalSeconds
+        ) {
+            Log.bluetooth.notice("dropped \(count, privacy: .public) queued write(s) (\(reason, privacy: .public)); total dropped=\(self.droppedFrameCount, privacy: .public)")
         }
     }
 
@@ -359,10 +411,45 @@ final class BLECentralRole: NSObject, BLERole, CBCentralManagerDelegate, CBPerip
 
         drainAllPendingWrites()
 
+        enforceOpenDeadlines(now: now)
+
         updateMaintenanceCadence(isIdle: isCompletelyIdle)
 
         if BLECentralMaintenancePolicy.shouldResetCounter(cycle: maintenanceCounter) {
             maintenanceCounter = 0
+        }
+    }
+
+    // MARK: - Open deadline
+
+    /// Cancels every connected peripheral that missed its open deadline.
+    func enforceOpenDeadlines(now: Date) {
+        guard isRunning else { return }
+        for state in linkStateStore.peripheralStates {
+            enforceOpenDeadline(forPeripheralID: state.peripheral.identifier.uuidString, now: now)
+        }
+    }
+
+    /// A connected peripheral that has not reached an open link within
+    /// `bleCentralOpenDeadlineSeconds` (foreground) is cancelled. The
+    /// disconnect callback then frees the slot, and the peer is found again
+    /// by scanning, under the scheduler's usual backoff.
+    func enforceOpenDeadline(forPeripheralID peripheralID: String, now: Date) {
+        guard isRunning,
+              let state = linkStateStore.state(forPeripheralID: peripheralID),
+              BLECentralLinkMachine.openDeadlineExpired(
+                phase: state.phase,
+                chainStartedAt: state.chainStartedAt,
+                now: now,
+                appIsActive: isAppActive
+              ) else { return }
+        let link = BLECentralLinkIDs.linkID(forPeripheralID: peripheralID)
+        Log.bluetooth.warning("link not open within deadline, disconnecting link=\(link.rawValue, privacy: .public) phase=\(String(describing: state.phase), privacy: .public)")
+        // Cancel once: the deadline stops running for this connection.
+        linkStateStore.updatePeripheral(peripheralID) { $0.chainStartedAt = nil }
+        radio.recordConnectionFailure(peripheralID: peripheralID)
+        if centralManager?.state == .poweredOn {
+            centralManager?.cancelPeripheralConnection(state.peripheral)
         }
     }
 

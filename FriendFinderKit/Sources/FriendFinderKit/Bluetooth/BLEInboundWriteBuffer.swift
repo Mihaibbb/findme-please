@@ -5,7 +5,9 @@
 // `BinaryProtocol`; one append can yield several whole frames; a declared
 // frame above `MeshFrame.maxEncodedSize` resets the buffer; a write at
 // offset 0 starts a new value; a chunk that leaves a gap is rejected instead
-// of zero-filled. See the comments on `append`.
+// of zero-filled; a value written only at offset 0 (not a long write) must
+// hold whole frames, and a partial frame left over is dropped instead of kept
+// for the next write. See the comments on `append`.
 
 import Foundation
 
@@ -24,9 +26,13 @@ struct BLEInboundWriteAppendMetadata: Equatable {
 /// frames, per central. One write normally carries one whole frame; this also
 /// copes with offset-based long writes (`CBATTRequest.offset > 0`).
 ///
-/// Between calls the buffer holds at most the prefix of one frame per central.
-/// Bytes after the last whole frame of a value are dropped, never kept as the
-/// start of the next frame: a central never splits a frame across writes.
+/// Between calls the buffer holds at most the prefix of one frame per central,
+/// and only for a long write (one with chunks at offsets above 0) still in
+/// progress. Bytes after the last whole frame of a value are dropped, never
+/// kept as the start of the next frame: a central never splits a frame across
+/// writes. For the same reason a value written only at offset 0 must hold
+/// whole frames; a partial frame left at its end is dropped and counted in
+/// `discardedBytes`.
 struct BLEInboundWriteBuffer {
     static let defaultMaxTrackedCentrals = 64
 
@@ -90,6 +96,9 @@ struct BLEInboundWriteBuffer {
         var appendedBytes = 0
         var offsets: [Int] = []
         offsets.reserveCapacity(chunks.count)
+        // Only a long write (prepare/execute) carries chunks past offset 0 and
+        // may legitimately end mid-frame, to be continued by later chunks.
+        let isLongWrite = chunks.contains { $0.offset > 0 && !$0.data.isEmpty }
 
         func result(_ status: AppendResult.Status, accumulated: Int) -> AppendResult {
             AppendResult(
@@ -155,6 +164,14 @@ struct BLEInboundWriteBuffer {
             return result(.invalidLength(declared), accumulated: accumulated)
         case .waiting:
             break
+        }
+
+        guard isLongWrite else {
+            // Plain writes at offset 0 each carry whole frames: a partial
+            // frame here can never be completed, so it is not kept to corrupt
+            // the next write.
+            discardedBytes += combined.count
+            return result(.complete, accumulated: accumulated)
         }
 
         if !existed {
