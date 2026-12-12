@@ -80,15 +80,15 @@ test('bad tags are rejected', async () => {
   }
 });
 
-test('per-tag cap keeps the newest 2000; a response holds at most 500', async () => {
+test('per-tag cap keeps the newest 500, all of which a response can hold', async () => {
   const t = tag(0x104);
   const store = s.app.packets;
   for (let i = 0; i < 2005; i++) store.add(t, Buffer.from(String(i)));
-  assert.equal(store.tags.get(t).length, 2000);
-  assert.equal(store.tags.get(t)[0].data.toString(), '5');
+  assert.equal(store.tags.get(t).length, 500);
+  assert.equal(store.tags.get(t)[0].data.toString(), '1505');
   const { body } = await getPackets(s.base, t, 0);
   assert.equal(body.packets.length, 500);
-  // The most recent 500, still oldest first.
+  // Everything held, oldest first.
   assert.equal(Buffer.from(body.packets[0], 'base64').toString(), '1505');
   assert.equal(Buffer.from(body.packets[499], 'base64').toString(), '2004');
 });
