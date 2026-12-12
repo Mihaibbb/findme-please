@@ -1,7 +1,7 @@
 // Shared build settings for both configurations.
-// Your own values (signing team, bundle identifier) go in the untracked Local.xcconfig:
-// copy Local.xcconfig.example. It is included at the END of this file, so anything it sets
-// replaces the value here.
+// Your own values (signing team, bundle identifier, backend address) go in the untracked
+// Local.xcconfig: copy Local.xcconfig.example. It is included at the END of this file, so
+// anything it sets replaces the value here.
 
 PRODUCT_BUNDLE_IDENTIFIER = app.findme.FriendFinderDemo
 PRODUCT_NAME = $(TARGET_NAME)
@@ -27,5 +27,13 @@ ENABLE_PREVIEWS = YES
 CODE_SIGN_STYLE = Automatic
 CLANG_ENABLE_MODULES = YES
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+
+// Our own backend (Info.plist FFBackendURL and FFBackendKey). Empty: no backend, so the app
+// uses public Nostr relays and shows no crowd counts.
+// An xcconfig value cannot contain "//" unescaped (the rest of the line is read as a
+// comment), so write the URL as https:/$()/host/path, for example
+// FF_BACKEND_URL = https:/$()/ff.example.org
+FF_BACKEND_URL =
+FF_BACKEND_KEY =
 
 #include? "Local.xcconfig"

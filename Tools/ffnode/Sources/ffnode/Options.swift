@@ -13,6 +13,8 @@ struct Options {
         case none
         /// Public Nostr relays (`NostrInternetTransport`).
         case nostr
+        /// Our own backend (`HTTPInternetTransport` and `HTTPCrowdService`), set by `--backend`.
+        case backend
     }
 
     var name = ""
@@ -30,12 +32,20 @@ struct Options {
     var bluetooth = true
     /// Ping every known friend this often.
     var pingEvery: TimeInterval?
+    /// With `--backend`: the backend's base URL (packets and crowd counts).
+    var backendURL: URL?
+    /// Sent as `X-FF-Key` when set.
+    var backendKey: String?
+    /// `--crowd-share`: turn crowd sharing on (off otherwise, whatever the state file says).
+    var crowdShare = false
 
     static let usage = """
     usage: ffnode run --name <text> (--create | --join <ffk1:...>) [--lat <deg> --lon <deg>]
                       [--duration <seconds>] [--state <file>] [--pause-after <seconds>] [--quiet-ms <n>]
                       [--internet nostr|none] [--no-bluetooth] [--ping-every <seconds>]
+                      [--backend <base URL> [--backend-key <text>]] [--crowd-share]
       --create / --join may be left out when --state names a file that already holds a group.
+      --backend replaces --internet: give one or the other.
     """
 
     struct ParseError: Error {
@@ -49,6 +59,7 @@ struct Options {
         var sawCreate = false
         var joinText: String?
         var sawName = false
+        var sawInternet = false
 
         func value(for flag: String) throws -> String {
             guard let next = args.popFirst() else { throw ParseError(message: "\(flag) needs a value") }
@@ -93,12 +104,27 @@ struct Options {
                 }
                 options.quietMillis = millis
             case "--internet":
-                guard let internet = Internet(rawValue: try value(for: flag)) else {
+                guard let internet = Internet(rawValue: try value(for: flag)), internet != .backend else {
                     throw ParseError(message: "--internet needs nostr or none")
                 }
                 options.internet = internet
+                sawInternet = true
             case "--no-bluetooth":
                 options.bluetooth = false
+            case "--backend":
+                let text = try value(for: flag)
+                guard let url = URL(string: text),
+                      let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+                      url.host?.isEmpty == false else {
+                    throw ParseError(message: "--backend needs an http or https URL with a host")
+                }
+                options.backendURL = url
+            case "--backend-key":
+                let key = try value(for: flag)
+                guard !key.isEmpty else { throw ParseError(message: "--backend-key must not be empty") }
+                options.backendKey = key
+            case "--crowd-share":
+                options.crowdShare = true
             case "--ping-every":
                 let seconds = try number(for: flag)
                 guard seconds >= 1 else { throw ParseError(message: "--ping-every must be at least 1") }
@@ -109,6 +135,12 @@ struct Options {
         }
 
         guard sawName else { throw ParseError(message: "--name is required") }
+        if options.backendURL != nil {
+            guard !sawInternet else { throw ParseError(message: "give --backend or --internet, not both") }
+            options.internet = .backend
+        } else if options.backendKey != nil {
+            throw ParseError(message: "--backend-key needs --backend")
+        }
         switch (sawCreate, joinText) {
         case (true, .some):
             throw ParseError(message: "give --create or --join, not both")

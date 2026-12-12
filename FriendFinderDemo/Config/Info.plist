@@ -47,5 +47,19 @@
 	<string>Aplicația folosește locația ta și când e în fundal, ca prietenii din grup să te poată găsi.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Aplicația folosește camera ca să scaneze codul QR al unui grup.</string>
+	<!-- Our own backend: base URL and optional API key, from the FF_BACKEND_URL and
+	     FF_BACKEND_KEY build settings (Config/Base.xcconfig, overridden in Local.xcconfig).
+	     An empty URL means no backend: the app uses public Nostr relays and has no crowd counts. -->
+	<key>FFBackendURL</key>
+	<string>$(FF_BACKEND_URL)</string>
+	<key>FFBackendKey</key>
+	<string>$(FF_BACKEND_KEY)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Allows plain HTTP to local network and .local hosts only, so a backend running on
+		     the developer's Mac can be reached from a test phone. Internet hosts still need HTTPS. -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

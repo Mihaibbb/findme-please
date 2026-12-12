@@ -1,5 +1,6 @@
 import Foundation
 @testable import FriendFinderKit
+import FriendFinderHTTP
 import FriendFinderNostr
 
 /// Runs the real engine on this Mac and reports what it sees as JSON lines.
@@ -27,6 +28,7 @@ final class Node: @unchecked Sendable {
     private var friendSnapshots: [FriendID: FriendState] = [:]
     private var linksSeen: Set<String> = []
     private var pingsReceived = 0
+    private var lastCrowd = CrowdSnapshot.empty
     private var finished = false
 
     init(options: Options) {
@@ -50,9 +52,15 @@ final class Node: @unchecked Sendable {
             link = NoLinkLayer()
         }
         let internet: (any InternetTransport)?
+        var crowd: (any CrowdService)?
         switch options.internet {
         case .none: internet = nil
         case .nostr: internet = NostrInternetTransport()
+        case .backend:
+            guard let url = options.backendURL else { preconditionFailure("--backend sets the URL") }
+            let backend = BackendConfiguration(baseURL: url, apiKey: options.backendKey)
+            internet = HTTPInternetTransport(configuration: backend)
+            crowd = HTTPCrowdService(configuration: backend)
         }
         let timerQueue = DispatchQueue(label: "app.findme.FriendFinderKit.timers", qos: .utility)
         let store: GroupStore = options.statePath.map {
@@ -67,7 +75,8 @@ final class Node: @unchecked Sendable {
                 environment: environment,
                 clock: SystemWallClock(),
                 scheduler: DispatchMeshScheduler(queue: timerQueue),
-                internet: internet
+                internet: internet,
+                crowd: crowd
             )
         )
     }
@@ -111,6 +120,8 @@ final class Node: @unchecked Sendable {
             // A pause stored by an earlier --pause-after run must not carry over.
             engine.setSharing(true, until: nil)
         }
+        // Like sharing, the crowd consent of an earlier run does not carry over.
+        engine.setCrowdSharing(options.crowdShare)
 
         let status = engine.currentStatus()
         emit("started", [
@@ -121,7 +132,9 @@ final class Node: @unchecked Sendable {
             ("groupFrom", .string(groupOrigin)),
             ("statePersisted", .bool(options.statePath != nil)),
             ("bluetoothEnabled", .bool(options.bluetooth)),
-            ("internet", .string(options.internet.rawValue))
+            ("internet", .string(options.internet.rawValue)),
+            ("crowdAvailable", .bool(status.crowdAvailable)),
+            ("crowdSharing", .bool(status.isCrowdSharing))
         ])
         if let invite {
             // Prints the group key: acceptable only because this is a throwaway test group.
@@ -134,6 +147,13 @@ final class Node: @unchecked Sendable {
             for await event in events {
                 guard let self else { return }
                 self.queue.async { self.received(event) }
+            }
+        }
+        let crowd = engine.crowd
+        Task { [weak self] in
+            for await snapshot in crowd {
+                guard let self else { return }
+                self.queue.async { self.crowdChanged(snapshot) }
             }
         }
         Task {
@@ -304,7 +324,34 @@ final class Node: @unchecked Sendable {
                 ("pingsForOthers", .int(counters.pingsForOthers)),
                 ("pingEvents", .int(counters.pingEvents))
             ])),
-            ("internet", engine.currentInternetStatus().map(Self.internetCounters) ?? .null)
+            ("internet", engine.currentInternetStatus().map(Self.internetCounters) ?? .null),
+            ("nearbyPhoneCount", .int(engine.currentStatus().nearbyPhoneCount)),
+            ("crowd", engine.currentCrowdCounters().map { counters in
+                .object([
+                    ("reportsSent", .int(counters.reportsSent)),
+                    ("reportFailures", .int(counters.reportFailures)),
+                    ("fetchesDone", .int(counters.fetchesDone)),
+                    ("fetchFailures", .int(counters.fetchFailures))
+                ])
+            } ?? .null)
+        ])
+    }
+
+    /// The crowd layer changed. Cell IDs are printed: this node's position is a fixed public
+    /// test point, so the cells around it reveal nothing about a person.
+    private func crowdChanged(_ snapshot: CrowdSnapshot) {
+        guard !finished, snapshot != lastCrowd else { return }
+        lastCrowd = snapshot
+        emit("crowd", [
+            ("total", .int(snapshot.total)),
+            ("cells", .int(snapshot.cells.count)),
+            ("top", .array(snapshot.cells.prefix(5).map { state in
+                .object([
+                    ("cell", .string(state.cell.id)),
+                    ("count", .int(state.count)),
+                    ("level", .string(String(describing: state.level)))
+                ])
+            }))
         ])
     }
 

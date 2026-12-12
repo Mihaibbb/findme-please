@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* FriendFinderKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000002 /* FriendFinderKit */; };
 		A10000000000000000000017 /* FriendFinderNostr in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000018 /* FriendFinderNostr */; };
+		A10000000000000000000019 /* FriendFinderHTTP in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000001A /* FriendFinderHTTP */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +34,7 @@
 			files = (
 				A10000000000000000000001 /* FriendFinderKit in Frameworks */,
 				A10000000000000000000017 /* FriendFinderNostr in Frameworks */,
+				A10000000000000000000019 /* FriendFinderHTTP in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -88,6 +90,7 @@
 			packageProductDependencies = (
 				A10000000000000000000002 /* FriendFinderKit */,
 				A10000000000000000000018 /* FriendFinderNostr */,
+				A1000000000000000000001A /* FriendFinderHTTP */,
 			);
 			productName = FriendFinderDemo;
 			productReference = A10000000000000000000003 /* FriendFinderDemo.app */;
@@ -217,6 +220,10 @@
 		A10000000000000000000018 /* FriendFinderNostr */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FriendFinderNostr;
+		};
+		A1000000000000000000001A /* FriendFinderHTTP */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FriendFinderHTTP;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

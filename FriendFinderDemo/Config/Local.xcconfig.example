@@ -7,3 +7,10 @@ DEVELOPMENT_TEAM = XXXXXXXXXX
 // A bundle identifier can belong to one team only. If Xcode says the identifier
 // "app.findme.FriendFinderDemo" is not available, give the app one of your own:
 // PRODUCT_BUNDLE_IDENTIFIER = app.findme.FriendFinderDemo.yourname
+
+// Optional: our own backend. Leave empty to use public Nostr relays (no crowd counts).
+// Write "//" as "/$()/": an xcconfig line ends at an unescaped "//".
+// A backend on this Mac, reached from a phone on the same Wi-Fi (plain HTTP is allowed
+// only for local network hosts): FF_BACKEND_URL = http:/$()/my-mac.local:8787
+FF_BACKEND_URL =
+FF_BACKEND_KEY =
