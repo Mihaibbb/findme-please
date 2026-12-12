@@ -59,6 +59,7 @@ struct RadarView: View {
                     ForEach(visibleSpots) { spot in
                         placePin(spot, radius: radius, center: center)
                     }
+                    ringLabels(radius: radius, center: center)
                     ForEach(plotted) { place in
                         friend(place, radius: radius, center: center)
                     }
@@ -109,13 +110,6 @@ struct RadarView: View {
                     .stroke(Color.secondary.opacity(ring == scale ? 0.6 : 0.3), lineWidth: ring == scale ? 2 : 1)
                     .frame(width: r * 2, height: r * 2)
                     .position(center)
-                // The label sits on the ring, a little east of south, where it rarely meets a friend.
-                Text(Strings.ringLabel(meters: ring))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-                    .background(Color(.systemBackground), in: Capsule())
-                    .position(RadarGeometry.point(distance: ring, bearing: 160, scale: scale, radius: radius, center: center).point)
             }
             Text(Strings.northMarker)
                 .font(.headline.weight(.heavy))
@@ -123,6 +117,24 @@ struct RadarView: View {
                 .position(x: center.x, y: center.y - radius - 16)
         }
         // The ring distances sit close together on a small radar, so they stay small.
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    /// The ring distances, above the place pins so a pin never hides one, and below the friends. The
+    /// label sits on the ring, a little east of south, where it rarely meets a friend.
+    private func ringLabels(radius: CGFloat, center: CGPoint) -> some View {
+        ZStack {
+            ForEach(RadarGeometry.rings(scale: scale), id: \.self) { ring in
+                Text(Strings.ringLabel(meters: ring))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+                    .background(Color(.systemBackground), in: Capsule())
+                    .position(RadarGeometry.point(distance: ring, bearing: 160, scale: scale, radius: radius, center: center).point)
+            }
+        }
         .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
