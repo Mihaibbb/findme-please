@@ -170,4 +170,21 @@ Frame header, type `position`, `ttl` 7, `sentAt` `1797076800123`, payload length
 
 The AAD for that frame with tag `T` (8 bytes) is the same header with byte 2 set to `00`, followed by `T`.
 
-Sealed-box vectors are added by the crypto task, since they depend on the nonce.
+Key derivation (section 3) for group key `000102…1f` (the bytes 0 to 31):
+
+```
+group key       000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+GroupTag        607bc2a093c83ad6
+encryption key  8c84e8a805268c9df2ea8e49bb2f1b3e2e5f542a1498009d29b5363ccce340b9
+```
+
+Sealed box for the first position vector above, with that encryption key, the fixed nonce `000000000000000000000000` (real frames always use a random nonce) and the 30-byte AAD of the frame header above with that tag:
+
+```
+AAD     011000000001a26a1fd27b00003ca1a2a3a4a5a6a7a8607bc2a093c83ad6
+sealed  000000000000000000000000
+        62d197aa2cd4331c6d6013f775ec1e1a32fa00ef0ff88b15
+        adca72b3a1388608d1c8f538593d03dd
+```
+
+`sealed` is nonce ‖ ciphertext ‖ Poly1305 tag, 52 bytes; the full payload is the `GroupTag` followed by it (60 bytes).
