@@ -15,8 +15,15 @@ struct BottomPanel: View {
     /// Rows shown while collapsed.
     static let collapsedRows = 2
 
+    /// The filter and sort of the "Locuri" list, which outlive this view.
+    private let listOptions = PlaceListOptions.shared
+
     private var segment: PanelSegment { model.placesAvailable ? model.panelSegment : .people }
-    private var rowCount: Int { segment == .people ? places.count : spots.count }
+    /// The places as the list shows them: filtered and sorted.
+    private var shownSpots: [PlaceSpot] {
+        PlaceListOptions.apply(spots, category: listOptions.category, order: listOptions.order)
+    }
+    private var rowCount: Int { segment == .people ? places.count : shownSpots.count }
     /// Any list can be pulled open: with one or two rows it shows the same rows with room to
     /// spare, which is better than a grip that does not answer.
     private var canExpand: Bool { rowCount > 0 }
@@ -34,7 +41,13 @@ struct BottomPanel: View {
             .simultaneousGesture(pull)
             switch segment {
             case .people: people
-            case .places: placeList
+            case .places:
+                if !spots.isEmpty {
+                    PlaceFilterBar(spots: spots, options: listOptions)
+                        .padding(.horizontal)
+                        .padding(.bottom, 8)
+                }
+                placeList
             }
         }
         .background {
@@ -114,7 +127,7 @@ struct BottomPanel: View {
     private var countText: String? {
         switch segment {
         case .people: places.isEmpty ? nil : Strings.friendCount(places.count)
-        case .places: spots.isEmpty ? nil : Strings.placeCount(spots.count)
+        case .places: spots.isEmpty ? nil : Strings.placeCount(shownSpots.count)
         }
     }
 
@@ -162,7 +175,7 @@ struct BottomPanel: View {
                 .padding(.bottom, 12)
         } else if model.panelExpanded {
             List {
-                ForEach(spots) { spot in
+                ForEach(shownSpots) { spot in
                     Button { select(.place(spot.id)) } label: { PlaceRow(spot: spot) }
                         .foregroundStyle(.primary)
                         .listRowBackground(Color.clear)
@@ -170,9 +183,10 @@ struct BottomPanel: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .frame(height: expandedHeight)
+            // The filter bar takes room above the list.
+            .frame(height: max(120, expandedHeight - 90))
         } else {
-            collapsed(spots.prefix(Self.collapsedRows).map { spot in
+            collapsed(shownSpots.prefix(Self.collapsedRows).map { spot in
                 AnyRow(id: AnyHashable(spot.id)) {
                     Button { select(.place(spot.id)) } label: { PlaceRow(spot: spot) }
                 }
