@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: frozen for M1–M3. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -188,3 +188,63 @@ sealed  000000000000000000000000
 ```
 
 `sealed` is nonce ‖ ciphertext ‖ Poly1305 tag, 52 bytes; the full payload is the `GroupTag` followed by it (60 bytes).
+
+## 10. Crowd grid and reports
+
+The grid is defined on the phone. To the backend a cell is an opaque string.
+
+| Value | Definition |
+| --- | --- |
+| Cell size | 50 m |
+| `dLat` | `50 / 111320` degrees |
+| `row` | `floor(latitude / dLat)` |
+| Row centre latitude | `(row + 0.5) × dLat` |
+| `dLon` | `dLat / cos(row centre latitude)`, with the cosine clamped to at least 0.01 |
+| `col` | `floor(longitude / dLon)` |
+| Cell ID | `"<row>:<col>"`, decimal, either may be negative |
+
+A crowd report is `{cell ID, token}`. The token is 16 random bytes as 32 lowercase hex characters, replaced every 10 minutes (plus or minus up to 60 s) and whenever crowd sharing is turned on. A phone reports once every 60 s, and at once when its cell changes but not more often than every 15 s. It reports only while crowd sharing is on, location is permitted, and the fix is at most 60 s old with an accuracy of 100 m or better.
+
+A cell's level comes from its share of all phones counted in the fetched area: 25 % or more is `packed`, 12 % is `busy`, 5 % is `moderate`, below that `quiet`; a cell with fewer than 2 phones is never above `quiet`.
+
+The backend routes are in `backend/README.md`.
+
+## 11. Organizer credentials and announcements
+
+### Credentials
+
+The organizer holds a secret text, the organizer code. Two values are derived from it with HKDF-SHA256 (input key material: the UTF-8 bytes of the code; empty salt; 32 output bytes):
+
+| Value | `info` | Use |
+| --- | --- | --- |
+| Signing seed | `friendfinder/v1/organizer/sign` | The Ed25519 private key seed. Its 32-byte public key, as 64 hex characters, is configuration in every app build and in the backend. |
+| Backend token | `friendfinder/v1/organizer/backend` | 64 hex characters, sent in the `X-FF-Organizer` header of organizer-only backend requests. |
+
+### Signed announcement part
+
+An announcement is 1 to 4 parts. One part:
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 8 | `announcementID` | Random. The same in every part. |
+| 9 | 4 | `issuedAt` | Seconds since the Unix epoch. |
+| 13 | 2 | `validMinutes` | 1 to 1440. |
+| 15 | 1 | `kind` | 0 information, 1 schedule change, 2 weather, 3 urgent. |
+| 16 | 1 | `parts` | High nibble: part index, from 0. Low nibble: part count, 1 to 4. |
+| 17 | 1 | `textLength` | 0 to 76. |
+| 18 | n | `text` | This part's slice of the UTF-8 text. |
+| 18 + n | 64 | `signature` | Ed25519 over the ASCII bytes of `friendfinder/v1/announcement` followed by bytes 0 to 18 + n − 1 of this part. |
+
+A part is 82 to 158 bytes. The full text is the slices joined in index order: valid UTF-8, at most 304 bytes. The sender cuts between characters, so each slice is valid UTF-8 by itself. An announcement is valid from `issuedAt` (accepted up to 120 s in the future) until `issuedAt + validMinutes × 60`. All parts of one announcement carry the same ID, `issuedAt`, `validMinutes`, `kind` and part count; a part that disagrees with an accepted part of the same ID is rejected. A phone shows an announcement only when every part verifies against the organizer public key in its configuration.
+
+The signature covers the part, not the mesh frame around it. Any phone that holds a valid announcement can therefore send it again in a fresh frame, which is how an announcement reaches phones that arrive later.
+
+## 12. Not implemented yet
+
+| Item | Intended design |
+| --- | --- |
+| Mesh frame for announcements | Frame type `0x30`, payload: one signed part from section 11. Frame size 104 to 180. Relayed like any group frame. Every phone keeps valid announcements and sends them to each new neighbour, and again every 2 minutes while they are valid. Deduplicated by announcement ID and part index, not only by the frame key. |
+| Announcements over the internet | A phone with signal fetches announcements from the backend, verifies them, shows them, and floods them over Bluetooth. An organizer phone uploads what it sends. |
+| Crowd reports over Bluetooth | Not designed. Without it, a place with no signal is not counted. See LATER.md. |
+
