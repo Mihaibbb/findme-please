@@ -97,24 +97,6 @@ struct IngressLinkRegistry {
         }
     }
 
-    /// Marks the content keys of announcement frames: not a frame type on the wire.
-    static let announcementContentType: UInt8 = 0xB0
-
-    /// For an announcement frame, a second dedup key that depends on the payload only
-    /// (the signed part), whoever sent it and whenever: the first 12 bytes of
-    /// SHA-256(payload) in `sentAtMillis` and `payloadDigestPrefix`, sender 0 and the type
-    /// `announcementContentType`. A forged variant of a real part hashes differently, so it
-    /// cannot shadow the real one. nil for every other frame type.
-    static func announcementContentID(for frame: MeshFrame) -> MeshMessageID? {
-        guard frame.header.type == .announcement else { return nil }
-        let digest = Array(SHA256.hash(data: frame.payload))
-        var high: UInt64 = 0
-        for byte in digest[0..<8] { high = high << 8 | UInt64(byte) }
-        var low: UInt32 = 0
-        for byte in digest[8..<12] { low = low << 8 | UInt32(byte) }
-        return MeshMessageID(senderID: 0, sentAtMillis: high, payloadDigestPrefix: low, type: announcementContentType)
-    }
-
     /// The dedup key for `frame` (see `MeshMessageID`).
     static func messageID(for frame: MeshFrame) -> MeshMessageID {
         var prefix: UInt32 = 0

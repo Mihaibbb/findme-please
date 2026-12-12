@@ -50,7 +50,12 @@ The sealed box is exactly `ChaChaPoly.SealedBox.combined` from CryptoKit.
 The payload is exactly one signed part as laid out in section 11 (82 to 158 bytes), so the frame is 104 to 180 bytes. There is no `GroupTag` and nothing is encrypted: anyone may read an announcement, and only the organizer can sign one.
 
 - **Relay.** Every phone relays an announcement frame like any other accepted frame (rules 1 to 4, then the relay rule), whether or not it can verify it: a phone configured without the organizer key, or with another one, still carries it.
-- **Rule 4a, content duplicates.** Besides the frame key of rule 4, an announcement frame has a content key: the first 12 bytes of `SHA-256(payload)`, whatever the sender and `sentAt`. A frame whose content key was seen within the dedup lifetime (300 s), in a frame received or sent by this phone, is a duplicate: it is neither delivered nor relayed. So a part sent again in a fresh frame never floods the mesh a second time. The key covers the whole signed part, so a forged frame that copies a real announcement ID cannot shadow the real part.
+- **Rule 4a, content duplicates.** Besides the frame key of rule 4, an announcement frame has a content key: the first 12 bytes of `SHA-256(payload)`, whatever the sender and `sentAt`. A frame whose content key is still held as seen, from a frame received or sent by this phone, is a duplicate: it is neither delivered nor relayed. A content key is held:
+  - from the moment a new part is heard, for 300 s;
+  - once the part verifies against the organizer key (section 11), until the part expires (`issuedAt + validMinutes × 60`), so a part that is still valid is never taken in again, however often neighbours send it;
+  - each time this phone sends the part, until the part expires (at least 300 s from the send).
+
+  A held entry is never shortened. A part that does not verify (forged bytes, or a phone without the organizer key) is held only 300 s, so forged bytes cannot pin memory; on such a phone a neighbour's copy heard more than 300 s later is taken in and relayed again. At most 512 content keys are held; past that the one that expires first is dropped. An expiry more than 1440 minutes plus 120 s ahead of the clock (the clock went back) counts as expired. So a part sent again in a fresh frame never floods the mesh a second time. The key covers the whole signed part, so a forged frame that copies a real announcement ID cannot shadow the real part.
 - **Accepting.** A phone configured with the organizer public key verifies the part (section 11) and keeps it; when the last part of an announcement arrives the announcement is shown, once. A part that does not verify is dropped (but was relayed). A part already held changes nothing and is not sent on.
 - **Spreading.** Every phone that holds valid, complete announcements sends every part of each of them to a neighbour right after its `hello`, on that link only, and to all links every 120 s plus a random 0 to 20 s. Only the 8 newest announcements (by `issuedAt`) are sent again, and a round less than 60 s after the previous one is skipped. Each copy is a fresh frame (new `sentAt`, this phone's `senderID`, `ttl` 7) around the same signed bytes. An expired announcement is never sent again.
 - **Sending.** The organizer's phone sends every part at once and again after 2 s and 6 s, each time in a fresh frame. A phone that fetches announcements from the backend (section 11) verifies them and sends each part it did not hold yet over Bluetooth at once, for the 8 newest announcements, so a phone with signal carries them to phones without.
@@ -118,7 +123,7 @@ Mesh level, for every frame heard over Bluetooth (group member or not):
 2. `senderID` is not this phone's own session ID.
 3. `|sentAt − now| ≤ 120 s`.
 4. Not a duplicate. The dedup key is the Bitchat one: `senderID`, `sentAt`, `type` and the first 4 bytes of `SHA-256(payload)`.
-4a. For `announcement` frames only: the signed part was not already seen in another frame (section 2, content key).
+4a. For `announcement` frames only: the signed part is not held as seen from another frame (section 2, content key; held until the part expires once it verified, 300 s otherwise).
 
 Group level, after the frame decrypts with this phone's group key (Bluetooth or internet):
 

@@ -295,6 +295,54 @@ enum AnnouncementTestSupport {
         #expect(Support.announcementFrames(from: p1.link, to: late.link).isEmpty)
     }
 
+    @Test func anAnnouncementLeavesTheListOnTimeWhileStopped() async throws {
+        let h = EngineHarness(configuration: Support.configuration)
+        let (o, p1, _) = try await line(h)
+        let sent = try await o.engine.sendAnnouncement(text: "Pauză scurtă", kind: .information, validMinutes: 1)
+        h.advance(10)
+        #expect(p1.engine.currentAnnouncements() == [sent])
+        var open = p1.engine.announcements.makeAsyncIterator()
+        #expect(await open.next() == [sent])
+
+        p1.engine.stop()
+        h.advance(55) // past the expiry, with no tick and nobody reading
+        // A stream opened before the stop gets the empty list from the expiry job.
+        #expect(await open.next() == [])
+        #expect(p1.engine.currentAnnouncements().isEmpty)
+        var later = p1.engine.announcements.makeAsyncIterator()
+        #expect(await later.next() == [])
+    }
+
+    @Test func aStreamOpenedAfterTheExpiryStartsEmptyEvenWithoutTheJob() async throws {
+        let h = EngineHarness(configuration: Support.configuration)
+        let o = h.makeNode("o")
+        try await o.engine.start()
+        #expect(o.engine.unlockOrganizer(code: AnnouncementFixtures.code))
+        o.engine.stop()
+        let sent = try await o.engine.sendAnnouncement(text: "Pauză scurtă", kind: .information, validMinutes: 1)
+        #expect(o.engine.currentAnnouncements() == [sent])
+        var open = o.engine.announcements.makeAsyncIterator()
+        #expect(await open.next() == [sent])
+
+        // The wall clock moves without the scheduler (the phone slept): reads prune.
+        h.clock.advance(by: 61)
+        var later = o.engine.announcements.makeAsyncIterator()
+        #expect(await later.next() == [])
+        #expect(await open.next() == [])
+
+        // Sent while stopped: the job armed by that publish drops it on time.
+        let second = try await o.engine.sendAnnouncement(text: "Încă una", kind: .information, validMinutes: 1)
+        #expect(await open.next() == [second])
+        h.advance(61)
+        #expect(await open.next() == [])
+        // Starting again cancels the job; the tick prunes from then on.
+        try await o.engine.start()
+        let third = try await o.engine.sendAnnouncement(text: "A treia", kind: .information, validMinutes: 1)
+        #expect(await open.next() == [third])
+        h.advance(65)
+        #expect(await open.next() == [])
+    }
+
     @Test func reSendRoundsGoOutEveryTwoMinutesWithJitter() async throws {
         let h = EngineHarness(configuration: Support.configuration)
         h.announcementJitter = 15
@@ -380,6 +428,55 @@ enum AnnouncementTestSupport {
         #expect(Support.announcementFrames(from: phone.link, to: next.link).count == 1)
         #expect(phone.engine.currentDiagnostics().framesDropped == duplicatesBefore)
         #expect(phone.engine.currentAnnouncementCounters().duplicates == 0) // never reached the engine
+    }
+
+    @Test func aNeighboursReSendLongAfterThePartArrivedIsNeitherDeliveredNorRelayed() async throws {
+        let h = EngineHarness(configuration: Support.configuration)
+        let phone = h.makeNode("p")
+        let next = h.makeNode("n")
+        for node in [phone, next] { try await node.engine.start() }
+        let raw = RelayOnlyPhone(h, name: "raw")
+        h.network.connect(raw.link, phone.link)
+        h.network.connect(phone.link, next.link)
+        h.settle()
+        let part = try #require(try Support.parts(id: 10, issuedAt: h.clock.now(), validMinutes: 60).first)
+        raw.send(part: part)
+        h.advance(1)
+        #expect(Support.announcementFrames(from: phone.link, to: next.link).count == 1)
+        #expect(phone.engine.currentAnnouncements().count == 1)
+
+        // A neighbour's round every 2 minutes or so, for over 11 minutes: twice past 300 s.
+        for _ in 0..<5 {
+            h.advance(140)
+            raw.send(part: part)
+            h.settle()
+        }
+        // Only the phone's own rounds went to `next`; nothing was relayed again.
+        let toNext = Support.announcementFrames(from: phone.link, to: next.link)
+        #expect(toNext.filter { $0.header.senderID != phone.engine.sessionID }.count == 1)
+        #expect(phone.engine.currentAnnouncementCounters().duplicates == 0)
+        #expect(next.engine.currentAnnouncementCounters().duplicates == 0)
+        #expect(next.engine.currentAnnouncementCounters().completed == 1)
+    }
+
+    @Test func reSendRoundsNeverFloodTheMeshAgain() async throws {
+        let h = EngineHarness(configuration: Support.configuration)
+        let (o, p1, p2) = try await line(h)
+        _ = try await o.engine.sendAnnouncement(text: "Ploaie la ora 20", kind: .weather, validMinutes: 60)
+        h.advance(10)
+        let relayedByP1 = Support.announcementFrames(from: p1.link, to: p2.link)
+            .filter { $0.header.senderID == o.engine.sessionID }.count
+        #expect(relayedByP1 == 1)
+
+        h.advance(650) // five rounds on every phone, twice past 300 s
+        #expect(Support.announcementFrames(from: p1.link, to: p2.link)
+            .filter { $0.header.senderID == o.engine.sessionID }.count == relayedByP1)
+        #expect(Support.announcementFrames(from: p2.link, to: p1.link)
+            .filter { $0.header.senderID != p2.engine.sessionID }.isEmpty)
+        for node in [o, p1, p2] {
+            #expect(node.engine.currentAnnouncementCounters().duplicates == 0)
+            #expect(node.engine.currentAnnouncementCounters().rounds >= 5)
+        }
     }
 
     // MARK: Through the backend

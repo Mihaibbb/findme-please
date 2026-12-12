@@ -52,9 +52,15 @@ import Foundation
 /// `announcementResendJitter`) to all links; only the newest `announcementResendLimit` are
 /// sent again, a round less than `announcementResendMinimumGap` after the last one is
 /// skipped, and each copy is a fresh frame around the same signed bytes. The mesh drops a
-/// part it has already seen (`IngressLinkRegistry.announcementContentID`), so a copy never
-/// floods the mesh again. New parts fetched from the venue service also go out over
-/// Bluetooth at once: a phone with signal carries them to phones without.
+/// part it has already seen (`AnnouncementContentRecord`, WIRE_FORMAT §6 rule 4a), so a copy
+/// never floods the mesh again: every part that verifies is held as seen until it expires
+/// (`MeshRelay.holdAnnouncementContent`), and every part this phone sends refreshes that. New
+/// parts fetched from the venue service also go out over Bluetooth at once: a phone with
+/// signal carries them to phones without.
+///
+/// `announcements` lists only what is valid now, at all times: expired ones are dropped on
+/// every tick while running, on every read of the list and new subscription, and by the
+/// expiry job (running or stopped).
 ///
 /// Organizer mode: `unlockOrganizer(code:)` derives `OrganizerCredentials` and compares their
 /// public key with the configured one; the code is then kept in the stored state until
@@ -614,7 +620,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // MARK: Announcements, places and organizer mode
 
     /// Complete, verified announcements valid now, newest first (see the type's documentation).
-    var announcements: AsyncStream<[Announcement]> { announcementsOut.stream() }
+    /// Expired ones are dropped before the stream is made, so its first value is current.
+    var announcements: AsyncStream<[Announcement]> {
+        queue.sync { pruneAnnouncements() }
+        return announcementsOut.stream()
+    }
 
     /// The last places snapshot `VenueSync` fetched; `.empty` before the first and without a
     /// venue service. Kept after `stop()`.
@@ -758,7 +768,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     }
 
     func currentAnnouncements() -> [Announcement] {
-        queue.sync { publishedAnnouncements }
+        queue.sync {
+            pruneAnnouncements()
+            return publishedAnnouncements
+        }
     }
 
     /// Runs one re-send round now, as the round timer would. Returns whether it sent anything.
@@ -865,6 +878,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         readyLinks.removeAll()
         nearbyPhoneCount = 0
         armSharingFlipJob()
+        pruneAnnouncements()
         appendLog("stopped")
         publishStatus()
         refreshDiagnostics()
@@ -1551,21 +1565,21 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         var sent: Announcement?
         let key = organizer.verifyingKey
-        for raw in parts {
-            guard let part = AnnouncementCodec.decodePart(raw, key: key) else { continue }
+        let signed = parts.compactMap { AnnouncementCodec.decodePart($0, key: key) }
+        for part in signed {
             if case .completed(let announcement) = announcementStore.accept(part, now: now) {
                 sent = announcement
             }
         }
         publishAnnouncements()
         appendLog("announcement sent: \(parts.count) parts")
-        sendAnnouncementParts(parts, to: .all)
+        sendAnnouncementParts(signed, to: .all)
         let generation = runGeneration
         for delay in Self.announcementCopyDelays {
             nextAnnouncementCopyID &+= 1
             let copyID = nextAnnouncementCopyID
             pendingAnnouncementCopies[copyID] = scheduler.schedule(after: delay) { [weak self] in
-                self?.hop { $0.sendAnnouncementCopy(copyID, parts: parts, generation: generation) }
+                self?.hop { $0.sendAnnouncementCopy(copyID, parts: signed, generation: generation) }
             }
         }
         venueSync?.uploadAnnouncement(parts: parts)
@@ -1579,7 +1593,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     }
 
     /// A later copy of an announcement this phone sent: only in the run it was sent in.
-    private func sendAnnouncementCopy(_ copyID: UInt64, parts: [Data], generation: UInt64) {
+    private func sendAnnouncementCopy(_ copyID: UInt64, parts: [AnnouncementPart], generation: UInt64) {
         guard pendingAnnouncementCopies.removeValue(forKey: copyID) != nil,
               isRunning, generation == runGeneration else { return }
         sendAnnouncementParts(parts, to: .all)
@@ -1588,33 +1602,36 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // MARK: - Announcements (queue)
 
     /// Verifies one part with the configured key and offers it to the store. A part that
-    /// completes an announcement goes to `noteCompleted` (the event, at most once per install).
-    /// Returns whether the part was new (kept, or completing).
+    /// verifies is held as seen by the mesh until it expires (rule 4a), so no neighbour's copy
+    /// of it comes through again. A part that completes an announcement goes to
+    /// `noteCompleted` (the event, at most once per install). Returns the part when it was
+    /// new (kept, or completing).
     @discardableResult
-    private func acceptAnnouncementPart(_ bytes: Data, now: Date) -> Bool {
+    private func acceptAnnouncementPart(_ bytes: Data, now: Date) -> AnnouncementPart? {
         guard let organizerKey else {
             announcementCounters.ignoredWithoutKey += 1
-            return false
+            return nil
         }
         guard let part = AnnouncementCodec.decodePart(bytes, key: organizerKey) else {
             announcementCounters.invalid += 1
-            return false
+            return nil
         }
+        mesh.holdAnnouncementContent(bytes, until: part.expiresAt)
         switch announcementStore.accept(part, now: now) {
         case .duplicate:
             announcementCounters.duplicates += 1
-            return false
+            return nil
         case .rejected:
             announcementCounters.rejected += 1
-            return false
+            return nil
         case .stored:
             announcementCounters.stored += 1
-            return true
+            return part
         case .completed(let announcement):
             announcementCounters.completed += 1
             noteCompleted(announcement)
             publishAnnouncements()
-            return true
+            return part
         }
     }
 
@@ -1713,10 +1730,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// Bluetooth at once.
     private func handleVenueAnnouncements(_ announcements: [[Data]]) {
         let now = clock.now()
-        var fresh: [Data] = []
+        var fresh: [AnnouncementPart] = []
         for (index, parts) in announcements.enumerated() {
-            for part in parts where acceptAnnouncementPart(part, now: now) {
-                if index < Self.announcementResendLimit {
+            for bytes in parts {
+                if let part = acceptAnnouncementPart(bytes, now: now), index < Self.announcementResendLimit {
                     fresh.append(part)
                 }
             }
@@ -1725,12 +1742,14 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         sendAnnouncementParts(fresh, to: .all)
     }
 
-    /// Each part in a fresh frame of its own (ttl from the mesh config).
-    private func sendAnnouncementParts(_ parts: [Data], to target: LinkTarget) {
+    /// Each part in a fresh frame of its own (ttl from the mesh config). The mesh holds each
+    /// part as seen until it expires (rule 4a).
+    private func sendAnnouncementParts(_ parts: [AnnouncementPart], to target: LinkTarget) {
         guard isRunning else { return }
         for part in parts {
-            let header = mesh.makeHeader(type: .announcement, payloadLength: part.count)
-            mesh.send(MeshFrame(header: header, payload: part), to: target)
+            let bytes = part.rawValue
+            let header = mesh.makeHeader(type: .announcement, payloadLength: bytes.count)
+            mesh.send(MeshFrame(header: header, payload: bytes), to: target, announcementValidUntil: part.expiresAt)
             announcementCounters.framesSent += 1
         }
     }
@@ -1740,7 +1759,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     @discardableResult
     private func resendAnnouncements(to target: LinkTarget) -> Int {
         guard isRunning else { return 0 }
-        let parts = announcementStore.rawParts(at: clock.now())
+        let parts = announcementStore.signedParts(at: clock.now())
             .prefix(Self.announcementResendLimit)
             .flatMap { $0 }
         sendAnnouncementParts(parts, to: target)
