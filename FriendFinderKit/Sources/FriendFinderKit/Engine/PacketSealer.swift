@@ -5,11 +5,12 @@ enum GroupPacket: Equatable, Sendable {
     case position(PositionPacket)
     case profile(ProfilePacket)
     case ping(PingPacket)
-    case precision(PrecisionPacket)
     /// A meeting point record, set by `setBy` but possibly carried by any member.
     case meetingPoint(MeetingPointPacket)
     /// A search notice between two members.
     case seek(SeekPacket)
+    /// One part of a precision finding exchange; Bluetooth only.
+    case precision(PrecisionPacket)
 
     /// The member who built the packet.
     var memberID: FriendID {
@@ -17,9 +18,9 @@ enum GroupPacket: Equatable, Sendable {
         case .position(let packet): return packet.memberID
         case .profile(let packet): return packet.memberID
         case .ping(let packet): return packet.from
-        case .precision(let packet): return packet.from
         case .meetingPoint(let packet): return packet.setBy
         case .seek(let packet): return packet.from
+        case .precision(let packet): return packet.from
         }
     }
 
@@ -28,9 +29,9 @@ enum GroupPacket: Equatable, Sendable {
         case .position: return .position
         case .profile: return .profile
         case .ping: return .ping
-        case .precision: return .precision
         case .meetingPoint: return .meetingPoint
         case .seek: return .seek
+        case .precision: return .precision
         }
     }
 
@@ -40,9 +41,9 @@ enum GroupPacket: Equatable, Sendable {
         case .position(let packet): return try packet.encoded()
         case .profile(let packet): return packet.encoded()
         case .ping(let packet): return packet.encoded()
-        case .precision(let packet): return packet.encoded()
         case .meetingPoint(let packet): return try packet.encoded()
         case .seek(let packet): return packet.encoded()
+        case .precision(let packet): return packet.encoded()
         }
     }
 }
@@ -92,9 +93,9 @@ enum PacketSealer {
             case .position: return .packet(.position(try PositionPacket(decoding: plaintext)))
             case .profile: return .packet(.profile(try ProfilePacket(decoding: plaintext)))
             case .ping: return .packet(.ping(try PingPacket(decoding: plaintext)))
-            case .precision: return .packet(.precision(try PrecisionPacket(decoding: plaintext)))
             case .meetingPoint: return .packet(.meetingPoint(try MeetingPointPacket(decoding: plaintext)))
             case .seek: return .packet(.seek(try SeekPacket(decoding: plaintext)))
+            case .precision: return .packet(.precision(try PrecisionPacket(decoding: plaintext)))
             case .hello, .announcement: return .notOurGroup
             }
         } catch {

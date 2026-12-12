@@ -13,6 +13,8 @@ final class FakeRanging: PrecisionRanging, @unchecked Sendable {
     private(set) var tokensMade: [Data] = []
     private(set) var begins: [(peerToken: Data, cameraAssistance: Bool)] = []
     private(set) var stopCount = 0
+    /// How many times `primePermission()` was called.
+    private(set) var primeCount = 0
     /// The token of the session that is live now (made and not stopped), if any.
     private(set) var liveToken: Data?
     /// The generation of the last session made (live or not); 0 before the first.
@@ -57,6 +59,10 @@ final class FakeRanging: PrecisionRanging, @unchecked Sendable {
             runningPeerToken = peerToken
             return true
         }
+    }
+
+    func primePermission() {
+        lock.withLock { primeCount += 1 }
     }
 
     func stop() {

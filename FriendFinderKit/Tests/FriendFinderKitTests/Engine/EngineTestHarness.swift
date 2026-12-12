@@ -14,6 +14,9 @@ final class EngineNode {
     var crowd: InMemoryCrowdService?
     /// This node's venue service; nil means no places and no backend announcements.
     var venue: InMemoryVenueService?
+    /// This node's UWB radio; nil means none (the engine takes `makePrecisionRanging()`, which
+    /// is `UnsupportedRanging` on macOS).
+    var ranging: FakeRanging?
     /// Replaces the harness's configuration for this node when set.
     var configuration: FriendFinderConfiguration?
     var engine: FriendFinderEngine!
@@ -82,6 +85,7 @@ final class EngineHarness {
         internet hasInternet: Bool = false,
         crowd hasCrowd: Bool = false,
         venue hasVenue: Bool = false,
+        ranging: FakeRanging? = nil,
         configuration: FriendFinderConfiguration? = nil
     ) -> EngineNode {
         let node = EngineNode(
@@ -100,6 +104,7 @@ final class EngineHarness {
             node.venue = InMemoryVenueService(clock: clock)
         }
         node.configuration = configuration
+        node.ranging = ranging
         nodes.append(node)
         rebuildEngine(node)
         if let displayName {
@@ -119,6 +124,7 @@ final class EngineHarness {
             scheduler: scheduler,
             internet: node.internet,
             crowd: node.crowd,
+            ranging: node.ranging,
             venue: node.venue
         )
         let jitter = announcementJitter

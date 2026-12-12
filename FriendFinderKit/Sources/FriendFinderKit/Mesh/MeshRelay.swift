@@ -231,8 +231,11 @@ final class MeshRelay: @unchecked Sendable {
     /// went back by less than the 120 s skew window, it is the last value plus 1 ms, so
     /// friends never drop this phone under the replay rule (WIRE_FORMAT §6 rule 6).
     /// After a larger jump back it follows the clock.
-    func makeHeader(type: MeshFrameType, payloadLength: Int) -> MeshFrameHeader {
-        perform { makeHeaderOnQueue(type: type, payloadLength: payloadLength) }
+    ///
+    /// `ttl` replaces the configured origin TTL for a frame that must not travel far (at most
+    /// the origin TTL, at least 1).
+    func makeHeader(type: MeshFrameType, payloadLength: Int, ttl: UInt8? = nil) -> MeshFrameHeader {
+        perform { makeHeaderOnQueue(type: type, payloadLength: payloadLength, ttl: ttl) }
     }
 
     /// Sends a frame this phone originated. Records it in the dedup cache so an echo is not treated as new.
@@ -372,7 +375,7 @@ final class MeshRelay: @unchecked Sendable {
     }
 
     private func sendHello(on id: LinkID) {
-        var header = makeHeaderOnQueue(type: .hello, payloadLength: 0)
+        var header = makeHeaderOnQueue(type: .hello, payloadLength: 0, ttl: nil)
         header.ttl = 0
         link.send(MeshFrame(header: header, payload: Data()).encoded(), to: .only(id))
         counterValues.sent += 1
@@ -560,7 +563,7 @@ final class MeshRelay: @unchecked Sendable {
         Set(openLinks.values.compactMap(\.session)).count
     }
 
-    private func makeHeaderOnQueue(type: MeshFrameType, payloadLength: Int) -> MeshFrameHeader {
+    private func makeHeaderOnQueue(type: MeshFrameType, payloadLength: Int, ttl: UInt8?) -> MeshFrameHeader {
         precondition((0...Int(UInt16.max)).contains(payloadLength), "payload length out of range")
         var millis = Self.millis(clock.now())
         // Keep sentAt strictly increasing per type: bump when the clock has not moved,
@@ -571,7 +574,7 @@ final class MeshRelay: @unchecked Sendable {
         lastSentAtMillis[type] = millis
         return MeshFrameHeader(
             type: type,
-            ttl: config.originTTL,
+            ttl: ttl.map { min(max($0, 1), config.originTTL) } ?? config.originTTL,
             sentAtMillis: millis,
             payloadLength: UInt16(payloadLength),
             senderID: sessionID

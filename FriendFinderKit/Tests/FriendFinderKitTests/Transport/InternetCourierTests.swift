@@ -43,15 +43,47 @@ import Testing
         let world = CourierWorld()
         let a = await world.node("a", group: groupA)
         let b = await world.node("b", group: groupA)
-        let frames = [MeshFrameType.position, .profile, .ping].map {
+        let frames = [MeshFrameType.position, .profile, .ping, .meetingPoint, .seek].map {
             CourierFixture.frame($0, sentAt: world.now, seed: 2)
         }
-        for frame in frames { a.courier.publishOwn(frame) }
+        for frame in frames {
+            a.courier.publishOwn(frame)
+            await world.settle() // the courier takes only a few publishes at a time
+        }
+        await world.advance(5)
+        #expect(Set(b.recorder.deliveries.map(\.frame.header.type)) == [.position, .profile, .ping, .meetingPoint, .seek])
+        #expect(b.recorder.deliveries.allSatisfy { $0.source == .internet && $0.frame.header.ttl == 0 })
+        #expect(a.counters.published == 5)
+    }
+
+    @Test func aPrecisionFrameIsNeverPublishedBridgedOrFetched() async {
+        let world = CourierWorld()
+        let a = await world.node("a", group: groupA)
+        let b = await world.node("b", group: groupA)
+        let frame = CourierFixture.frame(.precision, sentAt: world.now, seed: 3)
+        #expect(!a.courier.publishOwn(frame))
+        a.courier.offerForBridge(frame)
         await world.settle()
         await world.advance(5)
-        #expect(Set(b.recorder.deliveries.map(\.frame.header.type)) == [.position, .profile, .ping])
-        #expect(b.recorder.deliveries.allSatisfy { $0.source == .internet && $0.frame.header.ttl == 0 })
-        #expect(a.counters.published == 3)
+        #expect(world.internet.packets(for: groupA).isEmpty)
+        #expect(a.counters.published == 0)
+        #expect(b.recorder.deliveries.isEmpty)
+        // Put on the internet by somebody else, it is not delivered either.
+        try? await world.internet.client("c").publish(InternetPacket.encode(frame: frame, bridged: false), group: groupA)
+        await world.advance(10)
+        #expect(b.recorder.deliveries.isEmpty)
+    }
+
+    @Test func onlyPrecisionAndNonGroupFramesStayOffTheInternet() {
+        for type in MeshFrameType.allCases {
+            #expect(type.travelsOverInternet == (type.isGroupFrame && type != .precision))
+        }
+        #expect(!MeshFrameType.precision.travelsOverInternet)
+        #expect(MeshFrameType.position.travelsOverInternet)
+        #expect(MeshFrameType.meetingPoint.travelsOverInternet)
+        #expect(MeshFrameType.seek.travelsOverInternet)
+        #expect(!MeshFrameType.announcement.travelsOverInternet)
+        #expect(!MeshFrameType.hello.travelsOverInternet)
     }
 
     @Test func frameOfAnotherGroupIsNotDelivered() async throws {

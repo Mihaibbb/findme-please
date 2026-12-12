@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 56) and section 14 the seek notice (DECISIONS 57). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 57), section 14 the seek notice (DECISIONS 58) and section 15 the precision finding packet (DECISIONS 59). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -29,6 +29,7 @@ Header size: 22. Maximum frame size for any type: **180** (enforced by a unit te
 | `0x10` | `position` | `GroupTag` + sealed box | 82 | Yes |
 | `0x11` | `profile` | `GroupTag` + sealed box | 78–102 | Yes |
 | `0x12` | `ping` | `GroupTag` + sealed box | 75 | Yes |
+| `0x13` | `precision` | `GroupTag` + sealed box (section 15) | 47–179 | Once: sent with `ttl` 2, so a relay sends it on with `ttl` 1 and nobody after that. Never on the internet. |
 | `0x14` | `meetingPoint` | `GroupTag` + sealed box (section 13) | 85–117 | Yes |
 | `0x15` | `seek` | `GroupTag` + sealed box (section 14) | 80 | Yes |
 | `0x30` | `announcement` | one signed announcement part (section 11), no `GroupTag` | 104–180 | Yes, unless the same part was already seen (rule 4a) |
@@ -268,6 +269,7 @@ The announcement frame and announcements over the internet are implemented (sect
 | --- | --- |
 | Crowd reports over Bluetooth | Not designed. Without it, a place with no signal is not counted. See LATER.md. |
 | Meeting point in the app | The engine sends, receives, relays and stores it (section 13); the screens are the app's part. |
+| Precision finding on phones | The engine runs the exchange (section 15), tried only with a simulated radio. Nothing was tried with two UWB phones: the direction convention, the camera assistance and the range in real conditions are open. |
 
 ## 13. Meeting point
 
@@ -354,4 +356,33 @@ The frame is 80 bytes. A member who is not `to` ignores the packet after decrypt
 - **Group acceptance.** The seek frame is an ordinary group frame: rule 6 of section 6 applies to it per sending member, as for a ping. Neither sharing nor a pause is checked: a paused user receives, may acknowledge and may start a search.
 - **Trust.** The group key is shared, so any member can build a packet in another's name (DECISIONS, known limits); the packet only requests a notification and carries no coordinate.
 - **Logging.** The log says "seeking started", "seek received", "seek acknowledged", "seek seen", "seeking stopped"; never a member ID or a nonce. Counters are numbers only.
+
+## 15. Precision finding (UWB)
+
+Two friends close to each other range one another with Nearby Interaction (UWB) to get a distance to the centimetre and, where the hardware gives one, a direction. To start, the phones swap their archived discovery tokens (up to 768 bytes) in parts, sealed under the group key. The packet is frame type `0x13`.
+
+### Precision (`0x13`), 25 to 121 bytes
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 8 | `from` | Member ID of the sender. |
+| 9 | 8 | `to` | Member ID of the other friend. |
+| 17 | 1 | `kind` | `1` offer, `2` answer, `3` stop, `4` decline. |
+| 18 | 1 | `reason` | `0` none, `1` busy, `2` in background, `3` unsupported, `4` failed. `0` for an offer and an answer. |
+| 19 | 4 | `sessionNonce` | Random per attempt, chosen by the offerer; copied into the answer, stop and decline. |
+| 23 | 1 | `part` | High nibble: index; low nibble: count (1 to 8); index below count. |
+| 24 | 1 | `tokenLength` | 0 to 96, equal to the bytes that follow. |
+| 25 | n | token slice | An offer and an answer carry a slice (at least 1 byte); a stop and a decline carry none, part 0 of 1. |
+
+The largest frame is 179 bytes (22 header, 8 tag, 12 nonce, 121 plaintext, 16 tag), inside the limit of 180. The code is `PrecisionPacket`.
+
+### Rules
+
+- **Bluetooth only, short reach.** A precision frame is sent with `ttl` **2**: direct neighbours get it with `ttl` 2 and may relay it once, so the phone one hop further gets it with `ttl` 1, which nobody relays again (the relay rule drops a frame whose `ttl` is 1 or less). A token is useful only inside radio range (UWB reaches a few metres, Bluetooth tens), so one relay covers a friend a little out of direct reach, and no frame floods the mesh. It is never published to the internet, never uploaded by a bridge, and a precision frame that arrives from the internet is dropped (`InternetPacket.decode` rejects the type); section 7 does not apply to it.
+- **Group acceptance.** The frame must open with the group key, and rule 5 of section 6 applies (`sentAt` at most 120 s ahead). Rule 6 does not: a packet is told from its copies by `sessionNonce` and part index, in the session. In addition, the engine takes a packet only when: it comes over Bluetooth; its `sentAt` is at most 30 s before it arrives; it is addressed to this phone and built by another member; the sender is a member this phone has heard (a friend, not any holder of the key who sent nothing else); and the sender has sent at most 60 precision packets in the last 10 s and, for an offer, no other offer in the last 3 s (a new offer is one with a nonce other than the sender's last; the repeats of one offer share a nonce).
+- **Answering.** An offer is answered only while the app is in the foreground (else a decline with reason `2`), and not while this user has paused sharing (a decline with reason `1`, busy): ranging would tell the friend how far this phone is, which the pause forbids. A phone without UWB declines with reason `3`. A user who starts the attempt while paused may do so: the user asked for it.
+- **Session.** The exchange, the tie-break when both offer at once, the retries (an unanswered offer is sent again every 3 s for 15 s), the restarts after the radio invalidates a session, the 60 s without a measurement and the late-copy rules are those of `PrecisionSession` (its documentation is the specification). A stop or a decline is sent once; a lost one leaves the friend's attempt to end by itself after 60 s without a measurement.
+- **Lifecycle.** The app going to the background ends the attempt with a stop (reason `2`); returning starts it again only when this phone's user started it. The engine stopping, or leaving the group, ends it (a stop is handed to Bluetooth once while the mesh is still up).
+- **Logging.** The engine log says "precision finding started" or "stopped" and never a member ID, a token or a distance. The counters are numbers only.
 

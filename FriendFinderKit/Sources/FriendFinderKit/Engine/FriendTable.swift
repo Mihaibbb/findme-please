@@ -121,7 +121,7 @@ struct FriendTable: Equatable, Sendable {
         case .profile(let profile):
             nameChanged = entry.name != profile.name
             entry.name = profile.name
-        case .ping, .precision:
+        case .ping:
             // The engine turns a ping into an event; the table keeps only the replay
             // state, the source and the time heard.
             break
@@ -129,7 +129,7 @@ struct FriendTable: Equatable, Sendable {
             // The engine turns a seek packet into events; the table keeps only the replay
             // state, the source and the time heard, as for a ping.
             break
-        case .meetingPoint:
+        case .meetingPoint, .precision:
             // The engine never offers these: the frame's sender is not `setBy`, so the
             // replay rule of this table would apply to the wrong member (WIRE_FORMAT §13).
             break
