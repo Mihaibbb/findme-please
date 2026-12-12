@@ -18,12 +18,13 @@ struct OrganizerAnnouncementsScreen: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 Form {
+                    OrganizerPresetsSection(model: model)
                     composerSection
                     Section(OrganizerStrings.previewSection) {
                         TimelineView(.periodic(from: .now, by: 60)) { context in
                             AnnouncementCard(
                                 kind: model.draftKind,
-                                text: model.draftText.trimmingCharacters(in: .whitespacesAndNewlines),
+                                text: model.draftPreviewText,
                                 expiresAt: context.date.addingTimeInterval(TimeInterval(model.draftValidity.minutes) * 60)
                             )
                         }
@@ -73,10 +74,17 @@ struct OrganizerAnnouncementsScreen: View {
     private var composerSection: some View {
         Section {
             VStack(alignment: .trailing, spacing: 6) {
-                TextField(OrganizerStrings.composerPlaceholder, text: $model.draftText, axis: .vertical)
+                // A programme change: its machine line is shown apart and only the human text is edited.
+                let programmeLine = model.draftProgrammeLine
+                if let programmeLine { OrganizerMachineLineView(line: programmeLine) }
+                TextField(
+                    programmeLine == nil ? OrganizerStrings.composerPlaceholder : OrganizerStrings.humanTextPlaceholder,
+                    text: programmeLine == nil ? $model.draftText : $model.draftHumanText,
+                    axis: .vertical
+                )
                     .lineLimit(3...8)
                     .focused($textFocused)
-                    .accessibilityLabel(OrganizerStrings.composerTextLabel)
+                    .accessibilityLabel(programmeLine == nil ? OrganizerStrings.composerTextLabel : OrganizerStrings.humanTextLabel)
                     .accessibilityHint(OrganizerStrings.remaining(model.draftRemaining))
                     .onChange(of: model.draftText) { _, newValue in
                         if !newValue.isEmpty, model.sendResult != nil { model.sendResult = nil }
@@ -93,6 +101,8 @@ struct OrganizerAnnouncementsScreen: View {
                         .tag(kind)
                 }
             }
+            .disabled(model.draftProgrammeLine != nil)
+            if model.draftProgrammeLine != nil { OrganizerProgrammeLineControls(model: model) }
             VStack(alignment: .leading, spacing: 8) {
                 Text(OrganizerStrings.validityLabel)
                 // Segments cannot grow with very large text; a menu can.

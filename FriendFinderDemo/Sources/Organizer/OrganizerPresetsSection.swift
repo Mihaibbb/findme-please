@@ -1,0 +1,135 @@
+import FriendFinderKit
+import SwiftUI
+
+/// The ready-made announcement buttons at the top of the composer. "Schimbare de program"
+/// opens the programme change screen; the others fill the composer at once. None sends.
+struct OrganizerPresetsSection: View {
+    @Bindable var model: OrganizerModel
+    @State private var programmeSheet: OrganizerProgrammeChoice?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Section {
+            buttons
+        } header: {
+            Text(OrganizerStrings.presetsSection)
+        } footer: {
+            Text(OrganizerStrings.presetsFooter)
+        }
+    }
+
+    /// One row: the sheet and the DEBUG task hang on it, not on the section.
+    private var buttons: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 10) {
+                    ForEach(OrganizerPreset.allCases) { button($0) }
+                }
+            } else {
+                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                    GridRow {
+                        button(.scheduleChange)
+                        button(.weather)
+                    }
+                    GridRow {
+                        button(.lostChild)
+                        button(.information)
+                    }
+                }
+            }
+        }
+        .sheet(item: $programmeSheet) { choice in
+            OrganizerProgrammeChangeScreen(initial: choice) { line, humanText in
+                model.useProgrammeChange(machineLine: line, humanText: humanText)
+            }
+        }
+        #if DEBUG
+        .task {
+            guard model.finder is DemoFriendFinder,
+                  let launch = OrganizerProgrammeDebugLaunch.takeOnce() else { return }
+            if let preset = launch.preset, preset != .scheduleChange { model.apply(preset) }
+            if let line = launch.line, let change = ProgrammeChange.parse(line: line),
+               let human = OrganizerProgrammeEncoder.humanText(change) {
+                model.useProgrammeChange(machineLine: line, humanText: human)
+            }
+            if launch.preset == .scheduleChange || launch.choice != nil {
+                // After the demo's first screen has given way to the map, which would take
+                // a sheet presented earlier down with it.
+                try? await Task.sleep(for: .seconds(2.5))
+                programmeSheet = launch.choice ?? OrganizerProgrammeChoice()
+            }
+        }
+        #endif
+    }
+
+    private func button(_ preset: OrganizerPreset) -> some View {
+        Button {
+            if preset == .scheduleChange {
+                programmeSheet = OrganizerProgrammeChoice()
+            } else {
+                model.apply(preset)
+            }
+        } label: {
+            Label {
+                Text(preset.title)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: preset.kind.symbolName)
+                    .foregroundStyle(preset.kind.color)
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.bordered)
+        .tint(preset.kind.color)
+        .accessibilityHint(preset == .scheduleChange
+            ? OrganizerStrings.presetScheduleChangeHint
+            : OrganizerStrings.presetHint(preset.title))
+    }
+}
+
+/// The machine line of a programme change, greyed and read-only.
+struct OrganizerMachineLineView: View {
+    let line: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(OrganizerStrings.machineLineLabel, systemImage: "lock.fill")
+                .font(.caption)
+            Text(line)
+                .font(.callout.monospaced())
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(OrganizerStrings.machineLineAccessibility(line))
+    }
+}
+
+/// Under the kind picker while the draft is a programme change: why the kind is fixed, and a
+/// way back to an ordinary announcement.
+struct OrganizerProgrammeLineControls: View {
+    let model: OrganizerModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(OrganizerStrings.kindLockedNote)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(OrganizerStrings.removeProgrammeChange, role: .destructive) {
+                model.removeProgrammeLine()
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+}
+
+#Preview("Gata făcute") {
+    OrganizerPreviewHost { model in
+        Form { OrganizerPresetsSection(model: model) }
+    }
+}

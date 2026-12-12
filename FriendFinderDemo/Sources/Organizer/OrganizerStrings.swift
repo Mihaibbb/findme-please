@@ -169,6 +169,59 @@ enum OrganizerStrings {
         "expiră \(duration(seconds)), la \(clock(date))"
     }
 
+    // Ready-made announcements
+    static let presetsSection = "Anunțuri gata făcute"
+    static let presetsFooter = "Un buton doar completează anunțul de mai jos; nu trimite nimic. Textul se poate modifica."
+    static let presetScheduleChange = "Schimbare de program"
+    static let presetWeather = "Vreme rea, adăpostiți-vă"
+    static let presetLostChild = "Copil pierdut"
+    static let presetInformation = "Informare generală"
+    static let presetWeatherText = "Vine o furtună. Adăpostiți-vă în corturile de lângă intrare și stați departe de scene și de stâlpi. Revenim cu vești."
+    static let presetLostChildText = "Căutăm un copil pierdut: băiat de 6 ani, tricou galben, șapcă albastră. Dacă îl vedeți, rămâneți cu el și anunțați orice voluntar sau punctul medical."
+    static let presetInformationText = "Apa potabilă e gratuită la punctele de lângă baruri. Vă rugăm să păstrați plaja curată."
+    static func presetHint(_ title: String) -> String { "Completează anunțul: \(title)" }
+    static let presetScheduleChangeHint = "Alegi concertul și ce se schimbă"
+
+    // Programme change
+    static let programmeChangeTitle = "Schimbare de program"
+    static let programmeChooseAct = "Alege concertul care se schimbă."
+    static let programmeChangeSection = "Ce se schimbă"
+    static let programmeNewTime = "Ora nouă"
+    static let programmeNewTimeLabel = "Ora nouă de început"
+    static func programmeOtherStage(_ stage: String) -> String { "Altă scenă: \(stage)" }
+    static let programmeCancelledToggle = "Anulat"
+    static func programmeNow(stage: String, range: String) -> String { "Acum: \(stage), \(range)" }
+    static let programmeNothingChanged = "Alege o oră diferită, altă scenă sau „Anulat”."
+    static let programmeCancelledExcludes = "Un concert anulat nu are oră nouă și nici scenă nouă."
+    static let programmeResultSection = "Așa intră în anunț"
+    static let programmeResultFooter = "Primul rând e pentru telefoane: din el își actualizează singure pagina „Program”. Textul de sub el îl vede omul și îl poți modifica în anunț."
+    static let programmeUse = "Pune în anunț"
+    static let machineLineLabel = "Rând pentru telefoane, nu se modifică"
+    static func machineLineAccessibility(_ line: String) -> String {
+        "Rând pentru telefoane, nu se modifică: \(line)"
+    }
+    static let humanTextPlaceholder = "Textul pe care îl citesc oamenii"
+    static let humanTextLabel = "Textul pentru oameni"
+    static let removeProgrammeChange = "Renunță la schimbarea de program"
+    static let kindLockedNote = "Tipul rămâne „Schimbare de program” cât timp anunțul are rândul pentru telefoane."
+
+    /// "Corina Val începe la 23:30, nu la 21:15. Scena Principală."
+    static func programmeRetimedText(act: String, at time: String, was oldTime: String, stage: String) -> String {
+        "\(act) începe la \(time), nu la \(oldTime). \(stage)."
+    }
+    /// "Orchestra Farului se mută pe Scena Plajă, la 21:00."
+    static func programmeMovedText(act: String, stage: String, at time: String) -> String {
+        "\(act) se mută pe \(stage), la \(time)."
+    }
+    /// "Marea Neagră Sound se mută pe Scena Plajă, tot la 23:00."
+    static func programmeMovedSameTimeText(act: String, stage: String, at time: String) -> String {
+        "\(act) se mută pe \(stage), tot la \(time)."
+    }
+    /// "DJ Faleză nu mai cântă în seara asta."
+    static func programmeCancelledText(act: String) -> String {
+        "\(act) nu mai cântă în seara asta."
+    }
+
     static func kind(_ kind: AnnouncementKind) -> String {
         switch kind {
         case .information: "Informare"
