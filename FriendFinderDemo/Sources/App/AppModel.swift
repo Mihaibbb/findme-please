@@ -1,6 +1,7 @@
 import FriendFinderKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// A failed start, as far as the thrown error tells.
 enum StartFailure: Equatable {
@@ -85,6 +86,10 @@ final class AppModel {
     /// Ultra-wideband ranging toward the friend whose compass is open.
     private(set) var precision: PrecisionState = .idle
     @ObservationIgnored private var compassFriend: FriendID?
+    @ObservationIgnored private var positionSmoother = PositionSmoother()
+    @ObservationIgnored private var rawFriends: [FriendState] = []
+    @ObservationIgnored private var rawMyCoordinate: Coordinate?
+    private static let myTrackKey = UInt64.max
     @ObservationIgnored private var precisionTarget: FriendID?
     @ObservationIgnored private var lastPrecisionStart = Date.distantPast
     /// Seconds to wait before the next attempt; grows while attempts fail, resets on a measurement.
@@ -279,8 +284,21 @@ final class AppModel {
 
     private func receive(friends value: [FriendState]) {
         defer { updatePrecision() }
-        guard value != friends else { return }
-        friends = value
+        guard value != rawFriends else { return }
+        rawFriends = value
+        // Steady positions instead of raw fixes, and a glide to the new place instead of a jump.
+        let now = Date()
+        let steady = value.map { friend -> FriendState in
+            guard !friend.isPaused,
+                  let shown = positionSmoother.smooth(key: friend.id.rawValue, fix: friend.coordinate, accuracy: friend.accuracyMeters, now: now),
+                  shown != friend.coordinate else { return friend }
+            return FriendState(
+                id: friend.id, name: friend.name, coordinate: shown, updatedAt: friend.updatedAt, source: friend.source,
+                battery: friend.battery, accuracyMeters: friend.accuracyMeters, isPaused: friend.isPaused
+            )
+        }
+        positionSmoother.forget(except: Set(value.map(\.id.rawValue)).union([Self.myTrackKey]))
+        withAnimation(.easeInOut(duration: 0.9)) { friends = steady }
         pings.remember(value)
         if let selected = selectedFriend, !value.contains(where: { $0.id == selected }), path.isEmpty {
             selection = nil
@@ -289,8 +307,12 @@ final class AppModel {
 
     private func receive(me value: SelfState) {
         defer { updatePrecision() }
-        if value.coordinate != me.coordinate || value.accuracyMeters != me.accuracyMeters {
-            me = SelfState(coordinate: value.coordinate, accuracyMeters: value.accuracyMeters, updatedAt: value.updatedAt)
+        if value.coordinate != rawMyCoordinate || value.accuracyMeters != me.accuracyMeters {
+            rawMyCoordinate = value.coordinate
+            let shown = positionSmoother.smooth(key: Self.myTrackKey, fix: value.coordinate, accuracy: value.accuracyMeters, now: Date())
+            withAnimation(.easeInOut(duration: 0.9)) {
+                me = SelfState(coordinate: shown, accuracyMeters: value.accuracyMeters, updatedAt: value.updatedAt)
+            }
         }
         if heading.degrees != value.headingDegrees { heading.degrees = value.headingDegrees }
     }
