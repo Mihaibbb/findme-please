@@ -35,7 +35,7 @@ Ce poți face imediat, fără să atingi codul la care se lucrează:
 
 În tot documentul, dovada are trei niveluri, ținute separat:
 
-1. **Verificat prin build și teste automate.** `scripts/test.sh` (762 de teste Swift: 693 pentru `FriendFinderKit`, 36 pentru Nostr, 33 pentru `FriendFinderHTTP`), `npm test` în `backend/` (55 de teste) și `xcodebuild` pentru iOS fără semnare (aplicația demo se construiește). Toate trei rulate pe `main` pe 12 dec 2026.
+1. **Verificat prin build și teste automate.** `scripts/test.sh` (762 de teste Swift: 693 pentru `FriendFinderKit`, 36 pentru Nostr, 33 pentru `FriendFinderHTTP`), `npm test` în `backend/` (65 de teste) și `xcodebuild` pentru iOS fără semnare (aplicația demo se construiește). Toate trei rulate pe `main` pe 12 dec 2026.
 2. **Verificat pe un telefon, cu nodul de pe Mac.** Un iPhone 15 Pro și `ffnode`, pe 12 dec 2026; măsurătorile sunt în secțiunea „Ce s-a măsurat pe hardware”.
 3. **Neverificat.** Orice nu e în primele două.
 
@@ -63,7 +63,7 @@ Coloana „Dovadă” folosește cele trei niveluri de mai sus.
 | „Vino la mine” (ping) | în cod | nivelul 2: probat în ambele sensuri |
 | Pauză de partajare | în cod | nivelul 2: probată |
 | Hartă ca ecran principal, radar fără internet | în cod | nivelul 1: se construiește; capturi din simulator; nivelul 3 pe telefon |
-| Backend: releu de pachete, aglomerație, locuri, anunțuri, statistici | în cod, în `backend/` | nivelul 1: 55 de teste; pornit local |
+| Backend: releu de pachete, aglomerație, locuri, anunțuri, statistici | în cod, în `backend/` | nivelul 1: 65 de teste; pornit local |
 | Backend găzduit la `https://findme-nibiru.duckdns.org` | pornit | verificat de pe Mac (`curl`, două noduri `ffnode`); nivelul 3 din aplicația de pe telefon |
 | Aglomerație în motor: grilă de 50 m, raportor, acord separat, `crowd`, `setCrowdSharing` | în `main` | nivelul 1: teste; nivelul 3 pe telefon |
 | Clienți HTTP pentru backend (`FriendFinderHTTP`) | în `main` | nivelul 1: 33 de teste; nivelul 3 din aplicația de pe telefon |
@@ -187,6 +187,8 @@ Verificat din afară, cu `curl`: `/healthz`; refuzul fără cheia API; rutele de
 Verificat cu două noduri `ffnode` pe același Mac, fără Bluetooth, cu `--backend` și `--crowd-share`: s-au văzut unul pe altul cu sursa „internet”, fără erori de decriptare, iar statisticile au arătat 2 telefoane, 2 celule și 1 grup.
 
 Verificat prin repornirea mașinii: backend-ul a răspuns din nou după circa 40 de secunde, fără nicio intervenție.
+
+Pe 12 dec 2026 seara, backend-ul a fost reinstalat cu reparațiile din review-ul de securitate (pull request-ul #2) și verificat din nou din afară: `/healthz`, refuzul fără cheie, rutele de organizator cu și fără jeton, un loc salvat rămâne după repornire, opt cereri la câte 5 secunde pe aceeași conexiune fără niciun 502.
 
 Neverificat: aplicația de pe telefon vorbind cu această adresă.
 

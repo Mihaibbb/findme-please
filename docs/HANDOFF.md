@@ -837,7 +837,7 @@ Configurația: un iPhone 15 Pro cu iOS 26.6.2 și un Mac care rula același moto
 - Pozițiile, numele și nivelul bateriei, criptate, ajung în ambele sensuri, câte un pachet la 3 s. Într-o probă de 10 minute, cu telefonul blocat cea mai mare parte a timpului: 207 pachete, cel mai lung gol 3,4 s, nicio eroare de decriptare, nicio legătură pierdută.
 - După ce nodul de pe Mac s-a oprit circa 10 s și a repornit, legătura s-a redeschis în 1,4 s.
 - O pauză pornită pe o parte s-a văzut pe cealaltă în cel mult un pachet.
-- Testele unitare ale pachetului trec pe macOS: 762 (693 pentru `FriendFinderKit`, 36 pentru biblioteca Nostr, 33 pentru `FriendFinderHTTP`), rulate cu `scripts/test.sh`. Cele 55 de teste ale backend-ului trec cu `npm test`. Aceste teste nu au rulat pe telefon.
+- Testele unitare ale pachetului trec pe macOS: 762 (693 pentru `FriendFinderKit`, 36 pentru biblioteca Nostr, 33 pentru `FriendFinderHTTP`), rulate cu `scripts/test.sh`. Cele 65 de teste ale backend-ului trec cu `npm test`. Aceste teste nu au rulat pe telefon.
 - Un test pe cele patru relee Nostr publice, rulat de pe Mac, a acceptat și a întors pachete în 0,2–1,1 s; `relay.damus.io` a pierdut câte o conexiune la fiecare rulare.
 
 ### Verificat doar prin build și teste automate, nevăzut pe telefon
