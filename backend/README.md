@@ -78,6 +78,8 @@ Behind a reverse proxy or a tunnel (nginx, Caddy, Cloudflare Tunnel and so on), 
 | `FF_TRUST_PROXY` | `0` | `1`: take the client address from `CF-Connecting-IP`, else the first `X-Forwarded-For` entry. |
 | `FF_RATE_PER_SEC` | `130` | Requests per second per client address (refill rate). `0` turns limiting off. See "Rate limiting". |
 | `FF_RATE_BURST` | `400` | Requests a client can make in a burst. |
+| `FF_TAG_RATE_PER_SEC` | `10` | New packets per second one client address may add to one group tag (refill rate). `0` turns it off. See "Rate limiting". |
+| `FF_TAG_RATE_BURST` | `40` | New packets one client address can add to one tag in a burst. |
 | `FF_ORGANIZER_PUBKEY` | unset | The organizer's Ed25519 public key, 64 hex characters. Without it (or if it is not a valid key) the announcement and organizer routes answer 503 `{"error":"disabled"}`. |
 | `FF_ORGANIZER_TOKEN` | unset | The organizer's backend token, 64 hex characters: the expected `X-FF-Organizer` header. Without it the organizer-only routes answer 503; announcements still work. |
 | `FF_DATA_FILE` | unset | Path of a JSON file where places and unexpired announcements are kept across restarts. Unset: memory only. |
@@ -98,8 +100,26 @@ What one address can do now, at the limit (130 per second, burst 400), against 2
 | Crowd reports | 1,000 tokens/s, so 180,000 live (the 180 s lifetime) | 6,500 tokens/s: the 200,000 token cap is full after 31 s, then every token is replaced every 31 s | 50 reports per request. Memory does not grow with the rate (the cap bounds it: about 62 MB of heap, measured 308 bytes per token), but one address can now evict every honest token, so counts at the venue read low or are replaced by invented ones. `FF_MIN_COUNT` hides small counts from honest queries, not from an attacker (see below). |
 | Egress | 3.5 MB/s (28 Mbit/s) | 22.6 MB/s (180 Mbit/s) | a `GET` on a tag with 500 packets of 256 bytes is 173.5 kB (measured); 130 × 173.5 kB. The attacker has to fill one tag first, which costs 500 `POST`s. |
 | CPU | about 1 to 2 % of a core | about 8 to 10 % of a core | measured with the limit off, 16 keep-alive connections, one Mac core shared with other work: a full tag `GET` 1,790 requests per second, a crowd report of 50 cells 1,630, a cells query of radius 40 1,350. 130 / 1,350 = 9.6 %. A smaller host core can be 2 to 3 times slower. |
+| Tag flush | 20 packets/s into one tag: a real packet survives 500 / 20 = 25 s; it took about 6 addresses to get it under 5 s | 130 packets/s into one tag: survival 500 / 130 = 3.85 s, shorter than the 5 s fetch interval, so a targeted group loses about 20 % of its internet positions and the longest gap grows to 15 to 17.5 s (decision 54 wants 15 s). One address was enough | the store keeps 500 packets per tag and drops the oldest, and `POST` needs only the API key and the tag. Fixed by the per-(address, tag) bucket below: 10/s, so 500 / 10 = 50 s survival from one address. |
 
-Not changed: every other cap (packets, tags, tokens, places, announcements), the body limits and the 600 s and 180 s lifetimes. There is no limit per group tag: a limit per tag would refuse a group's own fetches and publishes in a dense crowd (phones publish every 7 s, decision 54) and would let one address keep a group off the relay.
+Not changed: every other cap (packets, tags, tokens, places, announcements), the body limits and the 600 s and 180 s lifetimes. There is no bucket per group tag alone: it would refuse a group's own fetches and publishes in a dense crowd (phones publish every 7 s, decision 54) and would let one address keep a group off the relay. The bucket below is per address and tag, so it does neither.
+
+### Tag flush: the bucket per (client address, tag)
+
+`POST /v1/groups/{tag}/packets` also takes a token from a bucket per (client address, tag), after the per-address bucket, the API key and the tag format checks. `GET` and every other route do not use it. It refills at `FF_TAG_RATE_PER_SEC` (default 10) up to `FF_TAG_RATE_BURST` (default 40); an empty bucket gives 429 with `Retry-After`. It is spent only by a packet that adds an entry to the group. A copy of a stored packet (same bytes, bridged or not) and the sender's own copy replacing a bridged one (decision 57) cost nothing, because they do not push any other packet out of the 500.
+
+Sizing, from the app constants (`FriendFinderConfiguration.internetSendInterval` = 7 s, `InternetCourierConfig.bridgePositionMinInterval` = 10 s per sender, `bridgeRatePerGroupPerSecond` = 2):
+
+- A group of 20 phones behind one address, all with internet and all hearing each other. Each phone publishes its own position every 7 s: 1/7 = 0.14 posts/s. Each phone also bridges each of the 19 others at most once per 10 s: 1.9 posts/s, under the 2/s group cap of the bridge. Posts per second reaching the server: 20 × (0.14 + 1.9) = 41. That is what the per-address bucket (130/s) must carry, and does.
+- What the new bucket counts is smaller: each position is new to the group once, however many phones post a copy of it. 20 phones / 7 s = 2.86 new packets per second.
+- The default has 3 times that and more: 3 × 2.86 = 8.6, so 10 per second (3.5 times). The burst of 40 is 20 phones posting at the same instant plus as many again, 4 s of the rate.
+- Charging every post instead would need 3 × 41 = 123 per second, and then a flood would survive only 500 / 123 = 4.1 s, no better than the 3.85 s above. Not charging copies is what makes a limit of 10 possible.
+
+What one address can do now: at most 10 new packets per second into one tag (40 at the start), so a real packet survives 500 / 10 = 50 s, ten times the 5 s fetch interval and more than three times the 15 s of decision 54. It takes 11 addresses to bring the survival under 5 s (500 / (11 × 10) = 4.5 s), against 1 address at 130/s and about 6 at the old 20/s. The cost of a flood across tags is unchanged: 130 per second per address, so 13 tags at 10/s each.
+
+Memory: the buckets are a second `RateLimiter` (the class of the per-address buckets), keyed `<address or IPv6 /64>|<tag>`. Like the per-address map it holds at most 100,000 entries (the least recently used goes first, which can only give someone a full bucket) and `sweep()` forgets buckets that have refilled. At about 200 bytes an entry that is at most 20 MB.
+
+Not covered: an attacker behind the SAME address as the group (same Wi-Fi, same NAT) shares the group's bucket there and can use up its 10 per second, so that group's own new packets from that address are refused (they still reach friends over Bluetooth; other addresses and the stored packets are not affected). The `FF_RATE_*` and `FF_TAG_RATE_*` limits are per address, so a flood from many addresses is not stopped by either; the 500 packets per tag remains the cap. A venue where more than 20 phones of one group share an address and all hear each other still needs 3 new packets per second per 20 phones; scale `FF_TAG_RATE_PER_SEC` with the group size (3 × size / 7).
 
 If a venue has no shared address worth serving, lower `FF_RATE_PER_SEC` (for example back to 20): the table above scales linearly.
 

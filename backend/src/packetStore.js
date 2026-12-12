@@ -51,7 +51,10 @@ export class PacketStore {
 
   // Stores `bytes` under `tag`. Returns 'stored', 'replaced' (a bridged copy
   // gave way to this self-published one) or 'duplicate' (nothing stored).
-  add(tag, bytes) {
+  // `admit`, if given, is asked just before a packet that adds an entry is
+  // stored (not for a duplicate, not for a replacement, which keeps the count);
+  // when it returns false nothing is stored and the result is 'refused'.
+  add(tag, bytes, admit) {
     const t = this.now();
     let packets = this.tags.get(tag);
     if (packets) {
@@ -81,6 +84,7 @@ export class PacketStore {
       packets.entries.splice(packets.entries.indexOf(existing), 1);
       outcome = 'replaced';
     }
+    if (outcome === 'stored' && admit && !admit()) return 'refused';
     // An exactly-sized allocation of its own: Buffer.from would take a slice
     // of Node's shared 8 KB pool and keep the whole pool page alive.
     const data = Buffer.allocUnsafeSlow(bytes.length);

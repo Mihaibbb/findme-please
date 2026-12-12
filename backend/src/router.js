@@ -3,6 +3,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { AnnouncementError, MAX_PARTS, verifyAnnouncement } from './organizer.js';
 import { PLACE_ID_RE, validatePlace } from './placeStore.js';
+import { rateKey } from './rateLimiter.js';
 
 const TAG_RE = /^[0-9a-f]{16}$/;
 const TOKEN_RE = /^[0-9a-f]{32}$/;
@@ -112,6 +113,7 @@ export function createHandler({
   packets,
   crowd,
   limiter,
+  tagLimiter,
   announcements,
   places,
   history,
@@ -239,7 +241,16 @@ export function createHandler({
   async function postPacket(req, res, tag) {
     const body = await readBody(req, MAX_PACKET_BYTES, config.bodyTimeoutMs);
     if (body.length === 0) throw new HttpError(400, 'empty');
-    packets.add(tag, body);
+    // One bucket per (client address, tag), spent only by a packet that adds
+    // an entry to the group: copies and replacements cannot push others out.
+    let verdict = null;
+    const outcome = packets.add(tag, body, () => {
+      verdict = tagLimiter.take(`${rateKey(clientAddress(req))}|${tag}`);
+      return verdict.ok;
+    });
+    if (outcome === 'refused') {
+      throw new HttpError(429, 'rate_limited', { 'Retry-After': String(verdict.retryAfter) });
+    }
     send(res, 204);
   }
 
