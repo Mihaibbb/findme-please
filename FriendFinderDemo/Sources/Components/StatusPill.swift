@@ -39,6 +39,9 @@ struct ConnectionSummary: Equatable {
 /// does not move the map.
 struct StatusPill: View {
     let model: AppModel
+    /// True when the pill sits in the layout and pushes what is below it down; false when it
+    /// floats over it.
+    var takesRoom = false
 
     /// How long a normal state stays on screen before the pill hides.
     static let normalVisibleSeconds = 5.0
@@ -69,6 +72,8 @@ struct StatusPill: View {
                 .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, takesRoom ? 4 : 0)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(Strings.pillLabel): \(summary.text)")
                 .transition(.opacity.combined(with: .move(edge: .top)))
