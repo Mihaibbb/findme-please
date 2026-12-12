@@ -14,6 +14,8 @@ import simd
 /// `NISession` to the main thread (`delegateQueue` accepts any queue).
 /// Events go to the handler asynchronously on a second serial queue, in order, so a handler
 /// that waits for its owner's queue cannot deadlock against a call coming the other way.
+/// Each event carries the generation of the session that produced it, because an event can
+/// still be on its way after that session was replaced or stopped.
 final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDelegate, @unchecked Sendable {
     // @unchecked: mutable state is confined to `queue`; the rest is immutable.
 
@@ -26,9 +28,11 @@ final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDeleg
     // MARK: Queue-confined state
 
     private var session: NISession?
+    /// The generation of `session`; the last one handed out when there is no session.
+    private var generation: UInt64 = 0
     private var peerToken: NIDiscoveryToken?
     private var configuration: NINearbyPeerConfiguration?
-    private var handler: (@Sendable (PrecisionRangingEvent) -> Void)?
+    private var handler: (@Sendable (PrecisionRangingEvent, UInt64) -> Void)?
 
     override init() {
         let device = NISession.deviceCapabilities
@@ -48,7 +52,7 @@ final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDeleg
 
     // MARK: PrecisionRanging
 
-    func makeLocalToken() -> Data? {
+    func makeLocalToken() -> PrecisionLocalToken? {
         guard capabilities.supportsDistance else { return nil }
         return sync {
             endSession()
@@ -63,7 +67,8 @@ final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDeleg
                 return nil
             }
             self.session = session
-            return archived
+            generation += 1
+            return PrecisionLocalToken(data: archived, generation: generation)
         }
     }
 
@@ -88,7 +93,7 @@ final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDeleg
         sync { endSession() }
     }
 
-    func setHandler(_ handler: @escaping @Sendable (PrecisionRangingEvent) -> Void) {
+    func setHandler(_ handler: @escaping @Sendable (_ event: PrecisionRangingEvent, _ generation: UInt64) -> Void) {
         sync { self.handler = handler }
     }
 
@@ -140,10 +145,12 @@ final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDeleg
         guard session === self.session else { return }
         let code = (error as NSError).code
         Log.precision.error("session invalidated, code \(code, privacy: .public)")
+        let failure = Self.failure(from: error)
+        // Emit first: `emit` stamps the generation of the session that is still current.
+        emit(.invalidated(failure))
         self.session = nil
         peerToken = nil
         configuration = nil
-        emit(.invalidated)
     }
 
     // MARK: Helpers (on `queue`)
@@ -160,6 +167,16 @@ final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDeleg
         return PrecisionGeometry.degrees(directionX: vector.x, y: vector.y, z: vector.z)
     }
 
+    /// The kind of failure behind an invalidation, for the session's next step.
+    private static func failure(from error: Error) -> PrecisionRangingFailure {
+        guard let error = error as? NIError else { return .other }
+        switch error.code {
+        case .userDidNotAllow: return .permissionDenied
+        case .invalidARConfiguration: return .cameraAssistanceUnavailable
+        default: return .other
+        }
+    }
+
     /// Invalidates the current session without telling the handler: the caller chose to end it.
     private func endSession() {
         if let session {
@@ -173,7 +190,8 @@ final class NearbyInteractionRanging: NSObject, PrecisionRanging, NISessionDeleg
 
     private func emit(_ event: PrecisionRangingEvent) {
         guard let handler else { return }
-        callbackQueue.async { handler(event) }
+        let generation = generation
+        callbackQueue.async { handler(event, generation) }
     }
 
     private func sync<T>(_ work: () -> T) -> T {

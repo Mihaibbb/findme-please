@@ -51,6 +51,12 @@ private final class Network {
         now = now.addingTimeInterval(seconds)
     }
 
+    /// A radio event at phone `id`, from the session of `generation` (by default the last one
+    /// its radio made); delivers what the phone sends in reply.
+    func event(_ id: FriendID, _ event: PrecisionRangingEvent, generation: UInt64? = nil) {
+        send(sessions[id]!.handle(event, generation: generation ?? radio(id).generation, now: now))
+    }
+
     /// Ticks every phone and delivers what the ticks send.
     func tickAll() {
         for id in sessions.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
@@ -107,8 +113,8 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
     @Test func measurementsAppearInState() {
         let net = connected()
         net.advance(by: 1)
-        net[idA].handle(.measurement(distanceMeters: 1.234, directionDegrees: 15), now: net.now)
-        net[idB].handle(.measurement(distanceMeters: 1.25, directionDegrees: nil), now: net.now)
+        net.event(idA, .measurement(distanceMeters: 1.234, directionDegrees: 15))
+        net.event(idB, .measurement(distanceMeters: 1.25, directionDegrees: nil))
 
         let a = net[idA].state
         #expect(a.friend == idB)
@@ -124,7 +130,7 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
 
         // An update with neither distance nor direction is not a measurement.
         net.advance(by: 1)
-        net[idA].handle(.measurement(distanceMeters: nil, directionDegrees: nil), now: net.now)
+        net.event(idA, .measurement(distanceMeters: nil, directionDegrees: nil))
         #expect(net[idA].state.reading?.updatedAt == t0.addingTimeInterval(1))
     }
 
@@ -134,13 +140,13 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
         net.add(idB)
         net.send(net[idA].start(friend: idB, now: net.now))
         #expect(net.radio(idA).begins.first?.cameraAssistance == false)
-        net[idA].handle(.measurement(distanceMeters: 2, directionDegrees: nil), now: net.now)
+        net.event(idA, .measurement(distanceMeters: 2, directionDegrees: nil))
         #expect(net[idA].state.reading?.directionNeedsCamera == false)
     }
 
     @Test func dropsToSearchingAfterThreeSecondsAndGivesUpAfterSixty() {
         let net = connected()
-        net[idA].handle(.measurement(distanceMeters: 3, directionDegrees: nil), now: net.now)
+        net.event(idA, .measurement(distanceMeters: 3, directionDegrees: nil))
         let reading = net[idA].state.reading
 
         net.now = t0.addingTimeInterval(2.5)
@@ -152,10 +158,10 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
         #expect(net[idA].state.reading == reading) // the last reading stays, with its age
 
         // Peer events drop to searching at once.
-        net[idA].handle(.measurement(distanceMeters: 3, directionDegrees: nil), now: net.now)
-        net[idB].handle(.measurement(distanceMeters: 3, directionDegrees: nil), now: net.now)
+        net.event(idA, .measurement(distanceMeters: 3, directionDegrees: nil))
+        net.event(idB, .measurement(distanceMeters: 3, directionDegrees: nil))
         #expect(net[idA].state.availability == .ranging)
-        net[idA].handle(.peerLost, now: net.now)
+        net.event(idA, .peerLost)
         #expect(net[idA].state.availability == .searching)
 
         // 60 s after the last measurement (at 3 s), not after the first.
@@ -209,6 +215,62 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
         net.send(offersB)
         #expect(net.areRangingEachOther(idA, idB))
         #expect(net.radio(idA).begins.count == 1)
+    }
+
+    @Test func supersededOfferStaysIgnoredAfterTheAnsweredAttemptEnds() {
+        let net = Network()
+        net.add(idA)
+        net.add(idB)
+        let offersA = net[idA].start(friend: idB, now: net.now)
+        let offersB = net[idB].start(friend: idA, now: net.now)
+        net.send(offersB + offersA)
+        #expect(net.areRangingEachOther(idA, idB))
+
+        // B gave its offer up when it answered A's, so a copy arriving after A stopped is late.
+        net.send(net[idA].stop(now: net.now))
+        net.send(offersB)
+        #expect(net[idA].state == .idle)
+        #expect(net.radio(idA).liveToken == nil)
+        #expect(net.radio(idA).tokensMade.count == 1)
+        #expect(net.delivered(.answer).allSatisfy { $0.from == idB })
+    }
+
+    @Test func lateTieBreakOfferAfterTheAnswerIsIgnored() {
+        let net = Network()
+        net.add(idA)
+        net.add(idB)
+        let offersA = net[idA].start(friend: idB, now: net.now)
+        let offersB = net[idB].start(friend: idA, now: net.now)
+        // A's offer and B's answer go through before B's own offer reaches A.
+        net.send(offersA)
+        #expect(net.areRangingEachOther(idA, idB))
+        net.send(offersB)
+        #expect(net.areRangingEachOther(idA, idB))
+        #expect(net.radio(idA).tokensMade.count == 1)
+        #expect(net.delivered(.answer).allSatisfy { $0.from == idB })
+    }
+
+    @Test func supersededOfferIsAcceptedOnceTheAttemptEnds() {
+        let net = Network()
+        net.add(idA)
+        net.add(idB)
+        // A's offers never reach B; B's do reach A.
+        net.drop = { $0.from == idA && $0.kind == .offer }
+        net.send(net[idA].start(friend: idB, now: net.now))
+        net.send(net[idB].start(friend: idA, now: net.now))
+        // A has the smaller ID, so it keeps its own offer and ignores B's.
+        #expect(net.delivered(.answer).isEmpty)
+        #expect(net[idA].state == searching(idB))
+
+        // A's user stops. B still wants to find A and keeps sending its offer, which A, now
+        // idle, accepts like any other.
+        net.send(net[idA].stop(now: net.now))
+        #expect(net[idA].state == .idle)
+        net.advance(by: 3)
+        net.tickAll()
+        #expect(net.areRangingEachOther(idA, idB))
+        #expect(net[idA].state == searching(idB))
+        #expect(net[idB].state == searching(idA))
     }
 
     // MARK: Re-send and give-up
@@ -312,7 +374,7 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
         // Nothing happens in the background.
         net.advance(by: 5)
         #expect(net[idA].tick(now: net.now).isEmpty)
-        net[idA].handle(.measurement(distanceMeters: 1, directionDegrees: nil), now: net.now)
+        net.event(idA, .measurement(distanceMeters: 1, directionDegrees: nil))
         #expect(net[idA].state == ended(idB, .appInBackground))
 
         // An offer reaching a phone in the background is declined.
@@ -421,8 +483,8 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
         let firstTokenB = net.radio(idB).liveToken
 
         net.advance(by: 10)
-        net[idA].handle(.measurement(distanceMeters: 1, directionDegrees: nil), now: net.now)
-        net[idA].handle(.invalidated, now: net.now)
+        net.event(idA, .measurement(distanceMeters: 1, directionDegrees: nil))
+        net.event(idA, .invalidated(.other))
         #expect(net[idA].state.availability == .searching)
         let offerCount = net.delivered(.offer).count
         net.tickAll()
@@ -438,7 +500,7 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
 
         // Invalidated again one second later: the next fresh offer waits for the spacing.
         net.advance(by: 1)
-        net[idA].handle(.invalidated, now: net.now)
+        net.event(idA, .invalidated(.other))
         for _ in 1...3 {
             net.advance(by: 1)
             #expect(net[idA].tick(now: net.now).isEmpty)
@@ -453,7 +515,7 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
 
     @Test func invalidationOnTheAnsweringSideAlsoRestarts() {
         let net = connected()
-        net[idB].handle(.invalidated, now: net.now)
+        net.event(idB, .invalidated(.other))
         net.tickAll()
         #expect(net.areRangingEachOther(idA, idB))
         #expect(net.radio(idB).tokensMade.count == 2)
@@ -463,12 +525,12 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
     @Test func repeatedInvalidationWithoutMeasurementEndsAsSessionFailed() {
         let net = connected()
         for _ in 0..<3 {
-            net[idA].handle(.invalidated, now: net.now)
+            net.event(idA, .invalidated(.other))
             net.tickAll()
             #expect(net.areRangingEachOther(idA, idB))
             net.advance(by: 5)
         }
-        net[idA].handle(.invalidated, now: net.now)
+        net.event(idA, .invalidated(.other))
         net.tickAll()
         #expect(net[idA].state == ended(idB, .sessionFailed))
         #expect(net[idB].state == ended(idA, .sessionFailed))
@@ -488,6 +550,199 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
         #expect(net.delivered(.decline).first?.reason == .failed)
     }
 
+    // MARK: Late offers
+
+    @Test func lateOfferUnderAnOldNonceDoesNotReplaceTheRunningSession() {
+        let net = connected()
+        let firstOffer = net.delivered(.offer)
+        // A's session is invalidated; A offers again under a new nonce and B accepts.
+        net.event(idA, .invalidated(.other))
+        net.tickAll()
+        #expect(net.areRangingEachOther(idA, idB))
+        let tokensB = net.radio(idB).tokensMade.count
+        let answers = net.delivered(.answer).count
+
+        // A delayed copy of the first offer reaches B.
+        net.send(firstOffer)
+        #expect(net.areRangingEachOther(idA, idB))
+        #expect(net.radio(idB).tokensMade.count == tokensB)
+        #expect(net.delivered(.answer).count == answers)
+        #expect(net[idB].state == searching(idA))
+    }
+
+    @Test(arguments: [true, false])
+    func lateOfferAfterAStopDoesNotStartAgain(aStops: Bool) {
+        let net = connected()
+        let offer = net.delivered(.offer)
+        net.send(net[aStops ? idA : idB].stop(now: net.now))
+        let stateB = net[idB].state
+        let tokensB = net.radio(idB).tokensMade.count
+
+        net.send(offer)
+        #expect(net[idB].state == stateB)
+        #expect(net.radio(idB).liveToken == nil)
+        #expect(net.radio(idB).tokensMade.count == tokensB)
+        #expect(net.delivered(.answer).count == 5)
+    }
+
+    @Test func lateOfferAfterADeclineIsIgnored() {
+        let net = connected()
+        net.add(idC)
+        net.drop = { $0.from == idC && $0.partIndex > 0 }
+        let offerC = net[idC].start(friend: idA, now: net.now)
+        net.send(offerC)
+        #expect(net.delivered(.decline).count == 1)
+        #expect(net[idC].state == ended(idA, .friendNotReachable))
+
+        // A becomes free; a delayed copy of C's offer arrives after C gave up.
+        net.send(net[idB].stop(now: net.now))
+        let tokensA = net.radio(idA).tokensMade.count
+        net.drop = { _ in false }
+        net.send(offerC)
+        #expect(net[idA].state == ended(idB, .friendNotReachable))
+        #expect(net.radio(idA).tokensMade.count == tokensA)
+        #expect(net.radio(idA).liveToken == nil)
+        #expect(net.delivered(.answer).allSatisfy { $0.to == idA })
+    }
+
+    // MARK: Background on the answering side
+
+    @Test func answeringSideDoesNotStartAgainAfterTheBackground() {
+        let net = connected()
+        // B only answered A's offer, then goes to the background.
+        net.send(net[idB].appDidEnterBackground(now: net.now))
+        #expect(net[idA].state == ended(idB, .friendAppInBackground))
+        #expect(net[idB].state == ended(idA, .appInBackground))
+        // A's user gives up.
+        net.send(net[idA].stop(now: net.now))
+        let offers = net.delivered(.offer).count
+
+        // B comes back: it does not find A on its own, and A stays stopped.
+        #expect(net[idB].appDidBecomeActive(now: net.now).isEmpty)
+        #expect(net[idB].state == .idle)
+        #expect(net[idA].state == .idle)
+        #expect(net.delivered(.offer).count == offers)
+        #expect(net.radio(idA).liveToken == nil)
+        #expect(net.radio(idB).liveToken == nil)
+    }
+
+    @Test func userStartedAttemptOnTheAnsweringSideStartsAgainAfterTheBackground() {
+        let net = Network()
+        net.add(idA)
+        net.add(idB)
+        // Both users start; B answers A's offer (A has the smaller ID), but B's user asked too.
+        let offersA = net[idA].start(friend: idB, now: net.now)
+        let offersB = net[idB].start(friend: idA, now: net.now)
+        net.send(offersA + offersB)
+        #expect(net.areRangingEachOther(idA, idB))
+        net.send(net[idB].appDidEnterBackground(now: net.now))
+        net.send(net[idB].appDidBecomeActive(now: net.now))
+        #expect(net.areRangingEachOther(idA, idB))
+        #expect(net[idB].state == searching(idA))
+    }
+
+    // MARK: Kinds of invalidation
+
+    @Test func refusedPermissionEndsAtOnce() {
+        let net = connected()
+        net.event(idA, .invalidated(.permissionDenied))
+        #expect(net[idA].state == ended(idB, .sessionFailed))
+        #expect(net[idB].state == ended(idA, .sessionFailed))
+        #expect(net.radio(idA).liveToken == nil)
+        #expect(net.radio(idB).liveToken == nil)
+        let offers = net.delivered(.offer).count
+        net.advance(by: 5)
+        net.tickAll()
+        #expect(net.delivered(.offer).count == offers)
+        #expect(net[idA].state == ended(idB, .sessionFailed))
+    }
+
+    @Test func refusedPermissionWhileOfferingEndsAtOnce() {
+        let net = Network()
+        net.add(idA)
+        net.add(idB)
+        net.drop = { $0.to == idB }
+        net.send(net[idA].start(friend: idB, now: net.now))
+        net.event(idA, .invalidated(.permissionDenied))
+        #expect(net[idA].state == ended(idB, .sessionFailed))
+        #expect(net.radio(idA).liveToken == nil)
+        net.advance(by: 3)
+        #expect(net[idA].tick(now: net.now).isEmpty)
+    }
+
+    @Test func cameraAssistanceFailureRetriesOnceWithoutTheCamera() {
+        let net = connected()
+        #expect(net.radio(idA).begins.last?.cameraAssistance == true)
+        net.event(idA, .invalidated(.cameraAssistanceUnavailable))
+        net.tickAll()
+        #expect(net.areRangingEachOther(idA, idB))
+        #expect(net.radio(idA).begins.last?.cameraAssistance == false)
+        // B's phone is not affected.
+        #expect(net.radio(idB).begins.last?.cameraAssistance == true)
+        // Distance works; no camera hint, the camera is not in use.
+        net.event(idA, .measurement(distanceMeters: 2, directionDegrees: nil))
+        #expect(net[idA].state.availability == .ranging)
+        #expect(net[idA].state.reading?.directionNeedsCamera == false)
+    }
+
+    @Test func cameraRetryIsNotCountedAgainstTheRetryLimit() {
+        let net = connected()
+        net.event(idA, .invalidated(.cameraAssistanceUnavailable))
+        net.tickAll()
+        #expect(net.areRangingEachOther(idA, idB))
+
+        // The usual three retries still follow, without the camera, before the attempt fails.
+        // A second camera failure is an ordinary one.
+        net.advance(by: 5)
+        net.event(idA, .invalidated(.cameraAssistanceUnavailable))
+        net.tickAll()
+        #expect(net.areRangingEachOther(idA, idB))
+        for _ in 0..<2 {
+            net.advance(by: 5)
+            net.event(idA, .invalidated(.other))
+            net.tickAll()
+            #expect(net.areRangingEachOther(idA, idB))
+            #expect(net.radio(idA).begins.last?.cameraAssistance == false)
+        }
+        net.advance(by: 5)
+        net.event(idA, .invalidated(.other))
+        net.tickAll()
+        #expect(net[idA].state == ended(idB, .sessionFailed))
+
+        // A new attempt asks for the camera again.
+        net.send(net[idA].start(friend: idB, now: net.now))
+        #expect(net.radio(idA).begins.last?.cameraAssistance == true)
+    }
+
+    // MARK: Stale ranging events
+
+    @Test func eventsFromAReplacedRadioSessionAreIgnored() {
+        let net = connected()
+        let oldGeneration = net.radio(idA).generation
+        // B's session is invalidated; B offers again and A accepts with a fresh session.
+        net.event(idB, .invalidated(.other))
+        net.tickAll()
+        #expect(net.areRangingEachOther(idA, idB))
+        #expect(net.radio(idA).generation == oldGeneration + 1)
+        let tokensA = net.radio(idA).tokensMade.count
+        let offers = net.delivered(.offer).count
+
+        // Events of A's old session were still queued; they reach A now.
+        net.event(idA, .measurement(distanceMeters: 1, directionDegrees: nil), generation: oldGeneration)
+        #expect(net[idA].state == searching(idB))
+        net.event(idA, .invalidated(.other), generation: oldGeneration)
+        net.event(idA, .invalidated(.permissionDenied), generation: oldGeneration)
+        net.advance(by: 5)
+        net.tickAll()
+        #expect(net.delivered(.offer).count == offers)
+        #expect(net.radio(idA).tokensMade.count == tokensA)
+        #expect(net.areRangingEachOther(idA, idB))
+
+        // Events of the live session still count.
+        net.event(idA, .measurement(distanceMeters: 1, directionDegrees: nil))
+        #expect(net[idA].state.availability == .ranging)
+    }
+
     // MARK: Replacing an attempt
 
     @Test func startingAnotherFriendStopsTheFirst() {
@@ -499,17 +754,5 @@ private func ended(_ friend: FriendID, _ reason: PrecisionUnavailableReason) -> 
         #expect(net.areRangingEachOther(idA, idC))
         // Starting the same friend again changes nothing.
         #expect(net[idA].start(friend: idC, now: net.now).isEmpty)
-    }
-
-    @Test func rangingHandlerIsWiredThroughTheSeam() {
-        let net = connected()
-        let session = net[idA]
-        let now = net.now
-        // In the engine the handler hops to the engine queue; here it calls straight in.
-        nonisolated(unsafe) let target = session
-        net.radio(idA).setHandler { event in target.handle(event, now: now) }
-        net.radio(idA).emit(.measurement(distanceMeters: 0.42, directionDegrees: -30))
-        #expect(session.state.reading?.distanceMeters == 0.42)
-        #expect(session.state.reading?.directionDegrees == -30)
     }
 }

@@ -8,13 +8,15 @@ final class FakeRanging: PrecisionRanging, @unchecked Sendable {
     private var capabilitiesValue: PrecisionCapabilities
     private var tokenSize: Int
     private var seed: UInt8
-    private var handler: (@Sendable (PrecisionRangingEvent) -> Void)?
+    private var handler: (@Sendable (PrecisionRangingEvent, UInt64) -> Void)?
 
     private(set) var tokensMade: [Data] = []
     private(set) var begins: [(peerToken: Data, cameraAssistance: Bool)] = []
     private(set) var stopCount = 0
     /// The token of the session that is live now (made and not stopped), if any.
     private(set) var liveToken: Data?
+    /// The generation of the last session made (live or not); 0 before the first.
+    private(set) var generation: UInt64 = 0
     /// The peer token the live session runs against, if `begin` was called.
     private(set) var runningPeerToken: Data?
     /// When `false`, `begin` fails as for a token that does not decode.
@@ -34,7 +36,7 @@ final class FakeRanging: PrecisionRanging, @unchecked Sendable {
 
     var capabilities: PrecisionCapabilities { lock.withLock { capabilitiesValue } }
 
-    func makeLocalToken() -> Data? {
+    func makeLocalToken() -> PrecisionLocalToken? {
         lock.withLock {
             guard capabilitiesValue.supportsDistance else { return nil }
             let index = UInt8(truncatingIfNeeded: tokensMade.count)
@@ -43,7 +45,8 @@ final class FakeRanging: PrecisionRanging, @unchecked Sendable {
             tokensMade.append(token)
             liveToken = token
             runningPeerToken = nil
-            return token
+            generation += 1
+            return PrecisionLocalToken(data: token, generation: generation)
         }
     }
 
@@ -64,13 +67,14 @@ final class FakeRanging: PrecisionRanging, @unchecked Sendable {
         }
     }
 
-    func setHandler(_ handler: @escaping @Sendable (PrecisionRangingEvent) -> Void) {
+    func setHandler(_ handler: @escaping @Sendable (_ event: PrecisionRangingEvent, _ generation: UInt64) -> Void) {
         lock.withLock { self.handler = handler }
     }
 
-    /// Calls the handler synchronously, as the real radio would on its own queue.
-    func emit(_ event: PrecisionRangingEvent) {
-        let handler = lock.withLock { self.handler }
-        handler?(event)
+    /// Calls the handler synchronously, as the real radio would on its own queue, stamped with
+    /// `generation` (by default that of the last session made).
+    func emit(_ event: PrecisionRangingEvent, generation: UInt64? = nil) {
+        let (handler, current) = lock.withLock { (self.handler, self.generation) }
+        handler?(event, generation ?? current)
     }
 }

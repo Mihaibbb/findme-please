@@ -17,6 +17,27 @@ struct PrecisionCapabilities: Sendable, Equatable {
     )
 }
 
+/// A fresh local discovery token and the generation of the radio session that owns it.
+struct PrecisionLocalToken: Sendable, Equatable {
+    /// The discovery token, archived for the peer.
+    let data: Data
+    /// Identifies the radio session the token belongs to. Every event that session produces
+    /// carries the same number; a later `makeLocalToken()` returns a larger one.
+    let generation: UInt64
+}
+
+/// Why the radio ended a session, as far as it matters for what to do next.
+enum PrecisionRangingFailure: Sendable, Equatable {
+    /// The user did not allow Nearby Interaction (`NIError.userDidNotAllow`). Retrying is
+    /// pointless until they change the setting.
+    case permissionDenied
+    /// Camera assistance cannot run (`NIError.invalidARConfiguration`, for example with camera
+    /// access denied). A session without camera assistance can still measure distance.
+    case cameraAssistanceUnavailable
+    /// Anything else; a fresh session may work.
+    case other
+}
+
 /// What the ranging radio reports.
 enum PrecisionRangingEvent: Sendable, Equatable {
     /// One update about the peer. `directionDegrees` follows `PrecisionReading.directionDegrees`.
@@ -29,7 +50,7 @@ enum PrecisionRangingEvent: Sendable, Equatable {
     /// The system allowed the session again; it was re-run with the same peer.
     case resumed
     /// The session is dead. Ranging again needs a fresh token exchange.
-    case invalidated
+    case invalidated(PrecisionRangingFailure)
 }
 
 /// The seam over the UWB radio, so the state machine runs in tests on macOS.
@@ -40,19 +61,22 @@ enum PrecisionRangingEvent: Sendable, Equatable {
 protocol PrecisionRanging: AnyObject, Sendable {
     var capabilities: PrecisionCapabilities { get }
 
-    /// Ends any current session, starts a fresh one and returns its discovery token,
-    /// archived for the peer. `nil` when the phone has no UWB or the session cannot be made.
-    func makeLocalToken() -> Data?
+    /// Ends any current session, starts a fresh one and returns its discovery token, archived
+    /// for the peer, with the session's generation. `nil` when the phone has no UWB or the
+    /// session cannot be made.
+    func makeLocalToken() -> PrecisionLocalToken?
 
     /// Runs the current session against the peer's archived token. Returns `false` when there
     /// is no session (call `makeLocalToken()` first) or the token does not decode.
     /// `cameraAssistance` is ignored on a phone that does not support it.
     func begin(peerToken: Data, cameraAssistance: Bool) -> Bool
 
-    /// Ends the current session, if any. No events follow for it.
+    /// Ends the current session, if any. No new events are produced for it, but events already
+    /// handed to the handler's queue may still arrive; their generation tells them apart.
     func stop()
 
-    func setHandler(_ handler: @escaping @Sendable (PrecisionRangingEvent) -> Void)
+    /// `handler` gets each event with the generation of the session that produced it.
+    func setHandler(_ handler: @escaping @Sendable (_ event: PrecisionRangingEvent, _ generation: UInt64) -> Void)
 }
 
 /// Converts Nearby Interaction directions to `PrecisionReading.directionDegrees`.
@@ -106,10 +130,10 @@ enum PrecisionGeometry {
 /// Ranging on a phone without UWB, and on macOS: every capability is `false`, no token.
 final class UnsupportedRanging: PrecisionRanging {
     var capabilities: PrecisionCapabilities { .none }
-    func makeLocalToken() -> Data? { nil }
+    func makeLocalToken() -> PrecisionLocalToken? { nil }
     func begin(peerToken: Data, cameraAssistance: Bool) -> Bool { false }
     func stop() {}
-    func setHandler(_ handler: @escaping @Sendable (PrecisionRangingEvent) -> Void) {}
+    func setHandler(_ handler: @escaping @Sendable (_ event: PrecisionRangingEvent, _ generation: UInt64) -> Void) {}
 }
 
 /// The ranging radio for this platform: Nearby Interaction on iOS, `UnsupportedRanging` elsewhere.
