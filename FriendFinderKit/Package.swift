@@ -68,3 +68,22 @@ let package = Package(
     ],
     cLanguageStandard: .c89
 )
+
+// Our own backend over HTTP (docs: HTTP API version 1). Depends on FriendFinderKit only.
+package.products.append(.library(name: "FriendFinderHTTP", targets: ["FriendFinderHTTP"]))
+package.targets += [
+    .target(
+        name: "FriendFinderHTTP",
+        dependencies: ["FriendFinderKit"],
+        swiftSettings: [
+            .enableExperimentalFeature("StrictConcurrency")
+        ]
+    ),
+    .testTarget(
+        name: "FriendFinderHTTPTests",
+        dependencies: ["FriendFinderHTTP"],
+        swiftSettings: [
+            .enableExperimentalFeature("StrictConcurrency")
+        ]
+    )
+]
