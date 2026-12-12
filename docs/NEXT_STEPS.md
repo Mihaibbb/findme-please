@@ -11,13 +11,15 @@ Două sesiuni lucrează în paralel din 12 dec 2026 seara. Ca să nu se calce:
 | Pas din „Ce a rămas” | Cine | Stare |
 | --- | --- | --- |
 | 1. Aglomerația în motor, backend-ul în aplicație | sesiunea inițială | gata, în `main` |
-| 2. Anunțurile și locurile în motor și în interfața publică | sesiunea inițială | în lucru |
+| 2. Anunțurile și locurile în motor și în interfața publică | sesiunea inițială; din 17:15 și a doua sesiune | în lucru; a doua sesiune lucrează pe ramura `step2-announcements-places`, neunită |
 | 3. Ecranele pentru utilizator | sesiunea inițială | în lucru |
 | 4. Ecranele pentru organizator | sesiunea inițială | în lucru |
-| 5. Problemele deschise | sesiunea inițială | în lucru, odată cu pașii 2 și 3 |
+| 5. Problemele deschise | sesiunea inițială; din 17:15 și a doua sesiune | în lucru; a doua sesiune are reparațiile hărții pe ramura `step5-map-fixes`, neunită |
 | 6. Găzduirea backend-ului | cine a preluat | gata: `https://findme-nibiru.duckdns.org`, pe mașina Oracle Cloud; verificat din afară pe 12 dec 2026 |
 | 7. Documente de adus la zi | cine a preluat | de început; `HANDOFF.md` și `TESTS_DEVICE.md` după ce pașii 2–4 ajung în `main` |
-| 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | de început: instalare pe al doilea și al treilea iPhone, apoi criteriile M1 și M2 |
+| 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | pașii de test se scriu acum în `TESTS_DEVICE.md`; testele le face proprietarul |
+
+**Atenție, suprapunere:** pe 12 dec 2026, la 17:12, proprietarul i-a cerut și sesiunii a doua („cine a preluat”) să lucreze la tot ce poate, inclusiv la pașii 2–5. A doua sesiune nu unește nimic din pașii 2–5 în `main` fără `git pull` și fără să verifice că sesiunea inițială nu a urcat deja același lucru; ce are gata stă pe ramurile din tabel, urcate pe GitHub. Sesiunea inițială: înainte să urci cod pentru pașii 2–5, uită-te la acele ramuri și întreabă proprietarul care variantă rămâne.
 
 Cine a preluat: nu începe pașii 2–5 cât timp tabelul îi arată „în lucru”. Fă `git pull` înainte de fiecare pas; tabelul se actualizează la fiecare push al sesiunii inițiale. Dacă un pas rămâne „în lucru” fără commit-uri noi în `main` mai mult de câteva ore, întreabă proprietarul înainte să-l preiei.
 
