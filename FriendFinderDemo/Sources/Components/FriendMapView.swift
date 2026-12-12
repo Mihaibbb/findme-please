@@ -117,6 +117,8 @@ struct FriendMapView: View {
     /// Cells to draw, already without the quiet ones; empty hides the layer.
     let crowdCells: [CrowdCellState]
     let selection: MapSelection?
+    /// The map turns with the phone's heading instead of keeping north up.
+    var headingUp = false
     let onSelect: (MapSelection?) -> Void
     @Binding var position: MapCameraPosition
     /// The person panned or zoomed.
@@ -155,6 +157,9 @@ struct FriendMapView: View {
                     if let mine = me.coordinate {
                         MeOverlay(proxy: proxy, camera: liveCamera, coordinate: Self.location(mine), heading: heading)
                     }
+                }
+                .overlay {
+                    HeadingUpDriver(heading: heading, isOn: headingUp, camera: liveCamera) { position = .camera($0) }
                 }
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
@@ -279,6 +284,46 @@ private final class LiveCamera {
     var camera: MapCamera?
 }
 
+/// Turns the camera with the phone's heading while heading-up is on, and back to north when it is
+/// turned off. Reads the heading itself, so a turn redraws this view alone and not the map.
+private struct HeadingUpDriver: View {
+    let heading: HeadingState
+    let isOn: Bool
+    let camera: LiveCamera
+    let apply: (MapCamera) -> Void
+
+    /// Smaller turns than this are not worth a camera update.
+    private static let tolerance = 2.0
+
+    var body: some View {
+        let degrees = heading.degrees
+        return Color.clear
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: degrees) { turn() }
+            .onChange(of: isOn) { turn() }
+    }
+
+    private func turn() {
+        guard let current = camera.camera else { return }
+        let target: Double
+        if isOn {
+            // Without a heading the map stays where it is; the button turns itself off.
+            guard let degrees = heading.degrees else { return }
+            target = degrees
+        } else {
+            target = 0
+        }
+        var difference = (target - current.heading).truncatingRemainder(dividingBy: 360)
+        if difference > 180 { difference -= 360 }
+        if difference < -180 { difference += 360 }
+        guard abs(difference) >= Self.tolerance else { return }
+        withAnimation(.linear(duration: 0.25)) {
+            apply(MapCamera(centerCoordinate: current.centerCoordinate, distance: current.distance, heading: target, pitch: current.pitch))
+        }
+    }
+}
+
 /// My marker, placed over the map where my coordinate is on screen.
 private struct MeOverlay: View {
     let proxy: MapProxy
@@ -291,7 +336,7 @@ private struct MeOverlay: View {
         _ = camera.camera
         return GeometryReader { _ in
             if let point = proxy.convert(coordinate, to: .local) {
-                MeMarker(heading: heading)
+                MeMarker(heading: heading, mapRotation: camera.camera?.heading ?? 0)
                     .position(point)
             }
         }
