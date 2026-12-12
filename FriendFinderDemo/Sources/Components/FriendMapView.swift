@@ -167,27 +167,8 @@ struct FriendMapView: View {
                 MapPolyline(coordinates: line.coordinates)
                     .stroke(line.color, style: StrokeStyle(lineWidth: 4, lineCap: .butt, dash: [10, 7]))
             }
-            ForEach(spots) { spot in
-                Annotation(spot.place.name, coordinate: Self.location(spot.place.coordinate), anchor: .center) {
-                    PlacePin(spot: spot, isSelected: selection == .place(spot.id), heading: heading)
-                }
-                .annotationTitles(.hidden)
-                .tag(MapSelection.place(spot.id))
-            }
-            ForEach(places.filter { $0.mapCoordinate != nil }) { place in
-                if let coordinate = place.mapCoordinate {
-                    if let accuracy = place.friend.accuracyMeters, accuracy > Self.accuracyCircleThreshold {
-                        MapCircle(center: Self.location(coordinate), radius: accuracy)
-                            .foregroundStyle(place.color.opacity(0.12))
-                            .stroke(place.color.opacity(0.45), lineWidth: 1)
-                    }
-                    Annotation(place.name, coordinate: Self.location(coordinate), anchor: .center) {
-                        FriendMarker(place: place, isSelected: selection == .friend(place.id), heading: heading)
-                    }
-                    .annotationTitles(.hidden)
-                    .tag(MapSelection.friend(place.id))
-                }
-            }
+            spotPins
+            friendMarkers
             if let mine = me.coordinate {
                 if let accuracy = me.accuracyMeters, accuracy > Self.accuracyCircleThreshold {
                     MapCircle(center: Self.location(mine), radius: accuracy)
@@ -204,6 +185,36 @@ struct FriendMapView: View {
         .onMapCameraChange(frequency: .continuous) { context in liveCamera.camera = context.camera }
         .onChange(of: position.positionedByUser) { _, byUser in
             if byUser { onUserMovedCamera() }
+        }
+    }
+
+    @MapContentBuilder
+    private var spotPins: some MapContent {
+        // Declared before the friends, so a pin never draws over a friend's disc.
+        ForEach(spots) { spot in
+            Annotation(spot.place.name, coordinate: Self.location(spot.place.coordinate), anchor: .center) {
+                PlacePin(spot: spot, isSelected: selection == .place(spot.id), heading: heading)
+            }
+            .annotationTitles(.hidden)
+            .tag(MapSelection.place(spot.id))
+        }
+    }
+
+    @MapContentBuilder
+    private var friendMarkers: some MapContent {
+        ForEach(places.filter { $0.mapCoordinate != nil }) { place in
+            if let coordinate = place.mapCoordinate {
+                if let accuracy = place.friend.accuracyMeters, accuracy > Self.accuracyCircleThreshold {
+                    MapCircle(center: Self.location(coordinate), radius: accuracy)
+                        .foregroundStyle(place.color.opacity(0.12))
+                        .stroke(place.color.opacity(0.45), lineWidth: 1)
+                }
+                Annotation(place.name, coordinate: Self.location(coordinate), anchor: .center) {
+                    FriendMarker(place: place, isSelected: selection == .friend(place.id), heading: heading)
+                }
+                .annotationTitles(.hidden)
+                .tag(MapSelection.friend(place.id))
+            }
         }
     }
 
