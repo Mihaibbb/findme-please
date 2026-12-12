@@ -59,6 +59,7 @@ struct RadarView: View {
                     ForEach(visibleSpots) { spot in
                         placePin(spot, radius: radius, center: center)
                     }
+                    ringLabels(radius: radius, center: center)
                     ForEach(plotted) { place in
                         friend(place, radius: radius, center: center)
                     }
@@ -109,7 +110,23 @@ struct RadarView: View {
                     .stroke(Color.secondary.opacity(ring == scale ? 0.6 : 0.3), lineWidth: ring == scale ? 2 : 1)
                     .frame(width: r * 2, height: r * 2)
                     .position(center)
-                // The label sits on the ring, a little east of south, where it rarely meets a friend.
+            }
+            Text(Strings.northMarker)
+                .font(.headline.weight(.heavy))
+                .foregroundStyle(.red)
+                .position(x: center.x, y: center.y - radius - 16)
+        }
+        // The ring distances sit close together on a small radar, so they stay small.
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    /// The ring distances, above the place pins so a pin never hides one, and below the friends. The
+    /// label sits on the ring, a little east of south, where it rarely meets a friend.
+    private func ringLabels(radius: CGFloat, center: CGPoint) -> some View {
+        ZStack {
+            ForEach(RadarGeometry.rings(scale: scale), id: \.self) { ring in
                 Text(Strings.ringLabel(meters: ring))
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
@@ -117,12 +134,8 @@ struct RadarView: View {
                     .background(Color(.systemBackground), in: Capsule())
                     .position(RadarGeometry.point(distance: ring, bearing: 160, scale: scale, radius: radius, center: center).point)
             }
-            Text(Strings.northMarker)
-                .font(.headline.weight(.heavy))
-                .foregroundStyle(.red)
-                .position(x: center.x, y: center.y - radius - 16)
         }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
@@ -174,21 +187,34 @@ struct RadarView: View {
         .position(spot.point)
     }
 
-    /// Every friend's name, and the selected place's, above all markers. The selected one last.
+    /// Every friend's name, and the selected place's, above all markers, kept by
+    /// `MarkerLabelLayout` off one another, off my dot, off the ring distances (the names win) and
+    /// off the place pins, and inside the radar's view.
     private func labels(radius: CGFloat, center: CGPoint) -> some View {
         let ordered = plotted.sorted { (selection == .friend($0.id) ? 1 : 0) < (selection == .friend($1.id) ? 1 : 0) }
-        return ZStack {
+        let ringSpots = RadarGeometry.rings(scale: scale).map { ring -> CGRect in
+            let spot = RadarGeometry.point(distance: ring, bearing: 160, scale: scale, radius: radius, center: center).point
+            let width = CGFloat(Strings.ringLabel(meters: ring).count) * 7 + 12
+            return CGRect(x: spot.x - width / 2, y: spot.y - 10, width: width, height: 20)
+        }
+        let pinRects = visibleSpots.compactMap { placeSpot -> CGRect? in
+            let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point
+            return CGRect(x: point.x - PlacePin.size / 2, y: point.y - PlacePin.size / 2, width: PlacePin.size, height: PlacePin.size)
+        }
+        return MarkerLabelLayout(
+            obstacles: [MarkerLabelLayout.meObstacle(at: center)] + ringSpots, softObstacles: pinRects
+        ) {
             ForEach(ordered) { place in
                 let point = spot(distance: place.distance ?? 0, bearing: place.bearing ?? 0, radius: radius, center: center).point
                 FriendNameLabel(place: place, isSelected: selection == .friend(place.id))
-                    .frame(width: 260, height: 80, alignment: .top)
-                    .position(x: point.x, y: point.y + FriendMarker.labelOffset + 40)
+                    .fixedSize()
+                    .labelAnchor(point, radius: FriendMarker.labelOffset + 3, isSelected: selection == .friend(place.id))
             }
             if case let .place(id) = selection, let placeSpot = visibleSpots.first(where: { $0.id == id }) {
                 let point = spot(distance: placeSpot.distance ?? 0, bearing: placeSpot.bearing ?? 0, radius: radius, center: center).point
                 PlaceNameLabel(spot: placeSpot)
-                    .frame(width: 260, height: 80, alignment: .top)
-                    .position(x: point.x, y: point.y + PlacePin.size * 0.6 + 4 + 40)
+                    .fixedSize()
+                    .labelAnchor(point, radius: PlacePin.size * 0.6, isSelected: true)
             }
         }
         .allowsHitTesting(false)

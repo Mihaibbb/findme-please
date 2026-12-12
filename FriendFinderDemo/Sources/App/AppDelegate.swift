@@ -46,6 +46,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ///   card counts as already shown.
 /// - `-FFDemoBanner urgent|info`: an announcement of that kind arrives 2 s after launch.
 /// - `-FFDemoAnnouncements YES`: opens the announcements list.
+/// - `-FFDemoNeverOnline YES`: the internet is never reported, as on a phone started with none; the
+///   app starts on the map and goes to the radar after 30 s.
+/// - `-FFDemoScene crowded`: five friends within 20 m of me, to check overlapping markers.
 /// - `-FFDemoNoVenue YES`: no backend: no crowd layer, places or announcements.
 struct DemoLaunch {
     var view: MapViewKind?
@@ -58,6 +61,8 @@ struct DemoLaunch {
     var banner: AnnouncementKind?
     var announcements = false
     var noVenue = false
+    var neverOnline = false
+    var crowded = false
 
     static func fromArguments(_ defaults: UserDefaults = .standard) -> DemoLaunch? {
         guard defaults.bool(forKey: "FFDemoData") else { return nil }
@@ -84,6 +89,8 @@ struct DemoLaunch {
         }
         launch.announcements = defaults.bool(forKey: "FFDemoAnnouncements")
         launch.noVenue = defaults.bool(forKey: "FFDemoNoVenue")
+        launch.neverOnline = defaults.bool(forKey: "FFDemoNeverOnline")
+        launch.crowded = defaults.string(forKey: "FFDemoScene") == "crowded"
         return launch
     }
 
@@ -95,9 +102,10 @@ struct DemoLaunch {
         defaults.set(true, forKey: "ff.permissionsCompleted")
         defaults.set(!consent, forKey: "ff.crowdConsentAsked")
         let noVenue = noVenue
+        let neverOnline = neverOnline
         // The third canned announcement would put a banner on every screenshot after 20 s.
-        let finder = DemoFriendFinder(name: "Mihai", inGroup: true, scene: .downtown, announcesAfter: nil) {
-            $0.internetReachable = true
+        let finder = DemoFriendFinder(name: "Mihai", inGroup: true, scene: crowded ? .crowded : .downtown, announcesAfter: nil) {
+            $0.internetReachable = !neverOnline
             $0.location = .always
             $0.nearbyPhoneCount = 14
             if noVenue {

@@ -368,7 +368,7 @@ enum Strings {
     static let announcementsEmpty = "Niciun anunț acum. Când organizatorul trimite unul, îl vezi aici și primești o notificare."
     static func announcementKind(_ kind: AnnouncementKind) -> String {
         switch kind {
-        case .information: "Informație"
+        case .information: "Informare"
         case .scheduleChange: "Schimbare de program"
         case .weather: "Vreme"
         case .urgent: "Urgent"

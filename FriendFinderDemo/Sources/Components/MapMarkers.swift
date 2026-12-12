@@ -57,6 +57,12 @@ struct FriendMarker: View {
                 .scaleEffect(isSelected ? 1.15 : 1)
                 .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
                 .opacity(freshness == .recent ? 0.6 : 1)
+                .background {
+                    // A faded disc still hides what is under it (a place pin, a ring label).
+                    if freshness == .recent {
+                        Circle().fill(Color(.systemBackground)).frame(width: Self.discSize, height: Self.discSize)
+                    }
+                }
                 .animation(.easeOut(duration: 0.2), value: isSelected)
                 .modifier(FriendAccessibility(place: place, heading: heading, now: now, isSelected: isSelected))
         }

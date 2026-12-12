@@ -142,7 +142,11 @@ struct FriendMapView: View {
                     }
                 }
                 .overlay {
-                    LabelOverlay(proxy: proxy, camera: liveCamera, labels: labels)
+                    LabelOverlay(
+                        proxy: proxy, camera: liveCamera, labels: labels,
+                        me: me.coordinate.map(Self.location),
+                        pins: spots.map { Self.location($0.place.coordinate) }
+                    )
                 }
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
@@ -163,27 +167,8 @@ struct FriendMapView: View {
                 MapPolyline(coordinates: line.coordinates)
                     .stroke(line.color, style: StrokeStyle(lineWidth: 4, lineCap: .butt, dash: [10, 7]))
             }
-            ForEach(spots) { spot in
-                Annotation(spot.place.name, coordinate: Self.location(spot.place.coordinate), anchor: .center) {
-                    PlacePin(spot: spot, isSelected: selection == .place(spot.id), heading: heading)
-                }
-                .annotationTitles(.hidden)
-                .tag(MapSelection.place(spot.id))
-            }
-            ForEach(places.filter { $0.mapCoordinate != nil }) { place in
-                if let coordinate = place.mapCoordinate {
-                    if let accuracy = place.friend.accuracyMeters, accuracy > Self.accuracyCircleThreshold {
-                        MapCircle(center: Self.location(coordinate), radius: accuracy)
-                            .foregroundStyle(place.color.opacity(0.12))
-                            .stroke(place.color.opacity(0.45), lineWidth: 1)
-                    }
-                    Annotation(place.name, coordinate: Self.location(coordinate), anchor: .center) {
-                        FriendMarker(place: place, isSelected: selection == .friend(place.id), heading: heading)
-                    }
-                    .annotationTitles(.hidden)
-                    .tag(MapSelection.friend(place.id))
-                }
-            }
+            spotPins
+            friendMarkers
             if let mine = me.coordinate {
                 if let accuracy = me.accuracyMeters, accuracy > Self.accuracyCircleThreshold {
                     MapCircle(center: Self.location(mine), radius: accuracy)
@@ -203,18 +188,50 @@ struct FriendMapView: View {
         }
     }
 
+    @MapContentBuilder
+    private var spotPins: some MapContent {
+        // Declared before the friends, so a pin never draws over a friend's disc.
+        ForEach(spots) { spot in
+            Annotation(spot.place.name, coordinate: Self.location(spot.place.coordinate), anchor: .center) {
+                PlacePin(spot: spot, isSelected: selection == .place(spot.id), heading: heading)
+            }
+            .annotationTitles(.hidden)
+            .tag(MapSelection.place(spot.id))
+        }
+    }
+
+    @MapContentBuilder
+    private var friendMarkers: some MapContent {
+        ForEach(places.filter { $0.mapCoordinate != nil }) { place in
+            if let coordinate = place.mapCoordinate {
+                if let accuracy = place.friend.accuracyMeters, accuracy > Self.accuracyCircleThreshold {
+                    MapCircle(center: Self.location(coordinate), radius: accuracy)
+                        .foregroundStyle(place.color.opacity(0.12))
+                        .stroke(place.color.opacity(0.45), lineWidth: 1)
+                }
+                Annotation(place.name, coordinate: Self.location(coordinate), anchor: .center) {
+                    FriendMarker(place: place, isSelected: selection == .friend(place.id), heading: heading)
+                }
+                .annotationTitles(.hidden)
+                .tag(MapSelection.friend(place.id))
+            }
+        }
+    }
+
     /// Every friend's name, and the selected place's, for the label layer.
     private var labels: [MapLabel] {
         var result = places.compactMap { place -> MapLabel? in
             guard let coordinate = place.mapCoordinate else { return nil }
             return MapLabel(
-                id: .friend(place.id), coordinate: Self.location(coordinate), offset: FriendMarker.labelOffset,
+                id: .friend(place.id), coordinate: Self.location(coordinate), radius: FriendMarker.labelOffset + 3,
+                isSelected: selection == .friend(place.id),
                 content: AnyView(FriendNameLabel(place: place, isSelected: selection == .friend(place.id)))
             )
         }
         if case let .place(id) = selection, let spot = spots.first(where: { $0.id == id }) {
             result.append(MapLabel(
-                id: .place(id), coordinate: Self.location(spot.place.coordinate), offset: PlacePin.size * 0.6 + 4,
+                id: .place(id), coordinate: Self.location(spot.place.coordinate), radius: PlacePin.size * 0.6,
+                isSelected: true,
                 content: AnyView(PlaceNameLabel(spot: spot))
             ))
         }
@@ -265,30 +282,39 @@ private struct MeOverlay: View {
     }
 }
 
-/// A name drawn under a marker, in the label layer.
+/// A name for a marker, in the label layer.
 private struct MapLabel: Identifiable {
     let id: MapSelection
     let coordinate: CLLocationCoordinate2D
-    /// From the marker's centre to the top of the label, in points.
-    let offset: CGFloat
+    /// The radius the marker takes, halo included; the label goes outside it.
+    let radius: CGFloat
+    var isSelected = false
     let content: AnyView
 }
 
-/// The names, over the map and over my dot, each under its marker.
+/// The names, over the map and over my dot, each by its marker. `MarkerLabelLayout` keeps them
+/// off one another, off my dot and the place pins, and inside the part of the map that the bars,
+/// the card and the panel leave free (this overlay's own area); a marker outside it has no name.
 private struct LabelOverlay: View {
     let proxy: MapProxy
     let camera: LiveCamera
     let labels: [MapLabel]
+    let me: CLLocationCoordinate2D?
+    let pins: [CLLocationCoordinate2D]
 
     var body: some View {
         _ = camera.camera
-        return GeometryReader { _ in
+        let mePoint = me.flatMap { proxy.convert($0, to: .local) }
+        let pinRects = pins.compactMap { proxy.convert($0, to: .local) }.map {
+            CGRect(x: $0.x - PlacePin.size / 2, y: $0.y - PlacePin.size / 2, width: PlacePin.size, height: PlacePin.size)
+        }
+        return MarkerLabelLayout(
+            obstacles: mePoint.map { [MarkerLabelLayout.meObstacle(at: $0)] } ?? [],
+            softObstacles: pinRects
+        ) {
             ForEach(labels) { label in
                 if let point = proxy.convert(label.coordinate, to: .local) {
-                    label.content
-                        // The label's top edge sits `offset` below the marker's centre.
-                        .frame(width: 260, height: 80, alignment: .top)
-                        .position(x: point.x, y: point.y + label.offset + 40)
+                    label.content.fixedSize().labelAnchor(point, radius: label.radius, isSelected: label.isSelected)
                 }
             }
         }
