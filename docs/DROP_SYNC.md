@@ -35,7 +35,7 @@ Pagina de setări (Profil) pune `DropSyncSettingsRows()` sau `DropSyncSettingsSe
 
 - **Nu poate aprinde telefoane.** Fiecare drop e semnat; cheia organizatorului nu pleacă de pe telefonul lui.
 - **Nu poate repeta un drop vechi:** se refuză ce vine cu peste 1 s după `fireAt`, ce are același ID, ce e lângă alt drop (sub 3 s) și ce depășește 16 drop-uri ținute.
-- **Poate folosi un permis de DJ prins** (fotografiat sau copiat) până expiră (cel mult 2 ore implicit). Nu poate fi retras. Poate porni drop-uri, nu mai des de o dată la 3 s, nu cu strobe.
+- **Poate folosi un permis de DJ prins** (fotografiat sau copiat) până expiră (cel mult 2 ore implicit). Nu poate fi retras. Poate porni drop-uri, nu mai des de o dată la 3 s, nu cu strobe, cel mult 4 ținute pe permis și cel mult 10 minute înainte (decizia 77). Nu poate bloca drop-urile organizatorului: acestea au prioritate și scot drop-urile cu permis dacă e plin sau prea aproape.
 - **Poate mișca ceasul unui telefon cu cel mult 2 s** dacă acel telefon n-are decât vecini atacatori (cadrele de ceas nu sunt semnate). Telefonul se aprinde atunci cu cel mult 2 s alături de ceilalți; nu pierde drop-ul cât avansul e de 4 s sau mai mult. Cu vecini cinstiți în majoritate, nu se mișcă.
 - **Poate obosi bateria** trimițând cereri de ceas: răspunsurile sunt limitate la 30 pe secundă și nu pornesc nicio rundă proprie.
 - **Poate bruia** radioul. Atunci nimic din rețea nu merge, nici drop-urile.

@@ -20,10 +20,10 @@ import Testing
 ///    claiming the organizer, never a pass.
 /// 5. A DJ key with no pass: its drops wait, and are never shown.
 /// 6. DJ-signed drop: signature verified against the pass key.
-/// 7. `fireAt` bounds: not later than 1 s after `fireAt`; not more than 3600 s + 120 s ahead;
+/// 7. `fireAt` bounds: not later than 1 s after `fireAt`; not more than 3600 s + 120 s ahead (600 s + 120 s for a pass-signed drop);
 ///    `sentAt` not more than 120 s ahead.
 /// 8. Replay: a drop ID already held, a drop already over.
-/// 9. Gap of 3 s between drops; at most 16 held; so the light never changes faster than 1 Hz.
+/// 9. Gap of 3 s between drops; at most 16 held (pass drops: 4 per pass, 12 in all, organizer drops first: DropPassCapsTests); so the light never changes faster than 1 Hz.
 /// 10. Another organizer key, or none configured: nothing verifies.
 /// 11. A clock frame with ttl above 0 is neither answered nor relayed.
 @Suite struct DropRulesTests {
@@ -154,12 +154,13 @@ import Testing
 
     @Test func aPassOnlyCoversItsWindow() throws {
         let dj = DJ()
-        let pass = try dj.pass(from: 100, until: 1000)
+        // Pass drops may be scheduled 600 s (+ 120 s tolerance) ahead at most (DECISIONS 76).
+        let pass = try dj.pass(from: 100, until: 600)
         let cases: [(fireIn: TimeInterval, accepted: Bool)] = [
-            (500, true),
-            (1000 - 5, true),
-            (1000 + 5, false), // after validUntil
-            (1500, false),
+            (300, true),
+            (600 - 5, true),
+            (600 + 5, false), // after validUntil
+            (900, false),
         ]
         for (fireIn, accepted) in cases {
             let phone = Phone()
@@ -168,12 +169,12 @@ import Testing
             #expect(Self.shown(phone) == (accepted ? 1 : 0), "fireIn \(fireIn)")
         }
         // The lower edge, with a pass that starts later: fireAt before validFrom - 120 s is refused.
-        let late = try dj.pass(from: 1000, until: 2000)
+        let late = try dj.pass(from: 500, until: 700)
         let phone = Phone()
         Self.deliver(late, as: .dropPass, to: phone)
-        Self.deliver(try dj.drop(fireIn: 700), as: .drop, to: phone)
+        Self.deliver(try dj.drop(fireIn: 300), as: .drop, to: phone)
         #expect(Self.shown(phone) == 0)
-        Self.deliver(try dj.drop(fireIn: 900), as: .drop, to: phone)
+        Self.deliver(try dj.drop(fireIn: 450), as: .drop, to: phone)
         #expect(Self.shown(phone) == 1)
     }
 
@@ -194,7 +195,7 @@ import Testing
         // An older, shorter pass of the same key (signed by the organizer once) comes later.
         Self.deliver(try dj.pass(from: 0, until: 600), as: .dropPass, to: phone)
         #expect(phone.hub.counters.passesAccepted == 1)
-        Self.deliver(try dj.drop(fireIn: 3000), as: .drop, to: phone)
+        Self.deliver(try dj.drop(fireIn: 500), as: .drop, to: phone)
         #expect(Self.shown(phone) == 1)
     }
 

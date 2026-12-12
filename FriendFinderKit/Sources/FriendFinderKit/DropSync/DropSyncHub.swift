@@ -72,6 +72,13 @@ final class DropSyncHub: @unchecked Sendable {
     static let maxHeld = 16
     static let maxPasses = 32
     static let maxPending = 16
+    /// Drops held at once that one DJ pass signed.
+    static let maxHeldPerPass = 4
+    /// Drops held at once that any passes signed, together: the rest of `maxHeld` is for the organizer.
+    static let maxHeldViaPasses = 12
+    /// A pass-signed drop may be scheduled this far ahead at most; organizer drops keep
+    /// `DropRules.maximumLead`.
+    static let maxPassLead: TimeInterval = 600
     /// Per link, the most drops and passes this phone offers (or heard from it) in all: the
     /// catch-up on link-up can never grow past this, however often a link comes and goes.
     static let maxContentPerLink = 24
@@ -473,7 +480,8 @@ final class DropSyncHub: @unchecked Sendable {
     private func evaluate(_ envelope: DropEnvelope, now: Date) -> Outcome {
         if held[envelope.id] != nil { return .duplicate }
         if now > envelope.fireAt.addingTimeInterval(DropRules.lateGrace) { return .late }
-        let horizon = now.addingTimeInterval(DropRules.maximumLead + DropCodec.clockTolerance)
+        let lead = envelope.signer == .organizer ? DropRules.maximumLead : Self.maxPassLead
+        let horizon = now.addingTimeInterval(lead + DropCodec.clockTolerance)
         if envelope.fireAt > horizon || envelope.sentAt > now.addingTimeInterval(DropCodec.clockTolerance) {
             return .tooEarly
         }
@@ -505,13 +513,31 @@ final class DropSyncHub: @unchecked Sendable {
 
         pruneHeld(now: now)
         let gap = DropRules.minimumGap
-        for other in held.values {
+        let conflicts = held.values.filter { other in
             let clear = envelope.fireAt >= other.drop.endsAt.addingTimeInterval(gap)
                 || envelope.endsAt.addingTimeInterval(gap) <= other.drop.fireAt
-            if !clear { return .tooClose }
+            return !clear
         }
-        guard held.count < Self.maxHeld else { return .full }
-
+        var evicted = Set(conflicts.map(\.drop.id))
+        if envelope.signer == .organizer {
+            // The organizer comes first: it gives way to no pass-signed drop, only to another
+            // organizer drop (a clash with one refuses it, and nothing is evicted).
+            if conflicts.contains(where: { $0.passKeyID == nil }) { return .tooClose }
+            if held.count - evicted.count >= Self.maxHeld {
+                let farthest = held.values
+                    .filter { $0.passKeyID != nil && !evicted.contains($0.drop.id) }
+                    .max { $0.drop.fireAt < $1.drop.fireAt }
+                guard let farthest else { return .full }
+                evicted.insert(farthest.drop.id)
+            }
+        } else {
+            if !conflicts.isEmpty { return .tooClose }
+            let viaPasses = held.values.filter { $0.passKeyID != nil }
+            guard viaPasses.count < Self.maxHeldViaPasses,
+                  viaPasses.filter({ $0.passKeyID == envelope.keyID }).count < Self.maxHeldPerPass,
+                  held.count < Self.maxHeld else { return .full }
+        }
+        for id in evicted { held.removeValue(forKey: id) }
         held[envelope.id] = Held(
             drop: envelope.drop(signer: signer), raw: envelope.rawValue, pass: passRaw,
             passKeyID: passRaw == nil ? nil : envelope.keyID
