@@ -1,6 +1,8 @@
 // HTTP request handling for API version 1. No request is ever logged.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { AnnouncementError, MAX_PARTS, verifyAnnouncement } from './organizer.js';
+import { PLACE_ID_RE, validatePlace } from './placeStore.js';
 
 const TAG_RE = /^[0-9a-f]{16}$/;
 const TOKEN_RE = /^[0-9a-f]{32}$/;
@@ -8,6 +10,7 @@ const CELL_RE = /^(-?[0-9]{1,7}):(-?[0-9]{1,8})$/;
 const INT_RE = /^-?[0-9]{1,9}$/;
 const SINCE_RE = /^[0-9]{1,15}$/;
 const PACKETS_PATH_RE = /^\/v1\/groups\/([^/]*)\/packets$/;
+const PLACE_PATH_RE = /^\/v1\/places\/([^/]*)$/;
 
 const MAX_PACKET_BYTES = 256;
 const MAX_REPORTS_BODY_BYTES = 16 * 1024;
@@ -15,6 +18,8 @@ const MAX_REPORTS = 50;
 const MAX_RADIUS = 40;
 const DEFAULT_LOOKBACK_MS = 600_000;
 const WINDOW_SECONDS = 180;
+const MAX_ANNOUNCEMENT_BODY_BYTES = 4 * 1024;
+const MAX_PLACE_BODY_BYTES = 16 * 1024;
 
 class HttpError extends Error {
   constructor(status, word, headers) {
@@ -89,8 +94,108 @@ function readBody(req, limit, timeoutMs) {
   });
 }
 
-export function createHandler({ config, packets, crowd, limiter, now }) {
+async function readJson(req, limit, timeoutMs) {
+  const body = await readBody(req, limit, timeoutMs);
+  try {
+    return JSON.parse(body.toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'json');
+  }
+}
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function createHandler({
+  config,
+  packets,
+  crowd,
+  limiter,
+  announcements,
+  places,
+  history,
+  organizerKey,
+  persist = () => {},
+  now,
+}) {
   const keyDigest = config.apiKey ? digest(config.apiKey) : null;
+  const organizerDigest = config.organizerToken ? digest(config.organizerToken) : null;
+
+  function requireAnnouncements() {
+    if (!organizerKey) throw new HttpError(503, 'disabled');
+  }
+
+  // Organizer-only routes need both the public key and the token configured,
+  // and the request must carry the token. Compared as SHA-256 digests in
+  // constant time, so neither the length nor a prefix leaks.
+  function requireOrganizer(req) {
+    if (!organizerKey || !organizerDigest) throw new HttpError(503, 'disabled');
+    const given = req.headers['x-ff-organizer'];
+    if (typeof given !== 'string' || !timingSafeEqual(digest(given), organizerDigest)) {
+      throw new HttpError(403, 'forbidden');
+    }
+  }
+
+  function getAnnouncements(res) {
+    const list = announcements.list();
+    send(res, 200, {
+      now: now(),
+      announcements: list.map((a) => ({ id: a.id, parts: a.parts.map((b) => b.toString('base64')) })),
+    });
+  }
+
+  async function postAnnouncement(req, res) {
+    const doc = await readJson(req, MAX_ANNOUNCEMENT_BODY_BYTES, config.bodyTimeoutMs);
+    if (!isObject(doc) || !Array.isArray(doc.parts)) throw new HttpError(400, 'parts');
+    if (doc.parts.length > MAX_PARTS) throw new HttpError(400, 'too_many_parts');
+    let verified;
+    try {
+      verified = verifyAnnouncement(doc.parts, organizerKey, now());
+    } catch (err) {
+      if (err instanceof AnnouncementError) throw new HttpError(err.status, err.word);
+      throw err;
+    }
+    if (announcements.add(verified)) persist();
+    send(res, 204);
+  }
+
+  function getPlaces(res) {
+    crowd.sweep();
+    send(res, 200, { now: now(), total: crowd.tokenCount, places: places.withCounts(config.minCount) });
+  }
+
+  async function putPlace(req, res, id) {
+    const doc = await readJson(req, MAX_PLACE_BODY_BYTES, config.bodyTimeoutMs);
+    const place = validatePlace(doc, (word) => {
+      throw new HttpError(400, word);
+    });
+    if (!places.put(id, place)) throw new HttpError(409, 'too_many_places');
+    persist();
+    send(res, 204);
+  }
+
+  function deletePlace(res, id) {
+    if (places.delete(id)) persist();
+    send(res, 204);
+  }
+
+  function getStats(res) {
+    history.tick();
+    packets.sweep();
+    crowd.sweep();
+    send(res, 200, {
+      now: now(),
+      activeTokens: crowd.tokenCount,
+      occupiedCells: crowd.cells.size,
+      // Packets live 600 s, so every stored tag had a packet in the last 600 s.
+      activeGroups: packets.tagCount,
+      storedPackets: packets.packetCount,
+      places: places.size,
+      announcements: announcements.list().length,
+      history: history.list(),
+    });
+  }
 
   function clientAddress(req) {
     if (config.trustProxy) {
@@ -215,6 +320,34 @@ export function createHandler({ config, packets, crowd, limiter, now }) {
     if (path === '/v1/crowd/cells') {
       allow(req, 'GET');
       getCells(res, url);
+      return;
+    }
+    if (path === '/v1/announcements') {
+      allow(req, 'GET', 'POST');
+      requireAnnouncements();
+      if (req.method === 'POST') await postAnnouncement(req, res);
+      else getAnnouncements(res);
+      return;
+    }
+    if (path === '/v1/places') {
+      allow(req, 'GET');
+      getPlaces(res);
+      return;
+    }
+    const placeMatch = PLACE_PATH_RE.exec(path);
+    if (placeMatch) {
+      allow(req, 'PUT', 'DELETE');
+      requireOrganizer(req);
+      const id = placeMatch[1];
+      if (!PLACE_ID_RE.test(id)) throw new HttpError(400, 'id');
+      if (req.method === 'PUT') await putPlace(req, res, id);
+      else deletePlace(res, id);
+      return;
+    }
+    if (path === '/v1/stats') {
+      allow(req, 'GET');
+      requireOrganizer(req);
+      getStats(res);
       return;
     }
     throw new HttpError(404, 'not_found');

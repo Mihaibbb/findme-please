@@ -53,6 +53,12 @@ export class PacketStore {
     return this.tags.size;
   }
 
+  get packetCount() {
+    let n = 0;
+    for (const list of this.tags.values()) n += list.length;
+    return n;
+  }
+
   #prune(tag, list, cutoff) {
     let drop = 0;
     while (drop < list.length && list[drop].t < cutoff) drop++;

@@ -7,6 +7,7 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --chown=node:node package.json server.js ./
 COPY --chown=node:node src ./src
+COPY --chown=node:node tools ./tools
 
 # The official image ships an unprivileged "node" user.
 USER node

@@ -9,6 +9,11 @@ function intFrom(value, fallback, min, max) {
   return n;
 }
 
+function hex64From(value) {
+  const v = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return /^[0-9a-f]{64}$/.test(v) ? v : '';
+}
+
 function numberFrom(value, fallback, min, max) {
   if (value === undefined || value === '') return fallback;
   const n = Number(value);
@@ -26,6 +31,9 @@ export const DEFAULTS = Object.freeze({
   rateBurst: 60,
   headersTimeoutMs: 10_000,
   bodyTimeoutMs: 10_000,
+  organizerPubkey: '',
+  organizerToken: '',
+  dataFile: '',
 });
 
 export function loadConfig(env = process.env) {
@@ -39,5 +47,8 @@ export function loadConfig(env = process.env) {
     rateBurst: numberFrom(env.FF_RATE_BURST, DEFAULTS.rateBurst, 1, 1_000_000),
     headersTimeoutMs: DEFAULTS.headersTimeoutMs,
     bodyTimeoutMs: DEFAULTS.bodyTimeoutMs,
+    organizerPubkey: hex64From(env.FF_ORGANIZER_PUBKEY),
+    organizerToken: hex64From(env.FF_ORGANIZER_TOKEN),
+    dataFile: env.FF_DATA_FILE && env.FF_DATA_FILE.trim() ? env.FF_DATA_FILE.trim() : '',
   };
 }

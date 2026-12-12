@@ -31,7 +31,9 @@ try {
   const port = await app.listen(config.port, config.host);
   console.log(
     `friendfinder backend listening on port ${port}; ` +
-      `api key ${config.apiKey ? 'on' : 'off'}; trust proxy ${config.trustProxy ? 'on' : 'off'}`,
+      `api key ${config.apiKey ? 'on' : 'off'}; trust proxy ${config.trustProxy ? 'on' : 'off'}; ` +
+      `organizer ${app.organizerEnabled ? (config.organizerToken ? 'on' : 'announcements only') : 'off'}; ` +
+      `data file ${config.dataFile ? 'on' : 'off'}`,
   );
 } catch (err) {
   console.error(`could not start: ${err?.code ?? err?.constructor?.name ?? 'Error'}`);

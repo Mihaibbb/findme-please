@@ -5,6 +5,11 @@ import { DEFAULTS } from './config.js';
 import { PacketStore } from './packetStore.js';
 import { CrowdStore } from './crowdStore.js';
 import { RateLimiter } from './rateLimiter.js';
+import { AnnouncementStore } from './announcementStore.js';
+import { PlaceStore } from './placeStore.js';
+import { History } from './history.js';
+import { DataFile } from './dataFile.js';
+import { publicKeyFromHex } from './organizer.js';
 import { createHandler } from './router.js';
 
 const SWEEP_INTERVAL_MS = 5_000;
@@ -16,6 +21,28 @@ export function createApp(options = {}) {
   const packets = new PacketStore({ now });
   const crowd = new CrowdStore({ now });
   const limiter = new RateLimiter({ now, ratePerSec: config.ratePerSec, burst: config.rateBurst });
+  const announcements = new AnnouncementStore({ now });
+  const places = new PlaceStore({ crowd });
+  const history = new History({
+    now,
+    read: () => {
+      crowd.sweep();
+      return crowd.tokenCount;
+    },
+  });
+  const organizerKey = publicKeyFromHex(config.organizerPubkey);
+
+  // Places and unexpired announcements survive a restart when a data file
+  // is configured.
+  const dataFile = config.dataFile ? new DataFile({ file: config.dataFile, log: options.log ?? console.log }) : null;
+  if (dataFile) {
+    const saved = dataFile.load({ publicKey: organizerKey, nowMs: now() });
+    for (const p of saved.places) places.put(p.id, p);
+    for (const a of saved.announcements) announcements.add(a);
+  }
+  function persist() {
+    if (dataFile) dataFile.save({ places: places.all(), announcements: announcements.list() });
+  }
 
   const server = http.createServer(
     {
@@ -24,7 +51,7 @@ export function createApp(options = {}) {
       connectionsCheckingInterval: Math.min(1_000, config.headersTimeoutMs),
       maxHeaderSize: 16 * 1024,
     },
-    createHandler({ config, packets, crowd, limiter, now }),
+    createHandler({ config, packets, crowd, limiter, announcements, places, history, organizerKey, persist, now }),
   );
   server.keepAliveTimeout = 5_000;
   server.on('clientError', (err, socket) => {
@@ -43,6 +70,8 @@ export function createApp(options = {}) {
     packets.sweep();
     crowd.sweep();
     limiter.sweep();
+    announcements.sweep();
+    history.tick();
   }
 
   let timer = null;
@@ -53,6 +82,10 @@ export function createApp(options = {}) {
     packets,
     crowd,
     limiter,
+    announcements,
+    places,
+    history,
+    organizerEnabled: organizerKey !== null,
     sweep,
     listen(port = config.port, host = config.host) {
       return new Promise((resolve, reject) => {
@@ -60,6 +93,7 @@ export function createApp(options = {}) {
         server.listen(port, host, () => {
           server.off('error', reject);
           if (!timer) {
+            history.tick();
             timer = setInterval(sweep, SWEEP_INTERVAL_MS);
             timer.unref();
           }
