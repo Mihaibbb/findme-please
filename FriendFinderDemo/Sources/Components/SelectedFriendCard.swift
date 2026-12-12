@@ -41,6 +41,7 @@ struct SelectedFriendCard: View {
                     closeButton
                 }
             }
+            SeekStatusLine(center: model.seeks, friend: friend.id, name: place.name)
             actions
         }
         .padding(compact ? 12 : 16)

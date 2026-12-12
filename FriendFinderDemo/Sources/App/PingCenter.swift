@@ -63,6 +63,8 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     /// Set by the model: opens the announcements list. This class is the one notification
     /// delegate of the app, so it routes the taps on announcement notifications too.
     @ObservationIgnored var openAnnouncements: () -> Void = {}
+    /// Set by the model: a tap on a seek notification tells the seeker the notice was seen.
+    @ObservationIgnored var acknowledgeSeek: (FriendID) -> Void = { _ in }
 
     @ObservationIgnored private let finder: any FriendFinder
     @ObservationIgnored private let defaults: UserDefaults
@@ -193,13 +195,19 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func deliverNotification(friend: FriendID, name: String) {
+        deliver(title: Strings.pingBannerTitle(name: name), body: Strings.pingNotificationBody, friend: friend)
+    }
+
+    /// A local notification that opens `friend`'s compass when tapped. `extra` goes into the
+    /// notification's user info (for example, the mark of a seek notification).
+    func deliver(title: String, body: String, friend: FriendID, extra: [String: String] = [:]) {
         guard !isInPreview else { return }
         let content = UNMutableNotificationContent()
-        content.title = Strings.pingBannerTitle(name: name)
-        content.body = Strings.pingNotificationBody
+        content.title = title
+        content.body = body
         content.sound = .default
         content.threadIdentifier = friend.description
-        content.userInfo = [Self.friendIDKey: friend.description]
+        content.userInfo = extra.merging([Self.friendIDKey: friend.description]) { $1 }
         let request = UNNotificationRequest(
             identifier: Self.pingIdentifierPrefix + UUID().uuidString, content: content, trigger: nil
         )
@@ -283,7 +291,12 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
             Task { @MainActor in self.openAnnouncements() }
         } else if let text, let raw = UInt64(text, radix: 16) {
             let friend = FriendID(rawValue: raw)
-            Task { @MainActor in self.openFriend(friend) }
+            let isSeek = info[SeekCenter.notificationKey] != nil
+            Task { @MainActor in
+                // Opening the app from a seek notification counts as seeing it.
+                if isSeek { self.acknowledgeSeek(friend) }
+                self.openFriend(friend)
+            }
         }
         completionHandler()
     }

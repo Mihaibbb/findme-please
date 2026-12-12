@@ -19,6 +19,7 @@ struct RootView: View {
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
                 pingBanner
+                SeekBannerSlot(model: model)
                 // At the top, so it does not cover the friends panel at the bottom of the map.
                 noticeToast
             }

@@ -166,6 +166,8 @@ final class AppModel {
     @ObservationIgnored let pings: PingCenter
     /// Organizer announcements: banner, notification, list.
     @ObservationIgnored let announcements: AnnouncementCenter
+    /// "Te caută" and "a văzut": the search this person makes and the searches for them.
+    @ObservationIgnored let seeks: SeekCenter
     /// My heading, observed only by the views that draw a direction.
     @ObservationIgnored let heading = HeadingState()
     @ObservationIgnored let finder: any FriendFinder
@@ -190,6 +192,7 @@ final class AppModel {
         crowdConsentAsked = defaults.bool(forKey: Self.crowdConsentAskedKey)
         pings = PingCenter(finder: finder, defaults: defaults)
         announcements = AnnouncementCenter(finder: finder, defaults: defaults)
+        seeks = SeekCenter(finder: finder, defaults: defaults)
         if permissionsCompleted {
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(2))
@@ -226,6 +229,7 @@ final class AppModel {
         pings.openFriend = { [weak self] id in self?.openCompass(id) }
         pings.openAnnouncements = { [weak self] in self?.openAnnouncements() }
         announcements.isAvailable = { [weak self] in self?.status.announcementsAvailable ?? false }
+        wireSeeks()
     }
 
     /// What the main screen shows: the person's choice once they made one, otherwise the map,
