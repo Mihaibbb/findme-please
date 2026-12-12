@@ -39,13 +39,22 @@ enum MeshFrameType: UInt8, Sendable, CaseIterable {
     case ping = 0x12
     /// One signed organizer announcement part (WIRE_FORMAT §2 and §11). No group tag.
     case announcement = 0x30
+    /// One signed Drop Sync drop (WIRE_FORMAT §14). No group tag.
+    case drop = 0x31
+    /// One DJ pass signed by the organizer (WIRE_FORMAT §14). No group tag.
+    case dropPass = 0x32
 
     /// Frames whose payload starts with a `GroupTag` followed by a sealed box.
     var isGroupFrame: Bool {
         switch self {
         case .position, .profile, .ping: return true
-        case .hello, .announcement: return false
+        case .hello, .announcement, .drop, .dropPass: return false
         }
+    }
+
+    /// Drop Sync frames: handled by `DropSyncHub`, relayed with priority.
+    var isDropSync: Bool {
+        self == .drop || self == .dropPass
     }
 }
 

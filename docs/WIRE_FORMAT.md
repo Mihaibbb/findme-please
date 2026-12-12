@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 47). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 47); section 14 describes Drop Sync (DECISIONS 57). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -31,6 +31,8 @@ Header size: 22. Maximum frame size for any type: **180** (enforced by a unit te
 | `0x12` | `ping` | `GroupTag` + sealed box | 75 | Yes |
 | `0x14` | `meetingPoint` | `GroupTag` + sealed box (section 13) | 85–117 | Yes |
 | `0x30` | `announcement` | one signed announcement part (section 11), no `GroupTag` | 104–180 | Yes, unless the same part was already seen (rule 4a) |
+| `0x31` | `drop` | one signed drop (section 14), no `GroupTag` | 127–167 | Yes, unless the same drop was already seen (section 14) |
+| `0x32` | `dropPass` | one DJ pass signed by the organizer (section 14), no `GroupTag` | 128–152 | Yes, unless the same pass was already seen (section 14) |
 
 Group payload layout (`0x10`–`0x12`, `0x14`):
 
@@ -308,3 +310,53 @@ The same member clearing it one millisecond later:
 ```
 01 0102030405060708 000001a26a1fd27c 01 00000000 00000000 00
 ```
+
+## 14. Drop Sync
+
+At a moment chosen by the organizer or by a DJ the organizer allowed, every phone lights up together: full-screen colour, torch, a vibration (DECISIONS 57). Two frame types, neither with a `GroupTag`, neither encrypted, neither ever published or bridged to the internet: anyone may read a drop, and only the organizer or a DJ holding a pass can sign one. A phone of an older build drops both types as unknown and does not relay them.
+
+| Type | Name | Payload | Frame size | Relayed |
+| --- | --- | --- | --- | --- |
+| `0x31` | `drop` | one signed drop | 127–167 | Yes, unless the same drop was already seen (content key, as rule 4a) |
+| `0x32` | `dropPass` | one DJ pass, signed by the organizer | 128–152 | Yes, unless the same pass was already seen (content key, as rule 4a) |
+
+Both are relayed like any accepted frame (rules 1 to 4), whether or not the relaying phone can verify them, with the TTL headroom Bitchat gives urgent posts. Their content keys are built as in rule 4a, with the marker types `0xB1` (drop) and `0xB2` (pass) instead of `0xB0`.
+
+### Drop (`0x31`), 105–145 bytes
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 8 | `dropID` | Random. |
+| 9 | 8 | `sentAt` | Milliseconds since Unix epoch, signing phone's clock. |
+| 17 | 8 | `fireAt` | Milliseconds since Unix epoch, signing phone's clock: when to light up. |
+| 25 | 2 | `durationMillis` | 1000–30000. |
+| 27 | 3 | `red`, `green`, `blue` | sRGB. |
+| 30 | 1 | `effect` | 0 solid colour, 1 slow fade. Nothing else: there is no blink. |
+| 31 | 1 | `signer` | 0 organizer key, 1 DJ key from a pass. |
+| 32 | 8 | `keyID` | Signer 1: the first 8 bytes of the DJ public key. Signer 0: zero. |
+| 40 | 1 | `messageLength` | 0–40. |
+| 41 | n | `message` | UTF-8. Control characters, separators and bidirectional marks are removed and white space trimmed on both sides. |
+| 41 + n | 64 | `signature` | Ed25519 over the ASCII bytes of `friendfinder/v1/drop` followed by bytes 0 to 41 + n − 1. |
+
+### DJ pass (`0x32`), 106–130 bytes
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 32 | `djPublicKey` | Ed25519. |
+| 33 | 4 | `validFrom` | Seconds since Unix epoch. |
+| 37 | 4 | `validUntil` | Seconds since Unix epoch; more than `validFrom`, at most 48 h after it. |
+| 41 | 1 | `nameLength` | 0–24. |
+| 42 | n | `artistName` | UTF-8, cleaned like the drop message. |
+| 42 + n | 64 | `signature` | Ed25519 with the organizer key over the ASCII bytes of `friendfinder/v1/drop-pass` followed by bytes 0 to 42 + n − 1. |
+
+The organizer's phone makes the DJ key pair and the pass, and gives the DJ the **DJ code**: `ffdj1:` followed by unpadded base64url of the 32-byte DJ private key seed and the signed pass. It is shown as a QR code. Whoever holds it can send drops until the pass expires, so it is kept in the Keychain.
+
+### Rules
+
+- **Accepting a pass.** It verifies against the configured organizer key and `validUntil` has not passed. A phone keeps at most 32 passes.
+- **Accepting a drop.** In this order: not already held; not late (received more than **1 s** after `fireAt`: skipped, so no phone lights up after the moment); `fireAt` at most 3600 s + 120 s ahead and `sentAt` at most 120 s ahead; the signature verifies (signer 0 with the organizer key; signer 1 with the key of a held pass whose `keyID` matches and whose validity, from `validFrom` − 120 s to `validUntil`, covers `fireAt`); at least **3 s** between its interval `[fireAt, fireAt + duration]` and that of every drop held; at most 16 drops held. A signer-1 drop whose pass is not held yet waits for it (at most 16 waiting) until it would be late.
+- **Sending.** The sender requires `fireAt` 2 s to 3600 s ahead and applies the same rules to itself. It sends the drop at once and again after 0.5 s and 1.5 s, each copy a fresh frame; a DJ sends its pass before each copy of the drop. Every phone that holds a drop whose `fireAt` has not passed sends it, after its pass, to each new neighbour right after `hello`, on that link only, so phones that arrive later still get scheduled drops.
+- **Lighting up.** At `fireAt` by its own clock, the phone shows the colour for `durationMillis`; a phone that accepted the drop after `fireAt` (within the 1 s grace) lights up for what is left. A slow fade goes in and out over at most 1.5 s each (a third of a shorter drop), computed from the wall clock. The phone vibrates once, keeps the screen on and turns the torch on (unless the person turned light effects or the torch off); afterwards brightness, idle timer and torch are as they were.
+- **Clock.** Phones use their own wall clock, set by the network while they had signal. A correction between phones (exchanging times, as in NTP) is not implemented.

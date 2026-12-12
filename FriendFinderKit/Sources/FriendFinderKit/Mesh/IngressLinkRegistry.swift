@@ -99,20 +99,32 @@ struct IngressLinkRegistry {
 
     /// Marks the content keys of announcement frames: not a frame type on the wire.
     static let announcementContentType: UInt8 = 0xB0
+    /// Marks the content keys of drop frames (WIRE_FORMAT §14).
+    static let dropContentType: UInt8 = 0xB1
+    /// Marks the content keys of DJ pass frames (WIRE_FORMAT §14).
+    static let dropPassContentType: UInt8 = 0xB2
 
     /// For an announcement frame, a second dedup key that depends on the payload only
     /// (the signed part), whoever sent it and whenever: the first 12 bytes of
     /// SHA-256(payload) in `sentAtMillis` and `payloadDigestPrefix`, sender 0 and the type
     /// `announcementContentType`. A forged variant of a real part hashes differently, so it
-    /// cannot shadow the real one. nil for every other frame type.
+    /// cannot shadow the real one. Drop Sync frames (`drop`, `dropPass`) are signed the same
+    /// way and get a content key too, with the types `dropContentType` and
+    /// `dropPassContentType`. nil for every other frame type.
     static func announcementContentID(for frame: MeshFrame) -> MeshMessageID? {
-        guard frame.header.type == .announcement else { return nil }
+        let contentType: UInt8
+        switch frame.header.type {
+        case .announcement: contentType = announcementContentType
+        case .drop: contentType = dropContentType
+        case .dropPass: contentType = dropPassContentType
+        default: return nil
+        }
         let digest = Array(SHA256.hash(data: frame.payload))
         var high: UInt64 = 0
         for byte in digest[0..<8] { high = high << 8 | UInt64(byte) }
         var low: UInt32 = 0
         for byte in digest[8..<12] { low = low << 8 | UInt32(byte) }
-        return MeshMessageID(senderID: 0, sentAtMillis: high, payloadDigestPrefix: low, type: announcementContentType)
+        return MeshMessageID(senderID: 0, sentAtMillis: high, payloadDigestPrefix: low, type: contentType)
     }
 
     /// The dedup key for `frame` (see `MeshMessageID`).

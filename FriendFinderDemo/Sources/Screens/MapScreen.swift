@@ -21,6 +21,8 @@ struct MapScreen: View {
     @State private var showsOfflineNote = false
     @State private var screenHeight: CGFloat = 800
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Drop Sync (Sources/DropSync); nil in previews without `.dropSync(finder:)`.
+    @Environment(DropSyncCenter.self) private var dropCenter: DropSyncCenter?
 
     private var places: [FriendPlace] { FriendPlaces.make(friends: model.friends, me: model.me) }
     private var spots: [PlaceSpot] { model.placesAvailable ? PlaceSpot.make(model.venue, me: model.me) : [] }
@@ -328,6 +330,11 @@ struct MapScreen: View {
                 }
                 Button { model.showsOrganizer = true } label: {
                     Label(Strings.organizerMenu, systemImage: "person.badge.key")
+                }
+                if let dropCenter {
+                    Button { dropCenter.showsDJ = true } label: {
+                        Label(DropStrings.menu, systemImage: "sparkles")
+                    }
                 }
             }
             Section {

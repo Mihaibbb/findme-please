@@ -471,6 +471,8 @@ final class MeshRelay: @unchecked Sendable {
             isDirectedFragment: false,
             isHandshake: false,
             isAnnounce: false,
+            // Drop Sync frames are time-critical: the TTL headroom of urgent posts.
+            isUrgentBoardPost: frame.header.type.isDropSync,
             degree: degree,
             highDegreeThreshold: config.highDegreeThreshold,
             config: config
