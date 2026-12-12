@@ -2,8 +2,8 @@ import FriendFinderKit
 import SwiftUI
 import UIKit
 
-/// A window of its own above everything (sheets included), shown only during a countdown or a
-/// drop, so the colour covers the whole screen whatever the app was showing.
+/// A window of its own above everything (sheets included), shown only during a drop, so the
+/// colour covers the whole screen whatever the app was showing.
 @MainActor
 final class DropOverlayWindow {
     private var window: UIWindow?
@@ -28,7 +28,7 @@ final class DropOverlayWindow {
     }
 }
 
-/// What the overlay window shows: the countdown, then the colour.
+/// What the overlay window shows while a drop is on: the colour, full screen, and a small "×".
 struct DropOverlayView: View {
     let center: DropSyncCenter
 
@@ -36,73 +36,21 @@ struct DropOverlayView: View {
         switch center.phase {
         case .idle:
             Color.clear
-        case .countdown(let drop):
-            DropCountdownView(drop: drop, center: center)
         case .firing(let drop):
-            DropFiringView(drop: drop, lightsEnabled: center.lightsEnabled)
-        }
-    }
-}
-
-private struct DropCountdownView: View {
-    let drop: Drop
-    let center: DropSyncCenter
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.9).ignoresSafeArea()
-            VStack(spacing: 20) {
-                Text(DropStrings.countdownFrom(drop.signer))
-                    .font(.headline)
-                    .foregroundStyle(.white.opacity(0.8))
-                TimelineView(.periodic(from: .now, by: 0.1)) { context in
-                    let remaining = max(0, drop.fireAt.timeIntervalSince(context.date))
-                    Text("\(Int(remaining.rounded(.up)))")
-                        .font(.system(size: 140, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(drop.color.swiftUIColor)
-                        .contentTransition(.numericText(countsDown: true))
-                        .accessibilityLabel("\(Int(remaining.rounded(.up))) secunde")
+            ZStack(alignment: .topTrailing) {
+                DropFiringView(drop: drop)
+                Button { center.dismiss(drop) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(drop.color.isLight ? Color.black : Color.white)
+                        .frame(width: 44, height: 44)
+                        .overlay(Circle().strokeBorder((drop.color.isLight ? Color.black : Color.white).opacity(0.6), lineWidth: 1).padding(7))
+                        .contentShape(Circle())
                 }
-                if !drop.message.isEmpty {
-                    Text(drop.message)
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                }
-                Text(DropStrings.countdownHint)
-                    .font(.title3)
-                    .foregroundStyle(.white.opacity(0.8))
-                if !center.warningAcknowledged {
-                    warningCard
-                }
-                Button(DropStrings.skip) { center.skip(drop) }
-                    .buttonStyle(.bordered)
-                    .tint(.white)
-                    .padding(.top, 8)
-            }
-            .padding(24)
-        }
-    }
-
-    private var warningCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(DropStrings.warningTitle, systemImage: "exclamationmark.triangle.fill")
-                .font(.headline)
-                .foregroundStyle(.yellow)
-            Text(DropStrings.warningText)
-                .font(.subheadline)
-                .foregroundStyle(.white)
-            HStack {
-                Button(DropStrings.warningAccept) { center.acknowledgeWarning(disableLights: false) }
-                    .buttonStyle(.borderedProminent)
-                Button(DropStrings.warningDisable) { center.acknowledgeWarning(disableLights: true) }
-                    .buttonStyle(.bordered)
-                    .tint(.white)
+                .padding(.trailing, 8)
+                .accessibilityLabel(DropStrings.dismiss)
             }
         }
-        .padding(16)
-        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -111,43 +59,24 @@ private struct DropCountdownView: View {
 /// fade. Never a blink.
 private struct DropFiringView: View {
     let drop: Drop
-    let lightsEnabled: Bool
 
     var body: some View {
-        if lightsEnabled {
-            TimelineView(.animation) { context in
-                ZStack {
-                    Color.black.ignoresSafeArea()
-                    drop.color.swiftUIColor
-                        .opacity(Self.opacity(of: drop, at: context.date))
-                        .ignoresSafeArea()
-                    if !drop.message.isEmpty {
-                        Text(drop.message)
-                            .font(.system(size: 44, weight: .heavy, design: .rounded))
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(drop.color.isLight ? Color.black : Color.white)
-                            .padding(24)
-                    }
-                }
-            }
-            .accessibilityLabel(drop.message.isEmpty ? DropStrings.dropNow : drop.message)
-        } else {
+        TimelineView(.animation) { context in
             ZStack {
                 Color.black.ignoresSafeArea()
-                VStack(spacing: 12) {
-                    Text(DropStrings.dropNow)
-                        .font(.system(size: 56, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                    if !drop.message.isEmpty {
-                        Text(drop.message)
-                            .font(.title2)
-                            .foregroundStyle(.white)
-                            .multilineTextAlignment(.center)
-                    }
+                drop.color.swiftUIColor
+                    .opacity(Self.opacity(of: drop, at: context.date))
+                    .ignoresSafeArea()
+                if !drop.message.isEmpty {
+                    Text(drop.message)
+                        .font(.system(size: 44, weight: .heavy, design: .rounded))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(drop.color.isLight ? Color.black : Color.white)
+                        .padding(24)
                 }
-                .padding(24)
             }
         }
+        .accessibilityLabel(drop.message.isEmpty ? DropStrings.dropNow : drop.message)
     }
 
     static func opacity(of drop: Drop, at date: Date) -> Double {

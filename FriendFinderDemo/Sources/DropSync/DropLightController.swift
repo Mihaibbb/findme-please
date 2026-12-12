@@ -18,13 +18,13 @@ final class DropLightController {
         return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.screen
     }
 
-    /// Keeps the screen on and raises it to full brightness. `brighten` false only keeps it on.
-    func begin(brighten: Bool) {
+    /// Keeps the screen on and raises it to full brightness; `end()` puts both back.
+    func begin() {
         if savedIdleTimerDisabled == nil {
             savedIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
         }
         UIApplication.shared.isIdleTimerDisabled = true
-        guard brighten, let screen else { return }
+        guard let screen else { return }
         if savedBrightness == nil { savedBrightness = screen.brightness }
         screen.brightness = 1
     }

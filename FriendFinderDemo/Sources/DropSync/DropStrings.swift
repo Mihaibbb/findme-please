@@ -12,7 +12,7 @@ enum DropStrings {
     static let nowSection = "Live"
     static let nowButton = "ACUM"
     static let nowBusy = "În curs…"
-    static let nowHint = "O apăsare: toate telefoanele se aprind deodată, la 2,5 secunde după apăsare (cât îi trebuie semnalului să ajungă la toți). Apasă cu o măsură înainte de moment."
+    static let nowHint = "O apăsare: toate telefoanele se aprind deodată, la 4 secunde după apăsare (cât îi trebuie semnalului să ajungă la toți). Apasă cu o măsură înainte de moment."
     static let styleSection = "Lumina, aleasă dinainte"
     static let scheduledSection = "Programat"
     static let scheduleButton = "Programează drop-ul"
@@ -26,7 +26,7 @@ enum DropStrings {
     static let moment = "Când"
     static func inSeconds(_ value: Int) -> String { "peste \(value) s" }
     static let atTime = "La ora"
-    static let atTimeHint = "Telefonii primesc drop-ul acum și se aprind toți la ora aleasă. Cei care au aplicația închisă primesc o notificare cu aproximativ 40 de secunde înainte."
+    static let atTimeHint = "Telefoanele primesc drop-ul acum și se aprind toate la ora aleasă, dar numai cele cu aplicația deschisă în acel moment."
     static let message = "Mesaj (opțional)"
     static let messagePlaceholder = "ex. Acum!"
     static func messageBytes(_ used: Int) -> String { "\(used)/\(DropRules.maxMessageBytes)" }
@@ -55,10 +55,11 @@ enum DropStrings {
     static let giveAccessTitle = "Dă acces unui DJ sau artist"
     static let artistName = "Numele DJ-ului"
     static let validity = "Valabil"
+    static let passDefaultNote = "Un set durează de obicei 2 ore."
     static func hours(_ value: Int) -> String { value == 1 ? "1 oră" : "\(value) ore" }
     static let makeCode = "Creează codul de DJ"
-    static let codeHint = "Arată codul DJ-ului: el îl scanează din «Drop – lumini sincronizate» → «Scanează codul de DJ». Cine are codul poate porni drop-uri până expiră."
-    static let copyCode = "Copiază codul"
+    static let codeHint = "Arată codul DJ-ului: el îl scanează din «Drop – lumini sincronizate» → «Scanează codul de DJ». Codul conține o cheie privată: cine îl are poate porni drop-uri până expiră. Nu poate fi anulat înainte; ca să retragi accesul, nu mai da alt cod și lasă-l să expire."
+    static func codeExpires(_ time: String) -> String { "Codul expiră la \(time)." }
     static func accessGranted(_ name: String, until: String) -> String {
         name.isEmpty ? "Ai acces de DJ până la \(until)." : "Ai acces de DJ ca «\(name)» până la \(until)."
     }
@@ -74,9 +75,9 @@ enum DropStrings {
 
     // Settings and safety
     static let settingsSection = "Pe acest telefon"
-    static let lightsToggle = "Efecte de lumină (ecranul în culoare)"
-    static let torchToggle = "Lanterna"
-    static let settingsFooter = "Fără efecte de lumină, telefonul doar vibrează și arată mesajul. Drop-urile nu clipesc niciodată: culoarea apare o singură dată sau trece lent, sub 3 schimbări pe secundă."
+    static let participateToggle = "Particip la Drop Sync"
+    static let torchToggle = "Și lanterna"
+    static let settingsFooter = "La un drop, ecranul devine într-o culoare plină, la luminozitate maximă, cât ține drop-ul (1–30 de secunde). Nu clipește niciodată: cel mult o schimbare pe secundă. Cu aplicația în fundal nu se întâmplă nimic. Lanterna se aprinde doar dacă o pornești."
     static let clockTitle = "Ceas sincronizat"
     static func clockValue(_ sync: DropClockSync) -> String {
         guard sync.neighbours > 0 || sync.offset != 0 else { return "încă fără vecini" }
@@ -86,22 +87,17 @@ enum DropStrings {
         return "\(sign)\(millis) ms · \(phones)"
     }
     static let warningTitle = "Atenție: lumini puternice"
-    static let warningText = "La un drop, ecranul se aprinde în culoare la luminozitate maximă, iar lanterna se aprinde. Fără clipiri rapide. Dacă ești sensibil la lumină sau ai epilepsie fotosensibilă, oprește efectele de lumină."
+    static let warningText = "La un drop, ecranul se aprinde într-o culoare plină, la luminozitate maximă. Nu clipește niciodată (cel mult o schimbare pe secundă), dar lumina puternică îi poate deranja pe cei sensibili la lumină sau cu epilepsie fotosensibilă. Poți opri oricând din setări, sau cu «×» în timpul unui drop."
     static let warningAccept = "Am înțeles"
-    static let warningDisable = "Fără efecte de lumină"
+    static let warningDecline = "Nu particip"
 
-    // Countdown and firing
+    // Firing
+    static let dismiss = "Închide drop-ul"
+    static let dropNow = "DROP!"
     static func countdownFrom(_ signer: DropSigner) -> String {
         switch signer {
         case .organizer: return "Drop de la organizator"
         case .artist(let name): return name.isEmpty ? "Drop de la DJ" : "Drop de la \(name)"
         }
     }
-    static let countdownHint = "Ține telefonul sus!"
-    static let skip = "Sari peste acest drop"
-    static let dropNow = "DROP!"
-
-    // Notification
-    static let notificationTitle = "Drop în curând"
-    static let notificationBody = "Deschide aplicația: toate telefoanele se aprind împreună în câteva secunde."
 }
