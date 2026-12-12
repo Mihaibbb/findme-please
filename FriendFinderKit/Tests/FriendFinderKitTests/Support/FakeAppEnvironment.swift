@@ -66,6 +66,13 @@ final class FakeAppEnvironment: AppEnvironment, @unchecked Sendable {
         lock.unlock()
     }
 
+    /// Changes `isAppActive` without telling any observer.
+    func setActiveWithoutEvent(_ value: Bool) {
+        lock.lock()
+        active = value
+        lock.unlock()
+    }
+
     /// Changes `isAppActive` and tells every observer.
     func send(_ event: AppLifecycleEvent) {
         lock.lock()

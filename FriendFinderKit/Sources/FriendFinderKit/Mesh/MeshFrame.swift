@@ -37,6 +37,9 @@ enum MeshFrameType: UInt8, Sendable, CaseIterable {
     case position = 0x10
     case profile = 0x11
     case ping = 0x12
+    /// One part of a precision finding exchange (WIRE_FORMAT §15). Sealed group payload; only
+    /// ever sent over Bluetooth, with a small `ttl`, never over the internet.
+    case precision = 0x13
     /// The group's meeting point or its tombstone (WIRE_FORMAT §13). Sealed group payload.
     case meetingPoint = 0x14
     /// "Te caută", "a văzut" and "a oprit" between two members (WIRE_FORMAT §14). Sealed group payload.
@@ -47,9 +50,16 @@ enum MeshFrameType: UInt8, Sendable, CaseIterable {
     /// Frames whose payload starts with a `GroupTag` followed by a sealed box.
     var isGroupFrame: Bool {
         switch self {
-        case .position, .profile, .ping, .meetingPoint, .seek: return true
+        case .position, .profile, .ping, .precision, .meetingPoint, .seek: return true
         case .hello, .announcement: return false
         }
+    }
+
+    /// Whether a frame of this type may be published, bridged or fetched as an internet packet.
+    /// A precision frame carries a UWB discovery token, useless beyond radio range, and is
+    /// never put on the internet.
+    var travelsOverInternet: Bool {
+        isGroupFrame && self != .precision
     }
 }
 

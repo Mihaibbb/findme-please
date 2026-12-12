@@ -9,6 +9,8 @@ enum GroupPacket: Equatable, Sendable {
     case meetingPoint(MeetingPointPacket)
     /// A search notice between two members.
     case seek(SeekPacket)
+    /// One part of a precision finding exchange; Bluetooth only.
+    case precision(PrecisionPacket)
 
     /// The member who built the packet.
     var memberID: FriendID {
@@ -18,6 +20,7 @@ enum GroupPacket: Equatable, Sendable {
         case .ping(let packet): return packet.from
         case .meetingPoint(let packet): return packet.setBy
         case .seek(let packet): return packet.from
+        case .precision(let packet): return packet.from
         }
     }
 
@@ -28,6 +31,7 @@ enum GroupPacket: Equatable, Sendable {
         case .ping: return .ping
         case .meetingPoint: return .meetingPoint
         case .seek: return .seek
+        case .precision: return .precision
         }
     }
 
@@ -39,6 +43,7 @@ enum GroupPacket: Equatable, Sendable {
         case .ping(let packet): return packet.encoded()
         case .meetingPoint(let packet): return try packet.encoded()
         case .seek(let packet): return packet.encoded()
+        case .precision(let packet): return packet.encoded()
         }
     }
 }
@@ -90,6 +95,7 @@ enum PacketSealer {
             case .ping: return .packet(.ping(try PingPacket(decoding: plaintext)))
             case .meetingPoint: return .packet(.meetingPoint(try MeetingPointPacket(decoding: plaintext)))
             case .seek: return .packet(.seek(try SeekPacket(decoding: plaintext)))
+            case .precision: return .packet(.precision(try PrecisionPacket(decoding: plaintext)))
             case .hello, .announcement: return .notOurGroup
             }
         } catch {

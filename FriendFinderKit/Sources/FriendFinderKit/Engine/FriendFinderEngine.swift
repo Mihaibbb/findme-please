@@ -82,6 +82,19 @@ import Foundation
 /// burst. Neither sharing nor a pause is checked, on either side. Seek frames go through the
 /// friend table like pings (rule 6 applies).
 ///
+/// Precision finding (UWB, WIRE_FORMAT §15): the engine owns the radio (`PrecisionRanging`) and,
+/// in a group, one `PrecisionSession`, rebuilt when the group changes. The session's packets
+/// are sealed under the group key as frames of type `0x13` with `ttl` `precisionTTL`, so they
+/// reach direct neighbours and at most one relay, and are sent over Bluetooth only: they never
+/// go to the courier or the bridge, and a precision frame that arrives from the internet is
+/// dropped. An incoming packet reaches the session only when it is addressed to this phone,
+/// comes from a member this phone has heard (a friend), is at most `maxPrecisionAge` old and
+/// within a per-sender rate; an offer is also declined while sharing is paused. The session is
+/// told when the app goes to the background and returns, from the lifecycle hooks and from
+/// `AppEnvironment.isAppActive` (checked on every tick and packet), so it declines offers in the
+/// background. Ranging events hop onto the queue with their generation. State goes to
+/// `precision` at every change; stopping the engine ends the attempt.
+///
 /// Heading: compass readings from the location source reach `me` at most once per
 /// `headingPublishInterval` (later readings replace a waiting one; a fix is published at once
 /// and carries the newest reading, so a heading never delays or reorders a fix). Heading
@@ -121,6 +134,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         /// Where crowd reports go and counts come from; nil means no crowd counts.
         var crowd: (any CrowdService)? = nil
         var crowdConfig: CrowdConfig = .standard
+        /// The UWB radio for precision finding; nil takes `makePrecisionRanging()` (Nearby
+        /// Interaction on iOS, none on macOS).
+        var ranging: (any PrecisionRanging)? = nil
         /// Places, backend announcements and organizer statistics; nil means none.
         var venue: (any VenueService)? = nil
         var venueConfig: VenueSyncConfig = .standard
@@ -217,6 +233,17 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private static let crowdFailureLogInterval: TimeInterval = 300
     /// A "seeking" packet sent longer ago than this when it arrives is ignored, like a ping.
     static let maxSeekAge: TimeInterval = 30
+    /// A precision packet sent longer ago than this when it arrives is ignored.
+    static let maxPrecisionAge: TimeInterval = 30
+    /// Precision frames go this far: direct neighbours, and one relay at most (a relay sends
+    /// them on with `ttl` 1, which nobody relays again).
+    static let precisionTTL: UInt8 = 2
+    /// At most this many precision packets are taken from one member per `precisionWindow`
+    /// (an offer is up to 8 parts, repeated every 3 s for 15 s).
+    static let precisionPacketsPerWindow = 60
+    static let precisionWindow: TimeInterval = 10
+    /// A new offer (a nonce this member did not use last) is taken at most this often per member.
+    static let precisionOfferSpacing: TimeInterval = 3
     /// A ping sent longer ago than this when it arrives is ignored (a ping held by a server
     /// and delivered minutes later must not call anyone over).
     static let maxPingAge: TimeInterval = 30
@@ -287,6 +314,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let organizerKey: OrganizerPublicKey?
     private let announcementJitter: @Sendable () -> TimeInterval
     private let mesh: MeshRelay
+    /// The UWB radio; shared by every session this engine builds.
+    private let ranging: any PrecisionRanging
     private let tickTimer: RepeatingTick
     private let queue = DispatchQueue(label: "app.findme.FriendFinderKit.engine")
 
@@ -300,6 +329,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let placesOut: Broadcaster<PlacesSnapshot>
     private let meetingPointOut: Broadcaster<MeetingPoint?>
     private let seekingOut: Broadcaster<SeekState?>
+    private let precisionOut: Broadcaster<PrecisionState>
     private let incomingSeeksOut: Broadcaster<[IncomingSeek]>
 
     // MARK: Queue-confined state
@@ -402,6 +432,13 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// The job that ticks the board when `memberAppeared` asked for a send.
     private var meetingWakeWork: MeshScheduledWork?
     private var meetingWakeGeneration: UInt64 = 0
+    /// The precision finding state machine of the current group; nil in no group.
+    private var precisionSession: PrecisionSession?
+    /// Whether the session was last told the app is in the foreground.
+    private var precisionSessionActive = true
+    private var precisionInbound: [FriendID: PrecisionInboundWindow] = [:]
+    private var lastPrecisionOffer: [FriendID: (nonce: UInt32, at: Date)] = [:]
+    private var precisionCounters = PrecisionCounters()
     /// The group's seek state; nil while in no group.
     private var seekBoard: SeekBoard?
     /// The later copies of a seek packet this phone sent, by an ID of their own.
@@ -461,6 +498,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             moveThresholdMeters: effective.internetMoveThresholdMeters
         )
         self.mesh = MeshRelay(link: dependencies.link, clock: dependencies.clock, scheduler: dependencies.scheduler)
+        let radio = dependencies.ranging ?? makePrecisionRanging()
+        self.ranging = radio
         self.tickTimer = RepeatingTick(scheduler: dependencies.scheduler)
 
         let loaded = dependencies.store.load()
@@ -493,6 +532,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         self.meetingPointOut = Broadcaster(initial: .some(nil), replaysLatest: true, bufferSize: 1)
         self.seekingOut = Broadcaster(initial: .some(nil), replaysLatest: true, bufferSize: 1)
         self.incomingSeeksOut = Broadcaster(initial: [], replaysLatest: true, bufferSize: 1)
+        self.precisionOut = Broadcaster(
+            initial: Self.idlePrecisionState(supported: radio.capabilities.supportsDistance),
+            replaysLatest: true,
+            bufferSize: 1
+        )
 
         mesh.setFrameHandler { [weak self] received in
             self?.hop { $0.handleMeshFrame(received) }
@@ -502,6 +546,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
         mesh.setAvailabilityHandler { [weak self] availability in
             self?.hop { $0.handleAvailability(availability) }
+        }
+        radio.setHandler { [weak self] event, generation in
+            self?.hop { $0.handlePrecisionEvent(event, generation: generation) }
         }
         location.setEventHandler { [weak self] event in
             self?.hop { $0.handleLocationEvent(event) }
@@ -541,6 +588,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             restoreOrganizer()
             rebuildMeetingBoard()
             rebuildSeekBoard()
+            rebuildPrecisionSession()
             courier?.setGroup(group?.cipher.tag)
             applyCrowdSharing()
             if shouldResumeAfterRelaunch {
@@ -586,6 +634,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         meetingPointOut.finish()
         seekingOut.finish()
         incomingSeeksOut.finish()
+        precisionOut.finish()
+        ranging.stop()
     }
 
     // MARK: - FriendFinder
@@ -859,22 +909,30 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         return incomingSeeksOut.stream()
     }
 
-    // WIRING: precision
-    func startPrecisionFinding(_ friend: FriendID) async {}
+    // MARK: Precision finding
 
-    // WIRING: precision
-    func stopPrecisionFinding() async {}
-
-    // WIRING: precision
-    var precision: AsyncStream<PrecisionState> { Self.replaying(.idle) }
-
-    // WIRING: precision
-    var isPrecisionSupported: Bool { false }
-
-    /// A stream that yields `value` once and then stays open.
-    private static func replaying<Value: Sendable>(_ value: Value) -> AsyncStream<Value> {
-        AsyncStream { continuation in continuation.yield(value) }
+    /// Starts ranging `friend` with UWB (see the type's documentation). Does nothing when not
+    /// running, in no group, or for a member this phone has not heard. Replaces an attempt for
+    /// another friend, who is told to stop. On a phone without UWB the state becomes
+    /// `.unsupported`. Allowed while sharing is paused: the user asked for it.
+    func startPrecisionFinding(_ friend: FriendID) async {
+        queue.sync { startPrecisionOnQueue(friend) }
     }
+
+    /// Ends the attempt; the friend is told. The state becomes idle.
+    func stopPrecisionFinding() async {
+        queue.sync { stopPrecisionOnQueue() }
+    }
+
+    /// The state of precision finding; replays the current one. `PrecisionState.idle` when
+    /// nothing runs, `.unsupported` on a phone without UWB.
+    var precision: AsyncStream<PrecisionState> {
+        queue.sync { publishPrecision() }
+        return precisionOut.stream()
+    }
+
+    /// `true` when this phone has the hardware for precise distance.
+    var isPrecisionSupported: Bool { ranging.capabilities.supportsDistance }
 
     /// Does nothing: SOS is out of scope for the demo.
     func sendSOS() async {}
@@ -954,6 +1012,11 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// The meeting point board's counters; nil in no group. Tests only.
     func currentMeetingPointCounters() -> MeetingPointBoard.Counters? {
         queue.sync { meetingBoard?.counters }
+    }
+
+    /// What became of the precision packets that reached the engine. Tests and diagnostics.
+    func currentPrecisionCounters() -> PrecisionCounters {
+        queue.sync { precisionCounters }
     }
 
     /// The seek board's counters; nil in no group. Tests only.
@@ -1068,6 +1131,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         runGeneration &+= 1
         tickTimer.cancel()
         endSeekingForStop()
+        endPrecisionForStop()
         cancelPendingPingCopies()
         cancelPendingMeetingCopies()
         meetingWakeWork?.cancel()
@@ -1116,6 +1180,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         lastPingEventAt.removeAll()
         rebuildMeetingBoard()
         rebuildSeekBoard()
+        rebuildPrecisionSession()
     }
 
     // MARK: - Pings (queue)
@@ -1361,6 +1426,157 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         publishMeetingPoint()
     }
 
+    // MARK: - Precision finding (queue)
+
+    private static func idlePrecisionState(supported: Bool) -> PrecisionState {
+        supported ? .idle : PrecisionState(friend: nil, availability: .unsupported, reading: nil)
+    }
+
+    private func startPrecisionOnQueue(_ friend: FriendID) {
+        guard isRunning, let session = precisionSession, friendTable.entries[friend] != nil else { return }
+        syncPrecisionForeground(active: environment.isAppActive)
+        appendLog("precision finding started")
+        sendPrecision(session.start(friend: friend, now: clock.now()))
+        publishPrecision()
+    }
+
+    private func stopPrecisionOnQueue() {
+        guard let session = precisionSession else { return }
+        let wasActive = session.activeFriend != nil
+        sendPrecision(session.stop(now: clock.now()))
+        if wasActive { appendLog("precision finding stopped") }
+        publishPrecision()
+    }
+
+    /// The engine stops: the attempt ends, and the friend gets its stop while the mesh is up.
+    private func endPrecisionForStop() {
+        guard let session = precisionSession else { return }
+        sendPrecision(session.stop(now: clock.now()))
+        publishPrecision()
+    }
+
+    /// Seals each packet as a frame of its own and hands it to Bluetooth, never to the internet.
+    private func sendPrecision(_ packets: [PrecisionPacket]) {
+        for packet in packets {
+            guard let frame = seal(.precision(packet)) else { continue }
+            mesh.send(frame, to: .all)
+            precisionCounters.sent += 1
+        }
+    }
+
+    private func publishPrecision() {
+        precisionOut.update(precisionSession?.state ?? Self.idlePrecisionState(supported: ranging.capabilities.supportsDistance))
+    }
+
+    private func precisionTick() {
+        guard let session = precisionSession else { return }
+        syncPrecisionForeground(active: environment.isAppActive)
+        sendPrecision(session.tick(now: clock.now()))
+        publishPrecision()
+    }
+
+    /// Tells the session whether the app is in the foreground, when that changed.
+    private func syncPrecisionForeground(active: Bool) {
+        guard let session = precisionSession, active != precisionSessionActive else { return }
+        precisionSessionActive = active
+        let now = clock.now()
+        sendPrecision(active ? session.appDidBecomeActive(now: now) : session.appDidEnterBackground(now: now))
+        publishPrecision()
+    }
+
+    private func handlePrecisionEvent(_ event: PrecisionRangingEvent, generation: UInt64) {
+        guard let session = precisionSession else { return }
+        sendPrecision(session.handle(event, generation: generation, now: clock.now()))
+        publishPrecision()
+    }
+
+    /// A frame of type `0x13` that opened with this group's key. Only Bluetooth carries them, and
+    /// only for this phone, from a member it has heard, not older than `maxPrecisionAge`, at a
+    /// bounded rate; everything else is dropped and counted. Rule 6 does not apply: the session
+    /// tells copies and late parts apart by their nonce.
+    private func handlePrecisionPacket(_ packet: PrecisionPacket, frame: MeshFrame, source: Source, now: Date) {
+        guard source == .bluetooth else {
+            precisionCounters.notFromBluetooth += 1
+            return
+        }
+        guard frame.header.sentAtMillis <= Self.millis(now) &+ FriendTable.maxFutureSkewMillis else {
+            groupCounters.fromTheFuture += 1
+            return
+        }
+        guard now.timeIntervalSince(frame.header.sentAt) <= Self.maxPrecisionAge else {
+            precisionCounters.tooOld += 1
+            return
+        }
+        guard let session = precisionSession, let group else { return }
+        guard packet.to == group.memberID, packet.from != group.memberID else {
+            precisionCounters.forOthers += 1
+            return
+        }
+        guard friendTable.entries[packet.from] != nil else {
+            precisionCounters.notAFriend += 1
+            return
+        }
+        guard precisionRateAllows(packet, now: now) else {
+            precisionCounters.rateLimited += 1
+            return
+        }
+        syncPrecisionForeground(active: environment.isAppActive)
+        if packet.kind == .offer, !effectiveSharing(now: now).isSharing {
+            // The user paused sharing: ranging would tell the friend how far away this phone is.
+            precisionCounters.declinedWhilePaused += 1
+            if packet.partIndex == 0 {
+                sendPrecision([.control(
+                    from: group.memberID, to: packet.from, kind: .decline, reason: .busy, sessionNonce: packet.sessionNonce
+                )])
+            }
+            return
+        }
+        precisionCounters.handed += 1
+        sendPrecision(session.handle(packet, from: packet.from, now: now))
+        publishPrecision()
+    }
+
+    /// At most `precisionPacketsPerWindow` packets per member per `precisionWindow`, and a new
+    /// offer (another nonce than the member's last) at most every `precisionOfferSpacing`.
+    private func precisionRateAllows(_ packet: PrecisionPacket, now: Date) -> Bool {
+        var window = precisionInbound[packet.from] ?? PrecisionInboundWindow(start: now, count: 0)
+        let elapsed = now.timeIntervalSince(window.start)
+        if elapsed < 0 || elapsed >= Self.precisionWindow {
+            window = PrecisionInboundWindow(start: now, count: 0)
+        }
+        guard window.count < Self.precisionPacketsPerWindow else { return false }
+        if packet.kind == .offer {
+            if let last = lastPrecisionOffer[packet.from], last.nonce != packet.sessionNonce {
+                let since = now.timeIntervalSince(last.at)
+                if since >= 0, since < Self.precisionOfferSpacing { return false }
+            }
+            if lastPrecisionOffer[packet.from]?.nonce != packet.sessionNonce {
+                lastPrecisionOffer[packet.from] = (packet.sessionNonce, now)
+            }
+        }
+        window.count += 1
+        precisionInbound[packet.from] = window
+        if precisionInbound.count > 2 * FriendTable.capacity {
+            precisionInbound = precisionInbound.filter { now.timeIntervalSince($0.value.start) < Self.precisionWindow }
+        }
+        if lastPrecisionOffer.count > 2 * FriendTable.capacity {
+            lastPrecisionOffer = lastPrecisionOffer.filter { now.timeIntervalSince($0.value.at) < Self.precisionWindow }
+        }
+        return true
+    }
+
+    /// A session for the current group (none in no group), idle. The previous one is stopped, which
+    /// stops the radio; its stop packet has nowhere to go, the group being gone.
+    private func rebuildPrecisionSession() {
+        _ = precisionSession?.stop(now: clock.now())
+        precisionInbound.removeAll()
+        lastPrecisionOffer.removeAll()
+        precisionSessionActive = true
+        precisionSession = group.map { PrecisionSession(me: $0.memberID, ranging: ranging) }
+        syncPrecisionForeground(active: environment.isAppActive)
+        publishPrecision()
+    }
+
     // MARK: - Seeking (queue)
 
     private func startSeekingOnQueue(_ friend: FriendID) {
@@ -1515,6 +1731,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         removeSilentFriends()
         meetingTick()
         seekTick()
+        precisionTick()
         reportDecryptFailuresIfDue(now: clock.now(), force: false)
         repeatHelloIfDue()
         pruneAnnouncements()
@@ -1624,7 +1841,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             let plaintext = try packet.encoded()
             let header = mesh.makeHeader(
                 type: packet.frameType,
-                payloadLength: PacketSealer.payloadLength(plaintextCount: plaintext.count)
+                payloadLength: PacketSealer.payloadLength(plaintextCount: plaintext.count),
+                ttl: packet.frameType == .precision ? Self.precisionTTL : nil
             )
             return try PacketSealer.seal(plaintext, header: header, cipher: group.cipher)
         } catch {
@@ -1706,7 +1924,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             acceptAnnouncementPart(received.frame.payload, now: received.receivedAt)
             return
         }
-        courier?.offerForBridge(received.frame)
+        if received.frame.header.type.travelsOverInternet {
+            courier?.offerForBridge(received.frame)
+        }
         ingest(received.frame, source: .bluetooth, at: received.receivedAt)
     }
 
@@ -1740,6 +1960,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             reportDecryptFailuresIfDue(now: now, force: false)
         case .malformed:
             groupCounters.malformed += 1
+        case .packet(.precision(let part)):
+            handlePrecisionPacket(part, frame: frame, source: source, now: now)
         case .packet(.meetingPoint(let point)):
             handleMeetingPoint(point, frame: frame, source: source, now: now)
         case .packet(let packet):
@@ -2013,6 +2235,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         switch event {
         case .didBecomeActive:
             appendLog("app became active")
+            syncPrecisionForeground(active: true)
             location.setHeadingActive(true)
             reloadStoreIfUnavailable(trigger: "app became active")
             if !isRunning {
@@ -2027,6 +2250,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             armAnnouncementExpiry()
         case .didEnterBackground:
             appendLog("app entered background")
+            syncPrecisionForeground(active: false)
             location.setHeadingActive(false)
         }
     }

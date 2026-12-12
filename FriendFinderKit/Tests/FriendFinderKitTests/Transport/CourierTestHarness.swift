@@ -17,6 +17,7 @@ enum CourierFixture {
         case .ping: return 45
         case .meetingPoint: return 56
         case .seek: return 38
+        case .precision: return 80
         case .announcement: return 0
         }
     }

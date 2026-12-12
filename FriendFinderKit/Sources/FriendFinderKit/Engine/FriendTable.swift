@@ -129,7 +129,7 @@ struct FriendTable: Equatable, Sendable {
             // The engine turns a seek packet into events; the table keeps only the replay
             // state, the source and the time heard, as for a ping.
             break
-        case .meetingPoint:
+        case .meetingPoint, .precision:
             // The engine never offers these: the frame's sender is not `setBy`, so the
             // replay rule of this table would apply to the wrong member (WIRE_FORMAT §13).
             break

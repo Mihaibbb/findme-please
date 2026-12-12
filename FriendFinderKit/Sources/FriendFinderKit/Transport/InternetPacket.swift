@@ -21,6 +21,8 @@ enum InternetPacket {
         case notAGroupFrame
         /// A group frame whose payload is too short to carry a `GroupTag`.
         case missingGroupTag
+        /// A group frame that is for Bluetooth only (precision finding).
+        case notForTheInternet
     }
 
     /// The flags byte, then `frame` with `ttl` forced to 0 and the length field taken from the
@@ -49,6 +51,7 @@ enum InternetPacket {
         }
         guard frame.header.type != .hello else { throw DecodeError.hello }
         guard frame.header.type.isGroupFrame else { throw DecodeError.notAGroupFrame }
+        guard frame.header.type.travelsOverInternet else { throw DecodeError.notForTheInternet }
         guard frame.groupTag != nil else { throw DecodeError.missingGroupTag }
         frame.header.ttl = 0
         return (frame, flags & bridgedFlag != 0)
