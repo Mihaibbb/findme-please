@@ -452,6 +452,10 @@ final class Node: @unchecked Sendable {
         case .announcementReceived(let announcement):
             announcementsReceived += 1
             emit("announcement", Self.announcementFields(announcement, showText: options.showText))
+        case .seekReceived(let from):
+            emit("seekReceived", [("from", .string(from.description))])
+        case .seekSeen(let by):
+            emit("seekSeen", [("by", .string(by.description))])
         }
     }
 

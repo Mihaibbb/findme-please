@@ -178,9 +178,57 @@ public protocol FriendFinder: AnyObject, Sendable {
     ///   when the backend cannot be reached.
     func venueStats() async throws -> VenueStats
 
-    /// Sets a meeting point for the group.
-    /// Out of scope for the demo: not implemented, and calling it does nothing.
-    func setMeetingPoint(_ point: Coordinate)
+    // MARK: Meeting point ("Ne vedem aici")
+
+    /// Sets the group's meeting point, replacing any earlier one. Every member of the group sees it.
+    /// - Parameters:
+    ///   - coordinate: Where the group meets.
+    ///   - label: A short text (at most 32 bytes of UTF-8), or `nil`.
+    func setMeetingPoint(_ coordinate: Coordinate, label: String?) async
+
+    /// Removes the group's meeting point for every member.
+    func clearMeetingPoint() async
+
+    /// The group's meeting point, `nil` when there is none. Replays the current value to each new
+    /// subscriber.
+    var meetingPoint: AsyncStream<MeetingPoint?> { get }
+
+    /// The group's meeting point right now.
+    func currentMeetingPoint() async -> MeetingPoint?
+
+    // MARK: Seeking ("te caută" and "a văzut")
+
+    /// Tells `friend` that this user is looking for them. Repeats quietly while active and
+    /// replaces any earlier search.
+    func startSeeking(_ friend: FriendID) async
+
+    /// Ends the search this user started.
+    func stopSeeking() async
+
+    /// This user saw the notice that `friend` is looking for them: sends "seen" back.
+    func acknowledgeSeek(from friend: FriendID) async
+
+    /// The search this user started, `nil` when none. Replays the current value to new subscribers.
+    var seeking: AsyncStream<SeekState?> { get }
+
+    /// Who is looking for this user now. An entry expires when the seeker stops or after 2 minutes
+    /// without a refresh. Replays the current value to new subscribers.
+    var incomingSeeks: AsyncStream<[IncomingSeek]> { get }
+
+    // MARK: Precision finding (UWB)
+
+    /// Starts ranging `friend` with ultra-wideband radios.
+    func startPrecisionFinding(_ friend: FriendID) async
+
+    /// Stops precision finding.
+    func stopPrecisionFinding() async
+
+    /// The state of precision finding. Replays the current value; `PrecisionState.idle` when
+    /// nothing runs.
+    var precision: AsyncStream<PrecisionState> { get }
+
+    /// `true` when this phone has the hardware for precision finding.
+    var isPrecisionSupported: Bool { get }
 
     /// Sends an SOS to the group.
     /// Out of scope for the demo: not implemented, and calling it does nothing.

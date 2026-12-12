@@ -723,8 +723,49 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         return try await venueSync.stats(organizerToken: token)
     }
 
-    /// Does nothing: meeting points are out of scope for the demo.
-    func setMeetingPoint(_ point: Coordinate) {}
+    // WIRING: meeting point
+    func setMeetingPoint(_ coordinate: Coordinate, label: String?) async {}
+
+    // WIRING: meeting point
+    func clearMeetingPoint() async {}
+
+    // WIRING: meeting point
+    var meetingPoint: AsyncStream<MeetingPoint?> { Self.replaying(nil) }
+
+    // WIRING: meeting point
+    func currentMeetingPoint() async -> MeetingPoint? { nil }
+
+    // WIRING: seeking
+    func startSeeking(_ friend: FriendID) async {}
+
+    // WIRING: seeking
+    func stopSeeking() async {}
+
+    // WIRING: seeking
+    func acknowledgeSeek(from friend: FriendID) async {}
+
+    // WIRING: seeking
+    var seeking: AsyncStream<SeekState?> { Self.replaying(nil) }
+
+    // WIRING: seeking
+    var incomingSeeks: AsyncStream<[IncomingSeek]> { Self.replaying([]) }
+
+    // WIRING: precision
+    func startPrecisionFinding(_ friend: FriendID) async {}
+
+    // WIRING: precision
+    func stopPrecisionFinding() async {}
+
+    // WIRING: precision
+    var precision: AsyncStream<PrecisionState> { Self.replaying(.idle) }
+
+    // WIRING: precision
+    var isPrecisionSupported: Bool { false }
+
+    /// A stream that yields `value` once and then stays open.
+    private static func replaying<Value: Sendable>(_ value: Value) -> AsyncStream<Value> {
+        AsyncStream { continuation in continuation.yield(value) }
+    }
 
     /// Does nothing: SOS is out of scope for the demo.
     func sendSOS() async {}

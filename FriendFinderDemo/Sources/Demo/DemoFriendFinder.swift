@@ -42,7 +42,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     private static let circleRadiusMeters = 150.0
     private let walkerID = FriendID(rawValue: 0xA1)
     private let staleID = FriendID(rawValue: 0xB2)
-    private let myID = FriendID(rawValue: 0xC3)
+    let myID = FriendID(rawValue: 0xC3)
     private let closeID = FriendID(rawValue: 0xD4)
     private let pausedID = FriendID(rawValue: 0xE5)
     private let parkID = FriendID(rawValue: 0xF6)
@@ -82,6 +82,8 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     private let friendIsNear: Bool
     private let lock = NSLock()
     private var state: State
+    /// Meeting point, seeking and precision fakes; see `DemoFriendFinder+Features.swift`.
+    let features = DemoFeatures()
 
     /// - Parameters:
     ///   - name: Initial display name; empty shows the name screen.
@@ -134,6 +136,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
                 self?.receive(arriving)
             }
         }
+        startSeekDemoIfRequested()
     }
 
     // MARK: Lifecycle
@@ -406,7 +409,6 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
 
     // MARK: Unused in the demo
 
-    func setMeetingPoint(_ point: Coordinate) {}
     func sendSOS() async {}
 
     // MARK: Canned venue data
@@ -545,7 +547,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         )
     }
 
-    private func friendStates(at now: Date) -> [FriendState] {
+    func friendStates(at now: Date) -> [FriendState] {
         if scene == .venue { return venueFriends(at: now) }
         if scene == .downtown { return downtownFriends(at: now) }
         // One lap every 10 minutes.
@@ -730,7 +732,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         }
     }
 
-    private func emit(_ event: FriendFinderEvent) {
+    func emit(_ event: FriendFinderEvent) {
         lock.lock()
         let subscribers = Array(state.eventSubscribers.values)
         lock.unlock()

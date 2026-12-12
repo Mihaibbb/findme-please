@@ -188,6 +188,10 @@ final class AutomationHooks {
                 case let .announcementReceived(announcement):
                     // The kind only: announcement text is never logged.
                     Self.emit(["event": "announcement", "kind": Int(announcement.kind.rawValue)])
+                case .seekReceived:
+                    Self.emit(["event": "seekReceived"])
+                case .seekSeen:
+                    Self.emit(["event": "seekSeen"])
                 }
             }
         })

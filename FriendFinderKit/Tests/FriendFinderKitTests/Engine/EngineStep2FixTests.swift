@@ -368,7 +368,7 @@ import Testing
         reading: while let event = await iterator.next() {
             switch event {
             case .announcementReceived(let announcement): received.append(announcement.id)
-            case .pingReceived: break reading
+            case .pingReceived, .seekReceived, .seekSeen: break reading
             }
         }
         #expect(Set(received) == Set((0..<burst.count).map { UInt64(0x600 + $0) }))

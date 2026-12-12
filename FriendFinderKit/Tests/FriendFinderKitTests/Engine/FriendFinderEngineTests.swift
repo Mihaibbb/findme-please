@@ -719,7 +719,7 @@ import Testing
         let h = EngineHarness()
         let (a, _) = try await h.makeGroupPair()
         let sent = a.link.totalSentCount
-        a.engine.setMeetingPoint(Coordinate(latitude: 1, longitude: 2))
+        await a.engine.setMeetingPoint(Coordinate(latitude: 1, longitude: 2), label: nil)
         await a.engine.sendSOS()
         h.settle()
         #expect(a.link.totalSentCount == sent)
