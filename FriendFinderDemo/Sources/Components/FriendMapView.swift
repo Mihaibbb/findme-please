@@ -377,7 +377,29 @@ private struct NearMeFriend: Identifiable {
 private func clearedSpot(of coordinate: CLLocationCoordinate2D, me: CGPoint?, proxy: MapProxy, radius: CGFloat) -> (point: CGPoint, trueCenter: CGPoint, clearance: NearMe.Clearance?)? {
     guard let raw = proxy.convert(coordinate, to: .local) else { return nil }
     guard let me else { return (raw, raw, nil) }
-    let clearance = NearMe.cleared(marker: raw, me: me, radius: radius)
+    var clearance = NearMe.cleared(marker: raw, me: me, radius: radius)
+    // Moving the disc clear of my dot is a move in screen points. Zoomed in, a few dozen points
+    // are a few metres; zoomed out to a whole county they are a hundred kilometres, and the
+    // friend standing next to me appeared in another town. So the move is limited to what
+    // 30 m look like at this zoom: zoomed out, the disc just peeks out from behind my dot.
+    if clearance.isDisplaced,
+       let here = proxy.convert(me, from: .local),
+       let aside = proxy.convert(CGPoint(x: me.x + 100, y: me.y), from: .local) {
+        let metersPerPoint = Geo.distanceMeters(
+            from: Coordinate(latitude: here.latitude, longitude: here.longitude),
+            to: Coordinate(latitude: aside.latitude, longitude: aside.longitude)
+        ) / 100
+        if metersPerPoint > 0 {
+            let limit = max(16, 30 / metersPerPoint)
+            let moved = hypot(clearance.point.x - me.x, clearance.point.y - me.y)
+            if moved > limit {
+                clearance = NearMe.Clearance(
+                    point: CGPoint(x: me.x + clearance.direction.dx * limit, y: me.y + clearance.direction.dy * limit),
+                    isDisplaced: true, direction: clearance.direction
+                )
+            }
+        }
+    }
     return (clearance.point, raw, clearance.isDisplaced ? clearance : nil)
 }
 
