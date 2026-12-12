@@ -24,7 +24,7 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.4), value: session.phase == .running)
         .font(.title3)
         .foregroundStyle(.white)
-        .tint(Brand.blue)
+        .tint(Brand.accent)
         .preferredColorScheme(.dark)
         .onAppear {
             // Brings the window to the front with keyboard input, and names it for screenshots.
@@ -155,12 +155,12 @@ private struct StatusStrip: View {
                        color: session.phonesLinked > 0 ? Brand.live : Brand.textFaint,
                        isLive: session.phonesLinked > 0)
             StatusPill(label: Strings.phonesHeard, value: "\(session.phonesHeard)",
-                       color: session.phonesHeard > 0 ? Brand.sky : Brand.textFaint)
+                       color: session.phonesHeard > 0 ? Brand.accentSoft : Brand.textFaint)
             Spacer(minLength: 12)
             RegieTag(session.isOrganizer ? Strings.organizerOn : Strings.organizerOff,
                      color: session.isOrganizer ? Brand.live : Brand.danger)
             RegieTag(session.hasVerifiedKey ? Strings.keyVerified : Strings.keyUnverified,
-                     color: session.hasVerifiedKey ? Brand.sky : Brand.warning)
+                     color: session.hasVerifiedKey ? Brand.accentSoft : Brand.warning)
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 14)
@@ -194,7 +194,7 @@ private struct ProgrammeSection: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(group.stage.name)
                                 .font(.title3.weight(.bold))
-                                .foregroundStyle(Brand.sky)
+                                .foregroundStyle(Brand.accentSoft)
                             // The acts of a stage hang on one line, dot by dot, like the network.
                             VStack(alignment: .leading, spacing: 10) {
                                 ForEach(group.acts) { act in
@@ -207,7 +207,7 @@ private struct ProgrammeSection: View {
                                 }
                             }
                             .background(alignment: .leading) {
-                                LinearGradient(colors: [Brand.sky.opacity(0.6), Brand.blue.opacity(0.1)],
+                                LinearGradient(colors: [Brand.accentSoft.opacity(0.6), Brand.accent.opacity(0.1)],
                                                startPoint: .top, endPoint: .bottom)
                                     .frame(width: 2)
                                     .padding(.leading, 6)
@@ -239,7 +239,7 @@ private struct ActRow: View {
                 .fill(isSelected ? Color.white : dotColor)
                 .frame(width: 14, height: 14)
                 .overlay(Circle().strokeBorder(Brand.ink.opacity(0.8), lineWidth: 3))
-                .shadow(color: (isSelected ? Brand.blueLight : dotColor).opacity(0.9), radius: isSelected ? 10 : 5)
+                .shadow(color: (isSelected ? Brand.accentLight : dotColor).opacity(0.9), radius: isSelected ? 10 : 5)
             VStack(alignment: .leading, spacing: 3) {
                 Text(ProgrammeTime.range(act.start, act.end))
                     .font(.body.monospacedDigit().weight(.medium))
@@ -268,16 +268,16 @@ private struct ActRow: View {
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(isSelected
-                          ? AnyShapeStyle(LinearGradient(colors: [Brand.blue.opacity(0.55), Brand.blue.opacity(0.25)],
+                          ? AnyShapeStyle(LinearGradient(colors: [Brand.accent.opacity(0.55), Brand.accent.opacity(0.25)],
                                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                           : AnyShapeStyle(Color.white.opacity(isHovered ? 0.1 : 0.05)))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(isSelected ? Brand.sky.opacity(0.9) : Color.white.opacity(isHovered ? 0.22 : 0.08),
+                    .strokeBorder(isSelected ? Brand.accentSoft.opacity(0.9) : Color.white.opacity(isHovered ? 0.22 : 0.08),
                                   lineWidth: 1)
             )
-            .shadow(color: Brand.blue.opacity(isSelected ? 0.5 : 0), radius: 14)
+            .shadow(color: Brand.accent.opacity(isSelected ? 0.5 : 0), radius: 14)
         }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
@@ -287,7 +287,7 @@ private struct ActRow: View {
     private var dotColor: Color {
         if act.isCancelled { return Brand.danger }
         if act.isTimeChanged || act.isStageChanged { return Brand.warning }
-        return Brand.blueLight
+        return Brand.accentLight
     }
 }
 
@@ -375,12 +375,12 @@ private struct MachineLine: View {
             Image(systemName: "lock.fill").font(.body)
             Text(line).font(.title3.monospaced())
         }
-        .foregroundStyle(Brand.sky)
+        .foregroundStyle(Brand.accentSoft)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.35)))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(Brand.sky.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .strokeBorder(Brand.accentSoft.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         .help(Strings.programmeLineLabel)
     }
 }
@@ -490,7 +490,7 @@ private struct ByteMeter: View {
 
     var body: some View {
         let fraction = limit > 0 ? min(Double(used) / Double(limit), 1) : 0
-        let color = used > limit ? Brand.danger : (fraction > 0.85 ? Brand.warning : Brand.blueLight)
+        let color = used > limit ? Brand.danger : (fraction > 0.85 ? Brand.warning : Brand.accentLight)
         VStack(alignment: .leading, spacing: 6) {
             Text(Strings.byteCounter(used, limit))
                 .font(.title3.monospacedDigit().weight(.semibold))
@@ -537,8 +537,8 @@ private struct SentRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 Text(Strings.clock(announcement.issuedAt)).font(.title3.monospacedDigit().weight(.bold))
-                RegieTag(Strings.kindName(announcement.kind.rawValue), color: Brand.sky)
-                if entry.programmeParts != nil { RegieTag(Strings.programmeMark, color: Brand.blueLight) }
+                RegieTag(Strings.kindName(announcement.kind.rawValue), color: Brand.accentSoft)
+                if entry.programmeParts != nil { RegieTag(Strings.programmeMark, color: Brand.accentLight) }
                 if entry.isFake { RegieTag(Strings.fakeMark, color: Brand.danger) }
                 Spacer()
                 HStack(spacing: 6) {

@@ -1,25 +1,27 @@
 import SwiftUI
 
-// The Regie's look: the logo's blues on a deep navy night, a slowly drifting network of
-// connected dots behind everything, glossy spheres floating at the edges, and frosted glass
+// The Regie's look: the brand accent on a deep blue-teal night, a slowly drifting network of
+// connected dots behind everything, glossy spheres floating at the edges, and clear glass
 // cards on top. Only drawing lives here; ContentView keeps the behaviour.
 
 // MARK: - Palette
 
 enum Brand {
-    /// The logo's blue (#2F5BFF).
-    static let blue = Color(red: 0x2F / 255, green: 0x5B / 255, blue: 0xFF / 255)
-    /// The logo's light blue, for lines and quiet accents (#8FA8FF).
-    static let sky = Color(red: 0x8F / 255, green: 0xA8 / 255, blue: 0xFF / 255)
-    /// A lighter blue for the top of gradients (#5B82FF).
-    static let blueLight = Color(red: 0x5B / 255, green: 0x82 / 255, blue: 0xFF / 255)
-    /// The logo's dark navy, the background's lighter end (#0D1638).
-    static let navy = Color(red: 0x0D / 255, green: 0x16 / 255, blue: 0x38 / 255)
-    /// The background's darkest end (#050817).
-    static let ink = Color(red: 0x05 / 255, green: 0x08 / 255, blue: 0x17 / 255)
+    // ── Change the accent here: every highlight, line, dot, button and sphere follows it. ──
+    /// The brand accent (#07BEB8).
+    static let accent = Color(red: 0x07 / 255, green: 0xBE / 255, blue: 0xB8 / 255)
+    /// A lighter accent for the top of gradients and the dots (#3DD9D3).
+    static let accentLight = Color(red: 0x3D / 255, green: 0xD9 / 255, blue: 0xD3 / 255)
+    /// A soft accent for lines, labels and quiet details (#9BEDEA).
+    static let accentSoft = Color(red: 0x9B / 255, green: 0xED / 255, blue: 0xEA / 255)
+    /// The background's lighter end, a deep blue-teal night (#0B1A2B).
+    static let navy = Color(red: 0x0B / 255, green: 0x1A / 255, blue: 0x2B / 255)
+    /// The background's darkest end (#040B15).
+    static let ink = Color(red: 0x04 / 255, green: 0x0B / 255, blue: 0x15 / 255)
 
-    // States keep their meaning, in tones that sit well on navy.
-    static let live = Color(red: 0x3D / 255, green: 0xE0 / 255, blue: 0xA8 / 255)
+    // States keep their meaning, in tones that sit well on the night background. "Live" is a
+    // plain green so it never reads as the accent.
+    static let live = Color(red: 0x5B / 255, green: 0xE3 / 255, blue: 0x7D / 255)
     static let warning = Color(red: 0xFF / 255, green: 0xB8 / 255, blue: 0x4D / 255)
     static let danger = Color(red: 0xFF / 255, green: 0x5C / 255, blue: 0x6C / 255)
 
@@ -27,7 +29,7 @@ enum Brand {
     static let textFaint = Color.white.opacity(0.42)
 
     static let buttonGradient = LinearGradient(
-        colors: [blueLight, blue], startPoint: .top, endPoint: .bottom
+        colors: [accentLight, accent], startPoint: .top, endPoint: .bottom
     )
 }
 
@@ -77,8 +79,8 @@ private enum MeshPainter {
         let secondX: Double = 0.75 + 0.05 * cos(time * 0.06)
         let secondY: Double = 0.80 + 0.05 * sin(time * 0.08)
         let glows: [(CGPoint, CGFloat, Color)] = [
-            (CGPoint(x: size.width * firstX, y: size.height * firstY), size.width * 0.45, Brand.blue.opacity(0.28)),
-            (CGPoint(x: size.width * secondX, y: size.height * secondY), size.width * 0.40, Brand.sky.opacity(0.16))
+            (CGPoint(x: size.width * firstX, y: size.height * firstY), size.width * 0.45, Brand.accent.opacity(0.28)),
+            (CGPoint(x: size.width * secondX, y: size.height * secondY), size.width * 0.40, Brand.accentSoft.opacity(0.16))
         ]
         for (center, radius, color) in glows {
             let rect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
@@ -93,22 +95,22 @@ private enum MeshPainter {
     private static func paintSphere(in context: inout GraphicsContext, center: CGPoint, radius: CGFloat) {
         let halo = radius * 1.6
         context.fill(Path(ellipseIn: CGRect(x: center.x - halo, y: center.y - halo, width: halo * 2, height: halo * 2)),
-                     with: .radialGradient(Gradient(colors: [Brand.blue.opacity(0.35), Brand.blue.opacity(0)]),
+                     with: .radialGradient(Gradient(colors: [Brand.accent.opacity(0.35), Brand.accent.opacity(0)]),
                                            center: center, startRadius: radius * 0.8, endRadius: halo))
         let body = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
         let light = CGPoint(x: center.x - radius * 0.35, y: center.y - radius * 0.4)
         context.fill(Path(ellipseIn: body), with: .radialGradient(
             Gradient(stops: [
-                .init(color: Color(red: 0.75, green: 0.82, blue: 1), location: 0),
-                .init(color: Brand.blueLight, location: 0.25),
-                .init(color: Brand.blue, location: 0.6),
+                .init(color: Color(red: 0.82, green: 1, blue: 0.98), location: 0),
+                .init(color: Brand.accentLight, location: 0.25),
+                .init(color: Brand.accent, location: 0.6),
                 .init(color: Brand.navy, location: 1)
             ]),
             center: light, startRadius: 0, endRadius: radius * 1.5
         ))
         // Rim light at the bottom right, so it reads as glass and not as a flat disc.
         context.stroke(Path(ellipseIn: body.insetBy(dx: 1, dy: 1)), with: .linearGradient(
-            Gradient(colors: [Color.white.opacity(0.05), Brand.sky.opacity(0.55)]),
+            Gradient(colors: [Color.white.opacity(0.05), Brand.accentSoft.opacity(0.55)]),
             startPoint: CGPoint(x: body.minX, y: body.minY), endPoint: CGPoint(x: body.maxX, y: body.maxY)
         ), lineWidth: 2)
         let shine = CGRect(x: light.x - radius * 0.28, y: light.y - radius * 0.16, width: radius * 0.42, height: radius * 0.24)
@@ -136,23 +138,23 @@ private enum MeshPainter {
                 line.move(to: points[i])
                 line.addLine(to: points[j])
                 let strength = 1 - distance / linkDistance
-                context.stroke(line, with: .color(Brand.sky.opacity(0.28 * strength)), lineWidth: 1)
+                context.stroke(line, with: .color(Brand.accentSoft.opacity(0.28 * strength)), lineWidth: 1)
             }
         }
         for (index, point) in points.enumerated() {
             let radius = CGFloat(1.6 + random(index, 5) * 2.2)
             let glow = radius * 4
             context.fill(Path(ellipseIn: CGRect(x: point.x - glow, y: point.y - glow, width: glow * 2, height: glow * 2)),
-                         with: .radialGradient(Gradient(colors: [Brand.blueLight.opacity(0.35), Brand.blueLight.opacity(0)]),
+                         with: .radialGradient(Gradient(colors: [Brand.accentLight.opacity(0.35), Brand.accentLight.opacity(0)]),
                                                center: point, startRadius: 0, endRadius: glow))
             context.fill(Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)),
-                         with: .color(Brand.sky.opacity(0.9)))
+                         with: .color(Brand.accentSoft.opacity(0.9)))
             // Every seventh dot sends a ring now and then, like a phone passing a message on.
             if index % 7 == 0 {
                 let cycle = (time * 0.35 + random(index, 6) * 3).truncatingRemainder(dividingBy: 3) / 3
                 let ring = radius + CGFloat(cycle) * 34
                 context.stroke(Path(ellipseIn: CGRect(x: point.x - ring, y: point.y - ring, width: ring * 2, height: ring * 2)),
-                               with: .color(Brand.sky.opacity(0.5 * (1 - cycle))), lineWidth: 1.2)
+                               with: .color(Brand.accentSoft.opacity(0.5 * (1 - cycle))), lineWidth: 1.2)
             }
         }
     }
@@ -166,9 +168,12 @@ private enum MeshPainter {
 
 // MARK: - Glass
 
-/// Whether glass cards blur what is behind them. The README snapshot renders the window off
-/// screen, where a blur comes out opaque, so it gets the tinted glass without the blur.
-private let glassBlurs = ProcessInfo.processInfo.environment["REGIE_SNAPSHOT"] == nil
+/// Clear tinted glass: no blur, so the moving dots stay visible through every card.
+/// `GlassStyle.tint` is how dark the glass is (0 = clear, 1 = solid); raise it if the text is
+/// hard to read on the projector.
+enum GlassStyle {
+    static let tint: Double = 0.42
+}
 
 struct GlassBackground: View {
     var cornerRadius: CGFloat = 24
@@ -177,26 +182,24 @@ struct GlassBackground: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
-            if glassBlurs {
-                shape.fill(.ultraThinMaterial)
-            }
             shape.fill(LinearGradient(
-                colors: [Brand.navy.opacity(glassBlurs ? 0.35 : 0.85), Brand.ink.opacity(glassBlurs ? 0.25 : 0.8)],
+                colors: [Brand.navy.opacity(GlassStyle.tint), Brand.ink.opacity(GlassStyle.tint * 0.75)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ))
             shape.fill(LinearGradient(
-                colors: [Color.white.opacity(0.09), Color.white.opacity(0.02)],
+                colors: [Color.white.opacity(0.07), Color.white.opacity(0.015)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ))
             shape.strokeBorder(LinearGradient(
                 colors: isHighlighted
-                    ? [Brand.sky.opacity(0.95), Brand.blue.opacity(0.6)]
+                    ? [Brand.accentSoft.opacity(0.95), Brand.accent.opacity(0.6)]
                     : [Color.white.opacity(0.26), Color.white.opacity(0.04)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ), lineWidth: isHighlighted ? 1.5 : 1)
         }
-        .shadow(color: isHighlighted ? Brand.blue.opacity(0.45) : .black.opacity(0.35),
-                radius: isHighlighted ? 18 : 22, y: isHighlighted ? 0 : 10)
+        // Only the selected card glows; a dark drop shadow would show through the clear glass
+        // and hide the dots again.
+        .shadow(color: Brand.accent.opacity(isHighlighted ? 0.4 : 0), radius: 18)
     }
 }
 
@@ -236,7 +239,7 @@ struct SectionHeading: View {
             Text(eyebrow.uppercased())
                 .font(.caption.weight(.bold))
                 .tracking(2)
-                .foregroundStyle(Brand.sky)
+                .foregroundStyle(Brand.accentSoft)
             Text(title)
                 .font(.title.weight(.heavy))
                 .foregroundStyle(.white)
@@ -249,7 +252,7 @@ struct SectionHeading: View {
 
 /// The main action: a glowing blue capsule.
 struct GlowButtonStyle: ButtonStyle {
-    var color: Color = Brand.blue
+    var color: Color = Brand.accent
 
     func makeBody(configuration: Configuration) -> some View {
         GlowButton(configuration: configuration, color: color)
@@ -306,9 +309,9 @@ struct GlassButtonStyle: ButtonStyle {
                     Capsule().fill(Color.white.opacity(configuration.isPressed ? 0.2 : (isHovered ? 0.14 : 0.07)))
                 )
                 .overlay(
-                    Capsule().strokeBorder(isHovered ? Brand.sky.opacity(0.8) : Color.white.opacity(0.18), lineWidth: 1)
+                    Capsule().strokeBorder(isHovered ? Brand.accentSoft.opacity(0.8) : Color.white.opacity(0.18), lineWidth: 1)
                 )
-                .shadow(color: Brand.blue.opacity(isHovered ? 0.4 : 0), radius: 12)
+                .shadow(color: Brand.accent.opacity(isHovered ? 0.4 : 0), radius: 12)
                 .opacity(isEnabled ? 1 : 0.4)
                 .animation(.easeOut(duration: 0.15), value: isHovered)
                 .onHover { isHovered = $0 }
@@ -345,7 +348,7 @@ struct GlassSegmented<Value: Hashable>: View {
                             if isSelected {
                                 Capsule()
                                     .fill(Brand.buttonGradient)
-                                    .shadow(color: Brand.blue.opacity(0.6), radius: 10)
+                                    .shadow(color: Brand.accent.opacity(0.6), radius: 10)
                                     .matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
@@ -445,20 +448,20 @@ struct LogoMark: View {
                 var line = Path()
                 line.move(to: a)
                 line.addLine(to: b)
-                context.stroke(line, with: .color(Brand.sky.opacity(0.85)), lineWidth: max(1.5, s * 0.04))
+                context.stroke(line, with: .color(Brand.accentSoft.opacity(0.85)), lineWidth: max(1.5, s * 0.04))
             }
             let dot = s * 0.085
             for point in top + middle {
                 context.fill(Path(ellipseIn: CGRect(x: point.x - dot, y: point.y - dot, width: dot * 2, height: dot * 2)),
-                             with: .color(Brand.blueLight))
+                             with: .color(Brand.accentLight))
             }
             let tipDot = s * 0.11
             let tipRect = CGRect(x: tip.x - tipDot, y: tip.y - tipDot, width: tipDot * 2, height: tipDot * 2)
             context.fill(Path(ellipseIn: tipRect), with: .color(.white))
-            context.fill(Path(ellipseIn: tipRect.insetBy(dx: tipDot * 0.45, dy: tipDot * 0.45)), with: .color(Brand.blue))
+            context.fill(Path(ellipseIn: tipRect.insetBy(dx: tipDot * 0.45, dy: tipDot * 0.45)), with: .color(Brand.accent))
         }
         .frame(width: size, height: size)
-        .shadow(color: Brand.blue.opacity(0.7), radius: 10)
+        .shadow(color: Brand.accent.opacity(0.7), radius: 10)
         .accessibilityHidden(true)
     }
 }
@@ -472,7 +475,7 @@ struct Wordmark: View {
         HStack(spacing: 12) {
             LogoMark(size: markSize)
             VStack(alignment: .leading, spacing: 0) {
-                (Text("Find Me, ").foregroundStyle(Color.white) + Text("Please!").foregroundStyle(Brand.blueLight))
+                (Text("Find Me, ").foregroundStyle(Color.white) + Text("Please!").foregroundStyle(Brand.accentLight))
                     .font(.system(size: titleSize, weight: .heavy))
                 Text("REGIE")
                     .font(.system(size: titleSize * 0.5, weight: .bold))
