@@ -5,15 +5,17 @@ import UIKit
 /// The DJ screen. Before the set the DJ picks the colour, effect, duration and message (kept on
 /// the phone); during the set one press on «ACUM» lights every phone together `nowLead` seconds
 /// later. A drop can also be scheduled for later. Also where the organizer gives a DJ access (a
-/// DJ code shown as a QR code), where the DJ scans that code, and where anyone turns the light
-/// effects and the torch off on their own phone.
+/// DJ code shown as a QR code that expires, 2 hours by default), where the DJ scans that code,
+/// and where anyone sets the Drop Sync switches of their own phone (`DropSyncSettingsRows`).
 ///
 /// Sending goes through `DropSyncCenter.send(...)`, the same call another screen (the
 /// organizer's Regie) can make.
 struct DropDJScreen: View {
-    /// From the press to the light: time for the drop to cross the mesh, so that every phone,
-    /// near the DJ or at the back, lights up at the same moment. Above `DropRules.minimumLead`.
-    static let nowLead: TimeInterval = 2.5
+    /// From the press to the light: time for the drop to cross the mesh (100 to 220 ms a hop
+    /// in a dense crowd) and for the clock rounds to run, so that every phone, near the DJ or at
+    /// the back, lights up at the same moment; also more than the 2 s a phone's clock may be
+    /// moved by, so a drop is never late for it. Above `DropRules.minimumLead`.
+    static let nowLead: TimeInterval = 4
 
     @Bindable var center: DropSyncCenter
     @Environment(\.dismiss) private var dismiss
@@ -31,13 +33,16 @@ struct DropDJScreen: View {
 
     // Access
     @State private var artistName = ""
-    @State private var passHours = 6
+    @State private var passHours = 2
     @State private var madeCode: String?
+    /// When the code just made stops working (this phone's clock).
+    @State private var passUntil: Date?
     @State private var pastedCode = ""
     @State private var scanning = false
     @State private var accessFeedback: String?
 
-    @State private var showsWarning = false
+    /// Pass lifetimes offered, in hours; 2 (one set) first and the default.
+    static let passHourChoices = [2, 1, 4, 6]
 
     static let presets: [DropColor] = [
         "#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#00C7BE", "#007AFF", "#AF52DE", "#FFFFFF",
@@ -101,15 +106,7 @@ struct DropDJScreen: View {
                 }
             }
             .sheet(isPresented: $scanning) { scanner }
-            .alert(DropStrings.warningTitle, isPresented: $showsWarning) {
-                Button(DropStrings.warningAccept) { center.acknowledgeWarning(disableLights: false) }
-                Button(DropStrings.warningDisable, role: .destructive) { center.acknowledgeWarning(disableLights: true) }
-            } message: {
-                Text(DropStrings.warningText)
-            }
-            .onAppear {
-                if !center.warningAcknowledged { showsWarning = true }
-            }
+            .environment(center)
         }
     }
 
@@ -293,15 +290,17 @@ struct DropDJScreen: View {
             Section {
                 TextField(DropStrings.artistName, text: $artistName)
                 Picker(DropStrings.validity, selection: $passHours) {
-                    ForEach([2, 6, 12, 24], id: \.self) { Text(DropStrings.hours($0)).tag($0) }
+                    ForEach(Self.passHourChoices, id: \.self) { Text(DropStrings.hours($0)).tag($0) }
                 }
                 Button(DropStrings.makeCode) {
                     switch center.makePass(artistName: artistName, hours: passHours) {
                     case .success(let code):
                         madeCode = code
+                        passUntil = Date().addingTimeInterval(TimeInterval(passHours) * 3600)
                         accessFeedback = nil
                     case .failure(let error):
                         madeCode = nil
+                        passUntil = nil
                         accessFeedback = DropStrings.error(error)
                     }
                 }
@@ -310,7 +309,10 @@ struct DropDJScreen: View {
                         .frame(width: 240, height: 240)
                         .frame(maxWidth: .infinity)
                     Text(DropStrings.codeHint).font(.footnote).foregroundStyle(.secondary)
-                    Button(DropStrings.copyCode) { UIPasteboard.general.string = madeCode }
+                    if let passUntil {
+                        Text(DropStrings.codeExpires(Self.time(passUntil)))
+                            .font(.subheadline.weight(.semibold))
+                    }
                     ShareLink(item: madeCode)
                 }
                 if let accessFeedback {
@@ -381,9 +383,7 @@ struct DropDJScreen: View {
 
     private var settingsSection: some View {
         Section {
-            Toggle(DropStrings.lightsToggle, isOn: $center.lightsEnabled)
-            Toggle(DropStrings.torchToggle, isOn: $center.torchEnabled)
-                .disabled(!center.lightsEnabled)
+            DropSyncSettingsRows()
             if center.isAvailable {
                 LabeledContent(DropStrings.clockTitle, value: DropStrings.clockValue(center.clockSync))
             }

@@ -353,12 +353,12 @@ Both are relayed like any accepted frame (rules 1 to 4), whether or not the rela
 | 0 | 1 | `version` | `1` |
 | 1 | 32 | `djPublicKey` | Ed25519. |
 | 33 | 4 | `validFrom` | Seconds since Unix epoch. |
-| 37 | 4 | `validUntil` | Seconds since Unix epoch; more than `validFrom`, at most 48 h after it. |
+| 37 | 4 | `validUntil` | Seconds since Unix epoch; more than `validFrom`, at most 6 h after it (the app offers 1, 2, 4 and 6 h; default 2 h, one set). |
 | 41 | 1 | `nameLength` | 0–24. |
 | 42 | n | `artistName` | UTF-8, cleaned like the drop message. |
 | 42 + n | 64 | `signature` | Ed25519 with the organizer key over the ASCII bytes of `friendfinder/v1/drop-pass` followed by bytes 0 to 42 + n − 1. |
 
-The organizer's phone makes the DJ key pair and the pass, and gives the DJ the **DJ code**: `ffdj1:` followed by unpadded base64url of the 32-byte DJ private key seed and the signed pass. It is shown as a QR code. Whoever holds it can send drops until the pass expires, so it is kept in the Keychain.
+The organizer's phone makes the DJ key pair and the pass, and gives the DJ the **DJ code**: `ffdj1:` followed by unpadded base64url of the 32-byte DJ private key seed and the signed pass. It is shown as a QR code. Whoever holds it can send drops until the pass expires, so it is kept in the Keychain, shown with its expiry and not copied to the clipboard. There is no revocation list: to withdraw access the organizer issues no new pass and the old one dies at `validUntil` (DECISIONS 74).
 
 ### Rules
 
