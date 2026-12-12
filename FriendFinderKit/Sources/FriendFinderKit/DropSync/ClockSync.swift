@@ -1,22 +1,27 @@
 import Foundation
 
 // Clock correction between phones for Drop Sync, a simplified NTP without a server
-// (WIRE_FORMAT §14, "Clock correction").
+// (WIRE_FORMAT §14, "Clock correction"; DECISIONS 71 and 73).
 //
 // Every phone keeps an offset: its "mesh time" is its own wall clock plus that offset. Drops
 // carry `fireAt` in mesh time, so phones whose mesh times agree light up together even when
 // their own clocks do not.
 //
-// Each round (every 10 s plus up to 5 s), a phone asks its neighbours, over one link-local
-// frame of type `timeSync` (ttl 0, never relayed), for their mesh time, twice 0.4 s apart. A
-// neighbour answers on that link only with the time it heard the request and the time it
-// answered. With the four timestamps of NTP the phone gets, per neighbour, the offset to that
-// neighbour's mesh time and the round-trip delay; it keeps the sample with the smallest delay
-// and drops those slower than 250 ms. At the end of the round it moves its offset by the
-// median of {0, the neighbours' offsets}: there is no leader, every phone moves towards its
-// neighbours, so the whole mesh converges to a common time, and one neighbour lying about its
-// time cannot move it alone. The offset never exceeds ±5 s: the system clocks are set by the
-// network and only need a fine correction; a phone set wrong by hand stays wrong.
+// A round asks the neighbours, over one link-local frame of type `timeSync` (ttl 0, never
+// relayed), for their mesh time, twice 0.4 s apart. A neighbour answers on that link only with
+// the time it heard the request and the time it answered. With the four timestamps of NTP the
+// phone gets, per neighbour, the offset to that neighbour's mesh time and the round-trip
+// delay; it keeps the sample with the smallest delay and drops those slower than 250 ms.
+//
+// The frames are unsigned, so the correction is bounded (DECISIONS 73):
+// - with three samples or more, samples farther than 0.4 s from their median are ignored;
+// - the phone moves by the median of {0, the samples left}, at most 0.5 s per round;
+// - the offset never exceeds ±2 s in total: the system clocks are set by the network and only
+//   need a fine correction; a phone set wrong by hand stays wrong.
+// There is no leader: every phone moves towards its neighbours, so the mesh converges to a
+// common time, and one neighbour lying about its time cannot move a phone that has others.
+// When rounds run (only while a drop is pending or just after organizer activity) is the
+// hub's decision.
 
 /// One `timeSync` payload, 34 bytes. Times are microseconds of mesh time since the Unix epoch.
 ///
@@ -89,7 +94,11 @@ struct TimeSyncMessage: Equatable, Sendable {
 /// The offset estimate. Pure value; the hub feeds it samples and ends rounds.
 struct ClockSyncEstimator: Sendable {
     /// The offset never goes past this, either way.
-    static let maxCorrection: TimeInterval = 5
+    static let maxCorrection: TimeInterval = 2
+    /// One round moves the offset by at most this.
+    static let maxStep: TimeInterval = 0.5
+    /// With three samples or more, one farther than this from the median is an outlier.
+    static let outlierDistance: TimeInterval = 0.4
     /// Samples with a longer round trip are too uncertain and are dropped.
     static let maxDelay: TimeInterval = 0.25
     /// Share of the median offset applied per round.
@@ -121,19 +130,28 @@ struct ClockSyncEstimator: Sendable {
         return sample
     }
 
-    /// Moves the offset by the median of {0, the round's samples} and starts a new
-    /// round. Returns the change applied (0 without samples).
+    /// Moves the offset by the median of {0, the round's samples without outliers}, at most
+    /// `maxStep`, and starts a new round. Returns the change applied (0 without samples).
     @discardableResult
     mutating func finishRound() -> TimeInterval {
-        let samples = round.values.map(\.offset)
+        var samples = round.values.map(\.offset)
         round.removeAll()
+        if samples.count >= 3 {
+            let middle = Self.median(samples)
+            samples = samples.filter { abs($0 - middle) <= Self.outlierDistance }
+        }
         lastRoundNeighbours = samples.count
         guard !samples.isEmpty else { return 0 }
-        let step = Self.gain * Self.median(samples + [0])
+        let step = min(Self.maxStep, max(-Self.maxStep, Self.gain * Self.median(samples + [0])))
         let updated = min(Self.maxCorrection, max(-Self.maxCorrection, offset + step))
         let change = updated - offset
         offset = updated
         return change
+    }
+
+    /// Forgets the samples of the round in progress without applying them.
+    mutating func discardRound() {
+        round.removeAll()
     }
 
     static func median(_ values: [TimeInterval]) -> TimeInterval {

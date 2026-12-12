@@ -35,8 +35,8 @@ import Testing
         estimator.add(link: link, t1: 0, t2: 1.1, t3: 1.1, t4: 0.2) // offset 1.0, delay 0.2
         estimator.add(link: link, t1: 10, t2: 11.21, t3: 11.21, t4: 10.02) // offset 1.2, delay 0.02
         estimator.finishRound()
-        // Median of {0, 1.2} is 0.6.
-        #expect(abs(estimator.offset - 0.6) < 1e-9)
+        // Median of {0, 1.2} is 0.6, but one round moves at most 0.5 s.
+        #expect(abs(estimator.offset - ClockSyncEstimator.maxStep) < 1e-9)
         #expect(estimator.lastRoundNeighbours == 1)
     }
 
@@ -46,8 +46,10 @@ import Testing
         estimator.add(link: LinkID(rawValue: "b"), t1: 0, t2: 0.03, t3: 0.03, t4: 0)
         estimator.add(link: LinkID(rawValue: "liar"), t1: 0, t2: 4, t3: 4, t4: 0)
         estimator.finishRound()
-        // Median of {0, 0.01, 0.03, 4} is 0.02.
-        #expect(abs(estimator.offset - 0.02) < 1e-9)
+        // The liar is farther than 0.4 s from the median of the samples and is ignored; the
+        // median of {0, 0.01, 0.03} is 0.01.
+        #expect(abs(estimator.offset - 0.01) < 1e-9)
+        #expect(estimator.lastRoundNeighbours == 2)
     }
 
     @Test func correctionIsCapped() {

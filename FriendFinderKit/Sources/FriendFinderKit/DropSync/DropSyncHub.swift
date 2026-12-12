@@ -73,13 +73,21 @@ final class DropSyncHub: @unchecked Sendable {
     static let maxPasses = 32
     static let maxPending = 16
 
-    /// Clock rounds: the first 1 to 3 s after the first neighbour, then every 10 s plus 0 to 5 s.
+    /// Clock rounds run only while wanted (see `clockSyncWanted`). The first starts 0.3 to 1 s
+    /// after a drop was verified, or 1 to 3 s after other organizer activity or a start; then
+    /// every 4 s plus 0 to 2 s while a drop is pending, every 20 s plus 0 to 5 s otherwise.
+    static let firstClockRoundAfterDrop: ClosedRange<TimeInterval> = 0.3...1
     static let firstClockRoundDelay: ClosedRange<TimeInterval> = 1...3
-    static let clockRoundInterval: TimeInterval = 10
+    static let pendingRoundInterval: TimeInterval = 4
+    static let pendingRoundJitter: TimeInterval = 2
+    static let clockRoundInterval: TimeInterval = 20
     static let clockRoundJitter: TimeInterval = 5
     /// Two requests per round, this far apart; replies count until `clockRoundLength`.
     static let clockRequestSpacing: TimeInterval = 0.4
-    static let clockRoundLength: TimeInterval = 2.5
+    static let clockRoundLength: TimeInterval = 1.5
+    /// From this long before a held drop's `fireAt` until it ends, no clock request is sent or
+    /// answered and no correction is applied: sync never competes with a drop.
+    static let blackoutLead: TimeInterval = 1
     /// Most time replies this phone sends per second, whoever asks.
     static let maxTimeRepliesPerSecond = 30
     /// The published offset moves the published drops only past this change.
@@ -119,7 +127,14 @@ final class DropSyncHub: @unchecked Sendable {
     private var estimator = ClockSyncEstimator()
     /// The offset the published drops were last moved by.
     private var publishedOffset: TimeInterval = 0
-    private var clockLoopStarted = false
+    /// A round is scheduled or running; the loop stops itself when sync is no longer wanted.
+    private var clockLoopActive = false
+    /// The person's switch (`setParticipation`), and whether the engine runs.
+    private var participating = true
+    private var engineRunning = true
+    /// The last organizer activity, this phone's wall clock: a drop or pass that verified, sent
+    /// or received, a DJ code entered, a pass made.
+    private var lastActivity: Date?
     private var clockWork: [MeshScheduledWork] = []
     /// Requests of the current round: ID to t1 (µs of mesh time).
     private var outstanding: [UInt64: Int64] = [:]
@@ -208,10 +223,32 @@ final class DropSyncHub: @unchecked Sendable {
             for item in held.values where item.drop.fireAt > now {
                 transmit(item, to: .only(link))
             }
-            if clockSyncEnabled, !clockLoopStarted {
-                clockLoopStarted = true
-                scheduleClockRound(after: Double.random(in: Self.firstClockRoundDelay))
-            }
+            // A neighbour does not start clock rounds by itself: they run only while wanted.
+            startClockLoopIfWanted(first: Self.firstClockRoundDelay)
+        }
+    }
+
+    /// The person's switch. Off: no clock request and no answer, the loop stops.
+    func setParticipation(_ takesPart: Bool) {
+        queue.async { [self] in
+            participating = takesPart
+            clockStateChanged()
+        }
+    }
+
+    /// The engine runs: clock rounds may run again if wanted.
+    func engineStarted() {
+        queue.async { [self] in
+            engineRunning = true
+            clockStateChanged()
+        }
+    }
+
+    /// The engine stopped: no clock timer is kept and none fires a request.
+    func engineStopped() {
+        queue.async { [self] in
+            engineRunning = false
+            clockStateChanged()
         }
     }
 
@@ -289,7 +326,10 @@ final class DropSyncHub: @unchecked Sendable {
         guard organizerKey != nil else { throw DropError.noOrganizerKey }
         guard validFor.isFinite, DropRules.passValidityRange.contains(validFor) else { throw DropError.invalidPass }
         let key = Curve25519.Signing.PrivateKey()
-        let now = queue.sync { meshNow() }
+        let now = queue.sync {
+            noteOrganizerActivity(first: Self.firstClockRoundDelay)
+            return meshNow()
+        }
         let pass = try DropCodec.makePass(
             publicKey: key.publicKey.rawRepresentation,
             validFrom: now,
@@ -310,6 +350,7 @@ final class DropSyncHub: @unchecked Sendable {
             passes[decoded.pass.keyID] = decoded.pass
             store.saveCode(code.trimmingCharacters(in: .whitespacesAndNewlines))
             publishAccess()
+            noteOrganizerActivity(first: Self.firstClockRoundDelay)
             return true
         }
     }
@@ -345,6 +386,7 @@ final class DropSyncHub: @unchecked Sendable {
             if let known = passes[pass.keyID], known.validUntil >= pass.validUntil { return }
             passes[pass.keyID] = pass
             counterValues.passesAccepted += 1
+            noteOrganizerActivity(first: Self.firstClockRoundDelay)
             prunePasses(now: now)
             for envelope in pending.values where envelope.keyID == pass.keyID {
                 pending.removeValue(forKey: envelope.id)
@@ -409,6 +451,7 @@ final class DropSyncHub: @unchecked Sendable {
         // however often it is sent to new neighbours (rule 4a). Held whatever the rest says
         // (gap, room): the bytes are genuine.
         holdContent(envelope.rawValue, of: .drop, until: envelope.endsAt)
+        noteOrganizerActivity(first: Self.firstClockRoundAfterDrop)
 
         pruneHeld(now: now)
         let gap = DropRules.minimumGap
@@ -440,7 +483,7 @@ final class DropSyncHub: @unchecked Sendable {
         }
         switch message.kind {
         case .request:
-            guard allowReply(at: now) else {
+            guard participating, engineRunning, !inBlackout(now: now), allowReply(at: now) else {
                 counterValues.timeIgnored += 1
                 return
             }
@@ -482,6 +525,58 @@ final class DropSyncHub: @unchecked Sendable {
         return true
     }
 
+    // MARK: Clock rounds: when they run
+
+    /// Whether this phone asks its neighbours for the time now: it takes part, the engine runs,
+    /// and either a drop is held that has not ended or organizer activity was within
+    /// `DropRules.clockSyncWindow`. Never otherwise: an idle phone has no clock timer at all.
+    private func clockSyncWanted() -> Bool {
+        guard clockSyncEnabled, participating, engineRunning else { return false }
+        return hasPendingDrop(now: meshNow()) || recentActivity()
+    }
+
+    private func recentActivity() -> Bool {
+        guard let lastActivity else { return false }
+        return clock.now().timeIntervalSince(lastActivity) <= DropRules.clockSyncWindow
+    }
+
+    private func hasPendingDrop(now: Date) -> Bool {
+        held.values.contains { $0.drop.endsAt > now }
+    }
+
+    /// From `blackoutLead` before a held drop's `fireAt` until it ends.
+    private func inBlackout(now: Date) -> Bool {
+        held.values.contains { now >= $0.drop.fireAt.addingTimeInterval(-Self.blackoutLead) && now < $0.drop.endsAt }
+    }
+
+    private func noteOrganizerActivity(first: ClosedRange<TimeInterval>) {
+        lastActivity = clock.now()
+        startClockLoopIfWanted(first: first)
+    }
+
+    private func startClockLoopIfWanted(first: ClosedRange<TimeInterval>) {
+        guard !clockLoopActive, clockSyncWanted() else { return }
+        clockLoopActive = true
+        scheduleClockRound(after: Double.random(in: first))
+    }
+
+    /// The switch or the engine changed: start the loop if wanted, or stop it and its timers.
+    private func clockStateChanged() {
+        if clockSyncWanted() {
+            startClockLoopIfWanted(first: Self.firstClockRoundDelay)
+        } else {
+            stopClockLoop()
+        }
+    }
+
+    private func stopClockLoop() {
+        clockLoopActive = false
+        for work in clockWork { work.cancel() }
+        clockWork.removeAll()
+        outstanding.removeAll()
+        estimator.discardRound()
+    }
+
     private func scheduleClockRound(after delay: TimeInterval) {
         let work = scheduler.schedule(after: delay) { [weak self] in
             self?.queue.async { [weak self] in self?.runClockRound() }
@@ -490,14 +585,33 @@ final class DropSyncHub: @unchecked Sendable {
     }
 
     private func runClockRound() {
+        guard clockLoopActive else { return }
+        guard clockSyncWanted() else {
+            stopClockLoop()
+            return
+        }
+        guard !inBlackout(now: meshNow()) else {
+            // A drop is about to fire or is firing: no request now; try again after.
+            scheduleClockRound(after: nextClockRoundDelay())
+            return
+        }
         outstanding.removeAll()
         sendClockRequest()
         keepClockWork(scheduler.schedule(after: Self.clockRequestSpacing) { [weak self] in
-            self?.queue.async { [weak self] in self?.sendClockRequest() }
+            self?.queue.async { [weak self] in
+                guard let self, self.clockLoopActive, !self.inBlackout(now: self.meshNow()) else { return }
+                self.sendClockRequest()
+            }
         })
         keepClockWork(scheduler.schedule(after: Self.clockRoundLength) { [weak self] in
             self?.queue.async { [weak self] in self?.finishClockRound() }
         })
+    }
+
+    private func nextClockRoundDelay() -> TimeInterval {
+        hasPendingDrop(now: meshNow())
+            ? Self.pendingRoundInterval + Double.random(in: 0...Self.pendingRoundJitter)
+            : Self.clockRoundInterval + Double.random(in: 0...Self.clockRoundJitter)
     }
 
     private func sendClockRequest() {
@@ -510,15 +624,25 @@ final class DropSyncHub: @unchecked Sendable {
     private func finishClockRound() {
         // Replies that arrive later would mix the old offset with the new one: ignored.
         outstanding.removeAll()
-        estimator.finishRound()
-        if estimator.lastRoundNeighbours > 0 {
-            lastClockUpdate = meshNow()
+        if inBlackout(now: meshNow()) {
+            // A drop is about to fire or is firing: no correction moves it now.
+            estimator.discardRound()
+        } else {
+            estimator.finishRound()
+            if estimator.lastRoundNeighbours > 0 {
+                lastClockUpdate = meshNow()
+            }
         }
         publishClock()
         if abs(estimator.offset - publishedOffset) > Self.republishThreshold {
             publishDrops(now: meshNow())
         }
-        scheduleClockRound(after: Self.clockRoundInterval + Double.random(in: 0...Self.clockRoundJitter))
+        guard clockLoopActive else { return }
+        if clockSyncWanted() {
+            scheduleClockRound(after: nextClockRoundDelay())
+        } else {
+            clockLoopActive = false
+        }
     }
 
     private func publishClock() {

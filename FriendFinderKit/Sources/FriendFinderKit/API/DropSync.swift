@@ -123,7 +123,7 @@ public struct DropAccess: Sendable, Equatable {
 /// Drops are timed on "mesh time", this phone's clock plus `offset`; the SDK already converts
 /// every time it hands out or takes, so the host app only shows this for diagnostics.
 public struct DropClockSync: Sendable, Equatable {
-    /// Mesh time minus this phone's clock, in seconds; at most ±5 s.
+    /// Mesh time minus this phone's clock, in seconds; at most ±2 s.
     public var offset: TimeInterval
     /// Neighbours that answered in the last round; 0 means no correction from them yet.
     public var neighbours: Int
@@ -178,8 +178,15 @@ public enum DropRules {
     public static let maxMessageBytes = 40
     /// Most bytes of the artist name on a pass.
     public static let maxArtistNameBytes = 24
-    /// How long a DJ pass may be valid.
-    public static let passValidityRange: ClosedRange<TimeInterval> = 600...(48 * 3600)
+    /// How long a DJ pass may be valid: 10 minutes to 6 hours. The code of a pass holds a private
+    /// key and cannot be revoked, so the shorter the life the smaller the leak (DECISIONS 74).
+    public static let passValidityRange: ClosedRange<TimeInterval> = 600...(6 * 3600)
+    /// What the app offers first: one set, 2 hours.
+    public static let defaultPassValidity: TimeInterval = 2 * 3600
+    /// Phones run clock rounds only while a drop is held that has not ended, or this long after
+    /// the last organizer activity (a drop or a pass that verified, a DJ code entered, a pass
+    /// made). Outside that a phone sends no clock request and keeps no timer (DECISIONS 73).
+    public static let clockSyncWindow: TimeInterval = 600
 }
 
 /// Drop Sync, offered by the real engine (`FriendFinderFactory.make`). The host app reaches it
@@ -227,4 +234,9 @@ public protocol DropSyncing: AnyObject, Sendable {
 
     /// Forgets the DJ code held on this phone.
     func lockDrops()
+
+    /// Whether this phone takes part in Drop Sync (the person's switch). Off: it sends no clock
+    /// requests and answers none; it still passes frames on like any phone of the mesh. On by
+    /// default. The host app also decides what is shown; this only stops the clock traffic.
+    func setDropParticipation(_ takesPart: Bool)
 }

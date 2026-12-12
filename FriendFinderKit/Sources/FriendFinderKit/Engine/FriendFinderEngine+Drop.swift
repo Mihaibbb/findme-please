@@ -39,4 +39,8 @@ extension FriendFinderEngine: DropSyncing {
     func lockDrops() {
         dropSync.lock()
     }
+
+    func setDropParticipation(_ takesPart: Bool) {
+        dropSync.setParticipation(takesPart)
+    }
 }
