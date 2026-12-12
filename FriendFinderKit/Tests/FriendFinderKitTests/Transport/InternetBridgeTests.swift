@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import FriendFinderKit
 
-@Suite struct InternetBridgeTests {
+@Suite(.timeLimit(.minutes(1))) struct InternetBridgeTests {
     private typealias Delivery = CourierRecorder.Delivery
     private let groupA = CourierFixture.groupA
     private let groupB = CourierFixture.groupB

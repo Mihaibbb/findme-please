@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import FriendFinderKit
 
-@Suite struct InternetCourierTests {
+@Suite(.timeLimit(.minutes(1))) struct InternetCourierTests {
     private typealias Delivery = CourierRecorder.Delivery
     private let groupA = CourierFixture.groupA
     private let groupB = CourierFixture.groupB
@@ -172,13 +172,13 @@ import Testing
         let b = await world.node("b", group: groupA)
         let rogue = world.internet.client("rogue")
 
-        // A frame claiming to come from an hour ahead.
+        // A frame claiming to come from an hour ahead does not move since at all.
         let future = CourierFixture.frame(.position, sentAt: world.now + 3600, seed: 1)
         try await rogue.publish(InternetPacket.encode(frame: future, bridged: false), group: groupA)
         await world.advance(5)
         await world.advance(5)
         var last = try #require(b.client.fetchCalls.last)
-        #expect(last.since == last.calledAt - 5)
+        #expect(last.since == last.calledAt - 600)
 
         // A frame at the current time, then the clock steps back an hour.
         let current = CourierFixture.frame(.profile, sentAt: world.now, seed: 2)

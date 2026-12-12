@@ -10,6 +10,12 @@ import Foundation
 /// The cadence of own publishes is the caller's decision: `publishOwn` uploads whatever it
 /// is given, within the in-flight and reachability limits.
 ///
+/// A call that was cancelled (timeout, group change, `stop()`) keeps its slot until its
+/// `Task` actually returns, so a transport that ignores cancellation never sees two fetches
+/// at once or more uploads than the limits allow. A cancelled call that has not returned
+/// after `drainTimeout` gives its slot back anyway, so a transport that never returns
+/// cannot stop the courier for good.
+///
 /// Concurrency: one private serial queue owns every mutable property. `start`, `stop`,
 /// `setGroup`, the handler setters and `status` enter it synchronously (inline when already
 /// on it, so a handler may call them); `publishOwn` and `offerForBridge` enter it with
@@ -72,12 +78,20 @@ final class InternetCourier: @unchecked Sendable {
     private var bridgePolicy: BridgePolicy
     private var requests: [UInt64: Request] = [:]
     private var nextRequestID: UInt64 = 0
+    /// The fetch whose answer is still wanted. A cancelled fetch moves to `draining`.
     private var fetchRequestID: UInt64?
+    /// Cancelled calls whose `Task` has not returned yet, with their give-up work.
+    private var draining: [UInt64: (kind: RequestKind, giveUp: MeshScheduledWork)] = [:]
+    /// Uploads whose `Task` has not returned, cancelled ones included.
     private var ownInFlight = 0
     private var bridgeInFlight = 0
     private var statusValue = InternetCourierStatus()
     private var consecutiveFailures = 0
-    private var lastUnreachableAttemptAt: Date?
+    /// While unreachable, own publishes and bridge uploads each get one attempt per
+    /// `unreachableRetryInterval`, so a crowd's bridge offers cannot use up the attempt
+    /// this phone's own position needs.
+    private var lastOwnAttemptWhileUnreachable: Date?
+    private var lastBridgeAttemptWhileUnreachable: Date?
     private var silenceWork: MeshScheduledWork?
     private var packetHandler: PacketHandler?
     private var statusHandler: StatusHandler?
@@ -104,6 +118,7 @@ final class InternetCourier: @unchecked Sendable {
         fetchTick.cancel()
         silenceWork?.cancel()
         for request in requests.values { request.cancel() }
+        for entry in draining.values { entry.giveUp.cancel() }
         for waiter in idleWaiters { waiter.resume() }
     }
 
@@ -121,11 +136,7 @@ final class InternetCourier: @unchecked Sendable {
             guard isStarted else { return }
             isStarted = false
             fetchTick.cancel()
-            for request in requests.values { request.cancel() }
-            requests.removeAll()
-            fetchRequestID = nil
-            ownInFlight = 0
-            bridgeInFlight = 0
+            for id in Array(requests.keys) { cancelRequest(id) }
             silenceWork?.cancel()
             silenceWork = nil
             note("stopped")
@@ -137,10 +148,7 @@ final class InternetCourier: @unchecked Sendable {
         sync {
             guard tag != group else { return }
             group = tag
-            if let id = fetchRequestID, let request = requests.removeValue(forKey: id) {
-                request.cancel()
-            }
-            fetchRequestID = nil
+            if let id = fetchRequestID { cancelRequest(id) }
             seen.removeAll()
             newestSentAt = nil
             note(tag == nil ? "group cleared" : "group changed")
@@ -172,13 +180,18 @@ final class InternetCourier: @unchecked Sendable {
     func waitUntilIdle() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             queue.async { [self] in
-                if requests.isEmpty { continuation.resume() } else { idleWaiters.append(continuation) }
+                if isIdle { continuation.resume() } else { idleWaiters.append(continuation) }
             }
         }
     }
 
     func recentLog() -> [String] {
         sync { recentLogLines }
+    }
+
+    /// Calls whose answer is still wanted, and cancelled calls that have not returned. For tests.
+    func callCounts() -> (running: Int, draining: Int) {
+        sync { (requests.count, draining.count) }
     }
 
     private func handlePublishOwn(_ frame: MeshFrame) {
@@ -188,11 +201,11 @@ final class InternetCourier: @unchecked Sendable {
         }
         let now = clock.now()
         _ = seen.containsOrInsert(IngressLinkRegistry.messageID(for: frame), value: (), nowSeconds: now.timeIntervalSinceReferenceDate)
-        guard ownInFlight < config.maxOwnPublishesInFlight, mayAttemptUpload(now: now) else {
+        guard ownInFlight < config.maxOwnPublishesInFlight, mayAttemptUpload(.ownPublish, now: now) else {
             statusValue.counters.dropped += 1
             return
         }
-        noteUploadAttempt(now: now)
+        noteUploadAttempt(.ownPublish, now: now)
         ownInFlight += 1
         upload(InternetPacket.encode(frame: frame, bridged: false), group: tag, kind: .ownPublish)
     }
@@ -209,24 +222,34 @@ final class InternetCourier: @unchecked Sendable {
             return
         }
         guard bridgeInFlight < config.maxBridgeUploadsInFlight,
-              mayAttemptUpload(now: now),
+              mayAttemptUpload(.bridgeUpload, now: now),
               bridgePolicy.admit(frame, tag: tag, now: now) == .allow else {
             statusValue.counters.dropped += 1
             return
         }
-        noteUploadAttempt(now: now)
+        noteUploadAttempt(.bridgeUpload, now: now)
         bridgeInFlight += 1
         upload(InternetPacket.encode(frame: frame, bridged: true), group: tag, kind: .bridgeUpload)
     }
 
-    private func mayAttemptUpload(now: Date) -> Bool {
-        guard statusValue.reachability == .unreachable, let last = lastUnreachableAttemptAt else { return true }
+    private func mayAttemptUpload(_ kind: RequestKind, now: Date) -> Bool {
+        guard statusValue.reachability == .unreachable else { return true }
+        let last: Date?
+        switch kind {
+        case .bridgeUpload: last = lastBridgeAttemptWhileUnreachable
+        case .ownPublish, .fetch: last = lastOwnAttemptWhileUnreachable
+        }
+        guard let last else { return true }
         let elapsed = now.timeIntervalSince(last)
         return elapsed < 0 || elapsed >= config.unreachableRetryInterval
     }
 
-    private func noteUploadAttempt(now: Date) {
-        if statusValue.reachability == .unreachable { lastUnreachableAttemptAt = now }
+    private func noteUploadAttempt(_ kind: RequestKind, now: Date) {
+        guard statusValue.reachability == .unreachable else { return }
+        switch kind {
+        case .bridgeUpload: lastBridgeAttemptWhileUnreachable = now
+        case .ownPublish, .fetch: lastOwnAttemptWhileUnreachable = now
+        }
     }
 
     private func upload(_ packet: Data, group tag: GroupTag, kind: RequestKind) {
@@ -248,8 +271,9 @@ final class InternetCourier: @unchecked Sendable {
         fetchIfIdle()
     }
 
+    /// Starts a fetch unless one is running or a cancelled one has not returned yet.
     private func fetchIfIdle() {
-        guard isStarted, let tag = group, fetchRequestID == nil else { return }
+        guard isStarted, let tag = group, fetchRequestID == nil, !isDrainingFetch else { return }
         let since = fetchSince(now: clock.now())
         fetchRequestID = launch(.fetch(tag)) { transport in
             .fetched(try await transport.fetch(group: tag, since: since))
@@ -279,7 +303,12 @@ final class InternetCourier: @unchecked Sendable {
                 statusValue.counters.dropped += 1
                 continue
             }
-            newestSentAt = max(newestSentAt ?? sentAt, sentAt)
+            // Only a plausible time moves `since` forward (WIRE_FORMAT §6 rule 5 skew): one
+            // frame claiming a far-future `sentAt` must not shrink every later fetch to the
+            // last few seconds and leave a gap after a failed or skipped fetch.
+            if sentAt <= now.addingTimeInterval(config.maxFutureSkew) {
+                newestSentAt = max(newestSentAt ?? sentAt, sentAt)
+            }
             if seen.containsOrInsert(IngressLinkRegistry.messageID(for: frame), value: (), nowSeconds: now.timeIntervalSinceReferenceDate) {
                 statusValue.counters.duplicates += 1
                 continue
@@ -319,7 +348,10 @@ final class InternetCourier: @unchecked Sendable {
     }
 
     private func finish(_ id: UInt64, _ outcome: Outcome) {
-        guard let request = requests.removeValue(forKey: id) else { return }
+        guard let request = requests.removeValue(forKey: id) else {
+            finishDraining(id, gaveUp: false)
+            return
+        }
         request.timeout.cancel()
         releaseSlot(of: request.kind)
         let now = clock.now()
@@ -345,10 +377,43 @@ final class InternetCourier: @unchecked Sendable {
     }
 
     private func timeOut(_ id: UInt64) {
+        guard let kind = requests[id]?.kind else { return }
+        cancelRequest(id)
+        recordFailure("\(kind.label) timed out", now: clock.now())
+        resumeIdleWaitersIfIdle()
+    }
+
+    /// Cancels a running call. Its answer is ignored, but its slot stays taken until its
+    /// `Task` returns (`finishDraining`) or `drainTimeout` passes.
+    private func cancelRequest(_ id: UInt64) {
         guard let request = requests.removeValue(forKey: id) else { return }
         request.cancel()
-        releaseSlot(of: request.kind)
-        recordFailure("\(request.kind.label) timed out", now: clock.now())
+        if case .fetch = request.kind, fetchRequestID == id {
+            fetchRequestID = nil
+        }
+        let giveUp = scheduler.schedule(after: config.drainTimeout) { [weak self] in
+            guard let self else { return }
+            self.queue.async { self.finishDraining(id, gaveUp: true) }
+        }
+        draining[id] = (request.kind, giveUp)
+    }
+
+    /// A cancelled call returned, or was given up on: its slot is free again.
+    private func finishDraining(_ id: UInt64, gaveUp: Bool) {
+        guard let entry = draining.removeValue(forKey: id) else { return }
+        entry.giveUp.cancel()
+        switch entry.kind {
+        case .fetch: break
+        case .ownPublish: ownInFlight -= 1
+        case .bridgeUpload: bridgeInFlight -= 1
+        }
+        if gaveUp {
+            note("a cancelled \(entry.kind.label) did not return; its slot is free again")
+        }
+        if case .fetch = entry.kind {
+            // A fetch skipped while this one drained runs now rather than a tick later.
+            fetchIfIdle()
+        }
         resumeIdleWaitersIfIdle()
     }
 
@@ -360,8 +425,17 @@ final class InternetCourier: @unchecked Sendable {
         }
     }
 
+    private var isDrainingFetch: Bool {
+        draining.values.contains { entry in
+            if case .fetch = entry.kind { return true }
+            return false
+        }
+    }
+
+    private var isIdle: Bool { requests.isEmpty && draining.isEmpty }
+
     private func resumeIdleWaitersIfIdle() {
-        guard requests.isEmpty, !idleWaiters.isEmpty else { return }
+        guard isIdle, !idleWaiters.isEmpty else { return }
         let waiters = idleWaiters
         idleWaiters.removeAll()
         for waiter in waiters { waiter.resume() }
@@ -371,7 +445,8 @@ final class InternetCourier: @unchecked Sendable {
         consecutiveFailures = 0
         silenceWork?.cancel()
         silenceWork = nil
-        lastUnreachableAttemptAt = nil
+        lastOwnAttemptWhileUnreachable = nil
+        lastBridgeAttemptWhileUnreachable = nil
         setReachability(.reachable, now: now, reason: "internet reachable")
     }
 
@@ -404,7 +479,10 @@ final class InternetCourier: @unchecked Sendable {
     private func setReachability(_ reachability: InternetReachability, now: Date, reason: String) {
         guard statusValue.reachability != reachability else { return }
         statusValue.reachability = reachability
-        if reachability == .unreachable { lastUnreachableAttemptAt = now }
+        if reachability == .unreachable {
+            lastOwnAttemptWhileUnreachable = now
+            lastBridgeAttemptWhileUnreachable = now
+        }
         note(reason)
         statusHandler?(statusValue)
     }

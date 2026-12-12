@@ -1,5 +1,6 @@
 import Foundation
 @testable import FriendFinderKit
+import FriendFinderNostr
 
 /// Runs the real engine on this Mac and reports what it sees as JSON lines.
 ///
@@ -17,6 +18,7 @@ final class Node: @unchecked Sendable {
 
     private var bluetooth: BluetoothStatus?
     private var bluetoothEverReady = false
+    private var internetReachable: Bool?
     private var linkCount: Int?
     private var neighbourCount: Int?
     private var accepted = 0
@@ -31,16 +33,26 @@ final class Node: @unchecked Sendable {
         here = Coordinate(latitude: options.latitude, longitude: options.longitude)
 
         let environment = StaticAppEnvironment()
-        // Exactly as FriendFinderFactory: both roles share one Bluetooth queue.
-        let bluetoothQueue = DispatchQueue(label: "app.findme.FriendFinderKit.bluetooth", qos: .userInitiated)
-        let link = CoreBluetoothLinkLayer(
-            roles: [
-                BLECentralRole(queue: bluetoothQueue),
-                BLEPeripheralRole(queue: bluetoothQueue)
-            ],
-            queue: bluetoothQueue,
-            environment: environment
-        )
+        let link: LinkLayer
+        if options.bluetooth {
+            // Exactly as FriendFinderFactory: both roles share one Bluetooth queue.
+            let bluetoothQueue = DispatchQueue(label: "app.findme.FriendFinderKit.bluetooth", qos: .userInitiated)
+            link = CoreBluetoothLinkLayer(
+                roles: [
+                    BLECentralRole(queue: bluetoothQueue),
+                    BLEPeripheralRole(queue: bluetoothQueue)
+                ],
+                queue: bluetoothQueue,
+                environment: environment
+            )
+        } else {
+            link = NoLinkLayer()
+        }
+        let internet: (any InternetTransport)?
+        switch options.internet {
+        case .none: internet = nil
+        case .nostr: internet = NostrInternetTransport()
+        }
         let timerQueue = DispatchQueue(label: "app.findme.FriendFinderKit.timers", qos: .utility)
         let store: GroupStore = options.statePath.map {
             JSONFileGroupStore(url: URL(fileURLWithPath: $0))
@@ -54,7 +66,7 @@ final class Node: @unchecked Sendable {
                 environment: environment,
                 clock: SystemWallClock(),
                 scheduler: DispatchMeshScheduler(queue: timerQueue),
-                internet: nil
+                internet: internet
             )
         )
     }
@@ -106,7 +118,9 @@ final class Node: @unchecked Sendable {
             ("memberId", status.group.map { .string($0.myID.description) } ?? .null),
             ("groupTag", status.group.map { .string($0.tag.hexString) } ?? .null),
             ("groupFrom", .string(groupOrigin)),
-            ("statePersisted", .bool(options.statePath != nil))
+            ("statePersisted", .bool(options.statePath != nil)),
+            ("bluetoothEnabled", .bool(options.bluetooth)),
+            ("internet", .string(options.internet.rawValue))
         ])
         if let invite {
             // Prints the group key: acceptable only because this is a throwaway test group.
@@ -183,6 +197,11 @@ final class Node: @unchecked Sendable {
             bluetooth = status.bluetooth
             if status.bluetooth == .ready { bluetoothEverReady = true }
             emit("bluetooth", [("state", .string(String(describing: status.bluetooth)))])
+        }
+
+        if options.internet != .none, status.internetReachable != internetReachable {
+            internetReachable = status.internetReachable
+            emit("internet", [("reachable", .bool(status.internetReachable))])
         }
 
         linksSeen.formUnion(diagnostics.links.map(\.id))
@@ -268,8 +287,30 @@ final class Node: @unchecked Sendable {
                 ("malformed", .int(counters.malformed)),
                 ("replayed", .int(counters.replayed)),
                 ("fromTheFuture", .int(counters.fromTheFuture)),
-                ("ownPackets", .int(counters.ownPackets))
-            ]))
+                ("tooOld", .int(counters.tooOld)),
+                ("ownPackets", .int(counters.ownPackets)),
+                ("sourceUpgrades", .int(counters.sourceUpgrades))
+            ])),
+            ("internet", engine.currentInternetStatus().map(Self.internetCounters) ?? .null)
+        ])
+    }
+
+    /// The courier's counters; no payload, no tag.
+    private static func internetCounters(_ status: InternetCourierStatus) -> JSON {
+        let reachability: String
+        switch status.reachability {
+        case .unknown: reachability = "unknown"
+        case .reachable: reachability = "reachable"
+        case .unreachable: reachability = "unreachable"
+        }
+        return .object([
+            ("reachability", .string(reachability)),
+            ("published", .int(status.counters.published)),
+            ("bridged", .int(status.counters.bridged)),
+            ("fetched", .int(status.counters.fetched)),
+            ("duplicates", .int(status.counters.duplicates)),
+            ("dropped", .int(status.counters.dropped)),
+            ("failures", .int(status.counters.failures))
         ])
     }
 

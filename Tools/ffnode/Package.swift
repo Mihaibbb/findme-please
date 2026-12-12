@@ -16,7 +16,8 @@ let package = Package(
         .executableTarget(
             name: "ffnode",
             dependencies: [
-                .product(name: "FriendFinderKit", package: "FriendFinderKit")
+                .product(name: "FriendFinderKit", package: "FriendFinderKit"),
+                .product(name: "FriendFinderNostr", package: "FriendFinderKit")
             ],
             swiftSettings: [
                 .enableExperimentalFeature("StrictConcurrency")

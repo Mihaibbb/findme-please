@@ -8,6 +8,8 @@ final class EngineNode {
     let location: FakeLocationSource
     let store: InMemoryGroupStore
     let environment: FakeAppEnvironment
+    /// This node's handle on the harness's `InMemoryInternet`; nil means Bluetooth only.
+    var internet: InMemoryInternet.Client?
     var engine: FriendFinderEngine!
 
     init(link: InMemoryLinkLayer, location: FakeLocationSource, store: InMemoryGroupStore, environment: FakeAppEnvironment) {
@@ -40,6 +42,8 @@ final class EngineHarness {
     let scheduler = ManualMeshScheduler()
     let clock = ManualWallClock()
     let configuration: FriendFinderConfiguration
+    /// The internet the nodes built with `internet: true` share.
+    let internet: InMemoryInternet
 
     private final class WeakEngine {
         weak var engine: FriendFinderEngine?
@@ -52,6 +56,7 @@ final class EngineHarness {
 
     init(configuration: FriendFinderConfiguration = FriendFinderConfiguration()) {
         self.configuration = configuration
+        self.internet = InMemoryInternet(clock: clock, scheduler: scheduler)
     }
 
     // MARK: Building
@@ -61,7 +66,8 @@ final class EngineHarness {
         displayName: String? = nil,
         authorization: LocationAuthorization = .whenInUse,
         battery: UInt8? = 80,
-        store: InMemoryGroupStore = InMemoryGroupStore()
+        store: InMemoryGroupStore = InMemoryGroupStore(),
+        internet hasInternet: Bool = false
     ) -> EngineNode {
         let node = EngineNode(
             link: network.makeNode(name: name),
@@ -69,6 +75,9 @@ final class EngineHarness {
             store: store,
             environment: FakeAppEnvironment(battery: battery)
         )
+        if hasInternet {
+            node.internet = internet.client(name)
+        }
         nodes.append(node)
         rebuildEngine(node)
         if let displayName {
@@ -88,7 +97,7 @@ final class EngineHarness {
                 environment: node.environment,
                 clock: clock,
                 scheduler: scheduler,
-                internet: nil
+                internet: node.internet
             )
         )
         network.addBarrier { [weak engine] in
@@ -146,6 +155,31 @@ final class EngineHarness {
             clock.advance(by: delta)
             scheduler.runDue(advancing: delta)
             settle()
+            remaining -= delta
+        }
+    }
+
+    /// `settle()`, then waits for every engine's internet courier to finish its calls, and
+    /// again, until the hops that follow (a fetched frame ingested, a send it triggered,
+    /// that send's upload) are done. Needed whenever a node has internet.
+    func settleAsync() async {
+        for _ in 0..<4 {
+            settle()
+            for entry in engines {
+                await entry.engine?.waitUntilInternetIdle()
+            }
+        }
+        settle()
+    }
+
+    /// `advance(_:)` for runs with internet: settles the couriers after every step.
+    func advanceAsync(_ seconds: TimeInterval) async {
+        var remaining = seconds
+        while remaining > 1e-9 {
+            let delta = min(Self.step, remaining)
+            clock.advance(by: delta)
+            scheduler.runDue(advancing: delta)
+            await settleAsync()
             remaining -= delta
         }
     }

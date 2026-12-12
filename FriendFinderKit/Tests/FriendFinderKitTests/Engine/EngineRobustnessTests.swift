@@ -51,7 +51,7 @@ private func storedRunningState(key: GroupKey = GroupKey.generate()) -> Persiste
 
         #expect(store.saveCount == 0)
         #expect(store.stored == stored)
-        #expect(store.loadCount == 2) // init and start()
+        #expect(store.loadCount == 3) // init, start() and the tick
         #expect(node.engine.currentDiagnostics().recentLog.contains { $0.contains("stored state unavailable") })
     }
 

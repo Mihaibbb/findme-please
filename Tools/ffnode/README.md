@@ -7,7 +7,10 @@ tested end to end without a second phone. It is a test tool, not part of the pro
 
 Stand-ins: a fixed location (a fix every second at `--lat/--lon`, current time, 5 m
 accuracy, authorization always), a static host (battery 100, always active), and an
-in-memory or JSON-file group store.
+in-memory or JSON-file group store. With `--internet nostr` the engine also gets the demo's
+`NostrInternetTransport` (public Nostr relays), so it publishes, bridges and fetches like the
+app; with `--no-bluetooth` it gets a link layer that reports ready and never has a link, so
+the node is internet-only.
 
 ## Build and run
 
@@ -15,9 +18,11 @@ in-memory or JSON-file group store.
     swift build                      # debug only: the tool uses @testable import
     swift run ffnode run --name MacNode --create --duration 60
     swift run ffnode run --name MacNode --join 'ffk1:...'
+    swift run ffnode run --name NetNode --join 'ffk1:...' --internet nostr --no-bluetooth
 
     ffnode run --name <text> (--create | --join <ffk1:...>) [--lat <deg> --lon <deg>]
                [--duration <seconds>] [--state <file>] [--pause-after <seconds>] [--quiet-ms <n>]
+               [--internet nostr|none] [--no-bluetooth]
 
 - `--lat/--lon`: the node's fixed point. Default 44.4268, 26.1025 (a public square in Bucharest).
 - `--duration`: stop after this many seconds. Default: run until Ctrl-C (SIGINT) or SIGTERM.
@@ -30,6 +35,10 @@ in-memory or JSON-file group store.
   then show this node as paused.
 - `--quiet-ms N`: a gap between accepted packets longer than N ms is flagged `quiet` and
   counted in the summary. Default 10000.
+- `--internet nostr|none`: `nostr` carries packets over the public Nostr relays too (real
+  network traffic; the relays see this Mac's IP address and the group tag). Default `none`.
+- `--no-bluetooth`: no Bluetooth at all. The link layer counts as ready, so the exit code
+  is never 2.
 
 Exit code: 0 when at least one packet was accepted, 2 when Bluetooth never became ready,
 3 when no packet was accepted, 64 on a usage error or invalid invite.
@@ -41,15 +50,16 @@ start) and `event`. Human-readable notes go to stderr.
 
 | event | meaning |
 |---|---|
-| `started` | mesh session, whether a group exists, member ID, group tag, where the group came from |
+| `started` | mesh session, whether a group exists, member ID, group tag, where the group came from, whether Bluetooth is enabled, the internet transport |
 | `invite` | the invite text (`text`), once, after `--create` |
 | `bluetooth` | Bluetooth availability changed (`unknown`, `poweredOff`, `unauthorized`, `unsupported`, `ready`) |
+| `internet` | with `--internet nostr`: the engine's `internetReachable` changed |
 | `link` | open link count changed; each link's role, rssi, writeLimit, and whether a neighbour said hello |
 | `neighbour` | count of neighbours (links that completed hello) changed |
 | `packet` | the engine's accepted-packet counter rose: new `total`, `gap` in seconds since the previous rise, `quiet` |
-| `friend` | a friend's state changed: member ID, whether a name is known, whether a coordinate is present, distance in metres from this node's point, fix age, accuracy, battery, source, paused |
+| `friend` | a friend's state changed: member ID, whether a name is known, whether a coordinate is present, distance in metres from this node's point, fix age, accuracy, battery, source (`bluetooth`, `bridge`, `internet`), paused |
 | `sharing` | `--pause-after` paused sharing |
-| `counters` | every 10 s: mesh frame counters and the engine's group counters |
+| `counters` | every 10 s: mesh frame counters, the engine's group counters and, with an internet transport, the courier's counters (`reachability`, `published`, `bridged`, `fetched`, `duplicates`, `dropped`, `failures`; `null` without one) |
 | `summary` | at exit: run time, packets accepted, max and median gap after the first packet, start of the longest gap, quiet gaps, links seen, friends seen, decrypt failures, whether Bluetooth was ever ready, exit code |
 
 Packets are detected by polling at 5 Hz, so gaps are accurate to about 0.2 s.

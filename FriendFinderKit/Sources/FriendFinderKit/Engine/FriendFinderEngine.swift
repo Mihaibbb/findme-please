@@ -3,14 +3,19 @@ import Foundation
 /// The `FriendFinder` implementation: group state, location, packet sealing and the mesh.
 ///
 /// Concurrency: one private serial queue owns every mutable property. Public synchronous
-/// methods enter it with `queue.sync`; callbacks from the mesh, location and environment
-/// hop onto it with `queue.async`. Code on the queue may call `MeshRelay`, the link layer
-/// and the location source synchronously: none of them ever waits on this queue, and every
-/// handler this engine registers only hops with `async`.
+/// methods enter it with `queue.sync`; callbacks from the mesh, the internet courier,
+/// location and environment hop onto it with `queue.async`. Code on the queue may call
+/// `MeshRelay`, `InternetCourier`, the link layer and the location source synchronously:
+/// none of them ever waits on this queue, and every handler this engine registers only
+/// hops with `async`.
 ///
-/// Transports: Bluetooth only in this milestone. Outgoing group frames go through
-/// `broadcast(_:)` and incoming ones through `ingest(_:source:at:)`, which do not care where a
-/// frame goes to or comes from, so the internet path can plug in there later.
+/// Transports: every frame the engine builds goes to Bluetooth. When the dependencies carry
+/// an `InternetTransport`, an `InternetCourier` also publishes this phone's frames (every
+/// profile and ping; a position when `InternetPositionCadence` says so), uploads every frame
+/// the mesh hears as a bridge, and fetches the group's frames. Outgoing frames go through
+/// `broadcast(_:toInternet:)`; incoming ones, whatever carried them, through
+/// `ingest(_:source:at:)`. A frame fetched from the internet is never sent over Bluetooth
+/// and never offered to the bridge (docs/DECISIONS.md 15: the bridge goes one way).
 ///
 /// Sending: one function, `sendPositionIfDue(_:)`, decides whether a position is due (the
 /// last one went out at least one interval ago). The repeating timer calls it, and so do
@@ -20,9 +25,9 @@ import Foundation
 ///
 /// Storage: when the store cannot be read (`GroupStoreLoad.unavailable`, for example before
 /// the first unlock after a boot) the engine comes up with no group and saves nothing,
-/// so it cannot overwrite the real state. It loads again on `start()`, when protected data
-/// becomes available and when the app becomes active; once a load succeeds it resumes as
-/// `init` would have.
+/// so it cannot overwrite the real state. It loads again on `start()`, on every tick while
+/// running, when protected data becomes available and when the app becomes active; once a
+/// load succeeds it resumes as `init` would have.
 final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // @unchecked: mutable state is confined to `queue`; the rest is immutable or thread-safe.
 
@@ -34,7 +39,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var clock: WallClock
         /// Drives the send tick; also handed to `MeshRelay` for relay jitter.
         var scheduler: MeshScheduler
-        /// Not used yet: the internet transport arrives in the next milestone.
+        /// Where packets travel when there is signal; nil means Bluetooth only.
         var internet: (any InternetTransport)?
     }
 
@@ -52,8 +57,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         var replayed = 0
         /// WIRE_FORMAT §6 rule 5.
         var fromTheFuture = 0
+        /// WIRE_FORMAT §6 rule 7: from the internet and older than 600 s.
+        var tooOld = 0
         /// Carried this phone's own member ID.
         var ownPackets = 0
+        /// A copy of a member's newest packet over a better transport: only the source changed.
+        var sourceUpgrades = 0
     }
 
     /// What asked for a position send.
@@ -71,6 +80,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// Lower bounds applied to the configuration's intervals.
     static let minimumBluetoothSendInterval: TimeInterval = 0.5
     static let minimumInternetInterval: TimeInterval = 1
+    /// WIRE_FORMAT §6 rule 7: a frame from the internet older than this is ignored.
+    static let maxInternetPacketAge: TimeInterval = 600
     /// The timer may send this fraction of an interval early: it runs on the uptime clock
     /// while sends are timed on the wall clock, and the two drift apart slightly.
     private static let timerSlackFraction = 0.1
@@ -93,8 +104,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private let store: GroupStore
     private let environment: AppEnvironment
     private let clock: WallClock
-    /// Kept for the next milestone; nothing reads it yet.
-    private let internet: (any InternetTransport)?
+    /// Present when the dependencies carry an `InternetTransport`.
+    private let courier: InternetCourier?
     private let mesh: MeshRelay
     private let tickTimer: RepeatingTick
     private let queue = DispatchQueue(label: "app.findme.FriendFinderKit.engine")
@@ -130,6 +141,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     private var lastBluetoothFrameAt: Date?
     private var unreportedDecryptFailures = 0
     private var lastDecryptFailureReport: Date?
+    private var internetCadence: InternetPositionCadence
+    /// The courier's reachability as last logged.
+    private var loggedReachability = InternetReachability.unknown
 
     // MARK: - Init
 
@@ -140,13 +154,25 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// When the store is unavailable the engine comes up with no group and does not save
     /// until a later load succeeds (see the type's documentation).
     init(configuration: FriendFinderConfiguration, dependencies: Dependencies) {
-        self.configuration = Self.effectiveConfiguration(configuration)
+        let effective = Self.effectiveConfiguration(configuration)
+        self.configuration = effective
         self.link = dependencies.link
         self.location = dependencies.location
         self.store = dependencies.store
         self.environment = dependencies.environment
         self.clock = dependencies.clock
-        self.internet = dependencies.internet
+        self.courier = dependencies.internet.map { transport in
+            InternetCourier(
+                transport: transport,
+                clock: dependencies.clock,
+                scheduler: dependencies.scheduler,
+                config: InternetCourierConfig(effective)
+            )
+        }
+        self.internetCadence = InternetPositionCadence(
+            interval: effective.internetSendInterval,
+            moveThresholdMeters: effective.internetMoveThresholdMeters
+        )
         self.mesh = MeshRelay(link: dependencies.link, clock: dependencies.clock, scheduler: dependencies.scheduler)
         self.tickTimer = RepeatingTick(scheduler: dependencies.scheduler)
 
@@ -192,11 +218,18 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         environment.addProtectedDataObserver { [weak self] in
             self?.hop { $0.reloadStoreIfUnavailable(trigger: "protected data became available") }
         }
+        courier?.setPacketHandler { [weak self] frame, source, receivedAt in
+            self?.hop { $0.handleInternetFrame(frame, source: source, at: receivedAt) }
+        }
+        courier?.setStatusHandler { [weak self] _ in
+            self?.hop { $0.handleInternetStatusChange() }
+        }
 
         queue.sync {
             if !storeReadable {
                 appendLog("stored state unavailable: no group and no saving until it can be read")
             }
+            courier?.setGroup(group?.cipher.tag)
             if persisted.wasRunning, group != nil {
                 startTransports(logText: "restarted after relaunch")
             }
@@ -211,6 +244,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         if isRunning {
             mesh.stop()
             location.stop()
+            courier?.stop()
         }
         friendsOut.finish()
         meOut.finish()
@@ -266,6 +300,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             persisted.group = nil
             persisted.knownFriends = []
             save()
+            groupDidChange()
             appendLog("group left")
             publishFriends()
             publishStatus()
@@ -289,7 +324,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             save()
             appendLog("display name changed")
             if isRunning, let profile = profilePacket(), let frame = seal(profile) {
-                broadcast(frame)
+                broadcast(frame, toInternet: true)
             }
             publishStatus()
         }
@@ -375,6 +410,16 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         queue.sync { ingest(frame, source: source, at: clock.now()) }
     }
 
+    /// The internet courier's status; nil when there is no internet transport.
+    func currentInternetStatus() -> InternetCourierStatus? {
+        courier?.status()
+    }
+
+    /// Returns once the internet courier has no transport call running. Tests only.
+    func waitUntilInternetIdle() async {
+        await courier?.waitUntilIdle()
+    }
+
     // MARK: - Start and stop (queue)
 
     private func startOnQueue() throws {
@@ -420,8 +465,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         // The start counts as a send: the first position goes out one interval later (the
         // `.ready` catch-up covers new neighbours before that).
         lastPositionSendAt = clock.now()
+        internetCadence.reset()
         location.start()
         mesh.start()
+        courier?.start()
         updateBluetooth(Self.bluetoothStatus(link.availability))
         restartTimer()
         appendLog(logText)
@@ -452,6 +499,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         tickTimer.cancel()
         mesh.stop()
         location.stop()
+        courier?.stop()
         readyLinks.removeAll()
         appendLog("stopped")
         publishStatus()
@@ -465,6 +513,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         persisted.group = PersistedState.Group(key: key.rawValue, memberID: memberID.rawValue, inviterName: inviterName)
         persisted.knownFriends = []
         save()
+        groupDidChange()
         appendLog(logText)
         publishFriends()
         publishStatus()
@@ -474,10 +523,17 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
     }
 
+    /// Tells the courier about the new group (or none) and forgets per-group send state.
+    private func groupDidChange() {
+        courier?.setGroup(group?.cipher.tag)
+        internetCadence.reset()
+    }
+
     // MARK: - Sending (queue)
 
     private func tick(generation: UInt64) {
         guard isRunning, generation == runGeneration else { return }
+        reloadStoreIfUnavailable(trigger: "tick", logsWhenStillUnavailable: false)
         applySharingFlipIfDue()
         sendPositionIfDue(.timer)
         removeSilentFriends()
@@ -504,24 +560,35 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// profile (`withProfile` forces one). A send not made by the timer (`trigger` other
     /// than `.timer`; nil for a state change) restarts the timer, so the next timer send
     /// comes one full interval later.
+    ///
+    /// The position also goes to the internet when `internetCadence` says so; a profile
+    /// always does.
     private func sendPosition(trigger: SendTrigger?, withProfile: Bool) {
-        guard let position = positionPacket(), let frame = seal(position) else { return }
-        broadcast(frame)
-        lastPositionSendAt = clock.now()
+        guard let position = positionPacket(), let frame = seal(.position(position)) else { return }
+        let now = clock.now()
+        let toInternet = courier != nil && internetCadence.shouldPublish(position.state, now: now)
+        broadcast(frame, toInternet: toInternet)
+        if toInternet {
+            internetCadence.recordPublished(position.state, at: now)
+        }
+        lastPositionSendAt = now
         positionSends += 1
         if withProfile || positionSends % configuration.profileEveryNthPosition == 0,
            let profile = profilePacket(), let frame = seal(profile) {
-            broadcast(frame)
+            broadcast(frame, toInternet: true)
         }
         if trigger != .timer {
             restartTimer()
         }
     }
 
-    /// Every outgoing group frame for all neighbours goes through here. The internet
-    /// transport plugs in here for outgoing frames.
-    private func broadcast(_ frame: MeshFrame) {
+    /// Every outgoing group frame for all neighbours goes through here: always over
+    /// Bluetooth, and to the internet too when `toInternet` is set and there is a courier.
+    private func broadcast(_ frame: MeshFrame, toInternet: Bool) {
         mesh.send(frame, to: .all)
+        if toInternet {
+            courier?.publishOwn(frame)
+        }
     }
 
     /// A frame for one direct neighbour only (the catch-up after `hello`).
@@ -546,7 +613,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         }
     }
 
-    private func positionPacket() -> GroupPacket? {
+    private func positionPacket() -> PositionPacket? {
         guard let group else { return nil }
         let battery = environment.batteryPercent()
         var packet = PositionPacket(memberID: group.memberID, state: currentPositionState(), battery: battery)
@@ -554,7 +621,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             // A fix the wire format cannot carry (out of range): send "no fix" instead.
             packet.state = .noFix
         }
-        return .position(packet)
+        return packet
     }
 
     private func profilePacket() -> GroupPacket? {
@@ -610,17 +677,31 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     // MARK: - Receiving (queue)
 
+    /// A frame the mesh heard over Bluetooth (any group, ours or not): offered to the
+    /// bridge, then ingested.
     private func handleMeshFrame(_ received: ReceivedFrame) {
         lastBluetoothFrameAt = received.receivedAt
+        courier?.offerForBridge(received.frame)
         ingest(received.frame, source: .bluetooth, at: received.receivedAt)
     }
 
-    /// Every incoming group frame goes through here, whatever carried it: the internet
-    /// transport plugs in here for incoming frames. Applies the group-level acceptance rules
-    /// (WIRE_FORMAT §6 rules 5 and 6); an accepted frame may also trigger a due position
+    /// A frame the courier fetched (`source` is `.internet` or `.bridge`). Only ingested:
+    /// never sent over Bluetooth, never offered to the bridge.
+    private func handleInternetFrame(_ frame: MeshFrame, source: Source, at receivedAt: Date) {
+        guard isRunning else { return }
+        ingest(frame, source: source, at: receivedAt)
+    }
+
+    /// Every incoming group frame goes through here, whatever carried it. Applies the
+    /// group-level acceptance rules (WIRE_FORMAT §6 rules 5 and 6, and rule 7 for frames
+    /// that did not come over Bluetooth); an accepted frame may also trigger a due position
     /// send. Call on the engine queue.
     func ingest(_ frame: MeshFrame, source: Source, at now: Date) {
         dispatchPrecondition(condition: .onQueue(queue))
+        if source != .bluetooth, now.timeIntervalSince(frame.header.sentAt) > Self.maxInternetPacketAge {
+            groupCounters.tooOld += 1
+            return
+        }
         guard let group else {
             groupCounters.otherGroup += 1
             return
@@ -649,6 +730,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 groupCounters.replayed += 1
             case .failure(.fromTheFuture):
                 groupCounters.fromTheFuture += 1
+            case .success(let accepted) where accepted.onlySourceUpgraded:
+                groupCounters.sourceUpgrades += 1
+                publishFriends()
             case .success(let accepted):
                 groupCounters.accepted += 1
                 if accepted.isFirstFromMember {
@@ -682,7 +766,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             appendLog("neighbour ready")
             if isRunning {
                 // Catch-up for the new neighbour: a fresh position and a profile, on that link only.
-                if let position = positionPacket(), let frame = seal(position) {
+                if let position = positionPacket(), let frame = seal(.position(position)) {
                     send(frame, toOnly: linkID)
                 }
                 if let profile = profilePacket(), let frame = seal(profile) {
@@ -692,6 +776,21 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         case .gone(let linkID):
             guard readyLinks.removeValue(forKey: linkID) != nil else { return }
             appendLog("link closed")
+        }
+        publishStatus()
+        refreshDiagnostics()
+    }
+
+    /// The courier's reachability changed: log it (no payload, no tag) and report it.
+    private func handleInternetStatusChange() {
+        let reachability = courier?.status().reachability ?? .unknown
+        if reachability != loggedReachability {
+            loggedReachability = reachability
+            switch reachability {
+            case .reachable: appendLog("internet reachable")
+            case .unreachable: appendLog("internet unreachable")
+            case .unknown: break
+            }
         }
         publishStatus()
         refreshDiagnostics()
@@ -744,12 +843,15 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// Loads the store again after a load reported it unavailable. When the state is
     /// found, it replaces whatever is in memory and the engine resumes as `init` would
     /// have: it restarts when the state says it was running in a group. `trigger` is fixed
-    /// English wording for the log.
-    private func reloadStoreIfUnavailable(trigger: String) {
+    /// English wording for the log. The tick retries quietly (`logsWhenStillUnavailable`
+    /// false) so a long wait does not fill the log.
+    private func reloadStoreIfUnavailable(trigger: String, logsWhenStillUnavailable: Bool = true) {
         guard !storeReadable else { return }
         switch store.load() {
         case .unavailable:
-            appendLog("stored state still unavailable (\(trigger))")
+            if logsWhenStillUnavailable {
+                appendLog("stored state still unavailable (\(trigger))")
+            }
         case .empty:
             storeReadable = true
             appendLog("stored state readable, nothing stored (\(trigger))")
@@ -760,6 +862,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             persisted = restored.state
             group = restored.group
             friendTable = restored.table
+            groupDidChange()
             appendLog("stored state loaded (\(trigger))")
             if isRunning {
                 if !persisted.wasRunning {
@@ -792,18 +895,29 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     // MARK: - Output (queue)
 
+    /// The sharing state is derived from the clock, so a timed share or pause shows as
+    /// flipped once its time has passed even while stopped (the stored value flips at the
+    /// next tick or position).
     private func makeStatus() -> FriendFinderStatus {
-        FriendFinderStatus(
+        let sharing = effectiveSharing(now: clock.now())
+        return FriendFinderStatus(
             isRunning: isRunning,
             bluetooth: bluetooth,
             location: locationPermission,
-            internetReachable: false,
+            internetReachable: courier?.status().reachable ?? false,
             nearbyLinkCount: readyLinks.count,
-            isSharing: persisted.isSharing,
-            sharingResumesAt: persisted.sharingFlipsAt,
+            isSharing: sharing.isSharing,
+            sharingResumesAt: sharing.flipsAt,
             displayName: persisted.displayName,
             group: group.map { GroupSummary(tag: $0.cipher.tag, myID: $0.memberID) }
         )
+    }
+
+    private func effectiveSharing(now: Date) -> (isSharing: Bool, flipsAt: Date?) {
+        if let flipsAt = persisted.sharingFlipsAt, now >= flipsAt {
+            return (!persisted.isSharing, nil)
+        }
+        return (persisted.isSharing, persisted.sharingFlipsAt)
     }
 
     private func publishStatus() {
@@ -828,6 +942,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 )
             }
         let counters = mesh.counters()
+        let internetStatus = courier?.status()
         diagnosticsValue = Diagnostics(
             links: links,
             framesSent: counters.sent,
@@ -835,6 +950,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             framesRelayed: counters.relayed,
             framesDropped: counters.dropped,
             lastBluetoothFrameAt: lastBluetoothFrameAt,
+            lastInternetPacketAt: internetStatus?.lastPacketAt,
+            lastInternetPublishAt: internetStatus?.lastPublishAt,
+            lastInternetError: internetStatus?.lastError,
             recentLog: recentLog
         )
         diagnosticsOut.update(diagnosticsValue)
@@ -868,8 +986,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     // MARK: - Mapping
 
     /// The configuration with its intervals clamped: Bluetooth sends at least 0.5 s apart,
-    /// internet sends and fetches at least 1 s apart, a profile at least with every position.
-    /// A value that is not finite takes the default.
+    /// internet sends and fetches at least 1 s apart, a profile at least with every position,
+    /// a move threshold of at least 0 m. A value that is not finite takes the default.
     static func effectiveConfiguration(_ requested: FriendFinderConfiguration) -> FriendFinderConfiguration {
         let defaults = FriendFinderConfiguration()
         var effective = requested
@@ -880,6 +998,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         effective.internetFetchInterval = clampedInterval(
             requested.internetFetchInterval, minimum: minimumInternetInterval, fallback: defaults.internetFetchInterval)
         effective.profileEveryNthPosition = max(1, requested.profileEveryNthPosition)
+        effective.internetMoveThresholdMeters = requested.internetMoveThresholdMeters.isFinite
+            ? max(0, requested.internetMoveThresholdMeters)
+            : defaults.internetMoveThresholdMeters
         return effective
     }
 

@@ -14,6 +14,9 @@ struct InternetCourierConfig: Sendable, Equatable {
     var fetchOverlap: TimeInterval = 5
     /// A fetched frame older than this is dropped (WIRE_FORMAT §6 rule 7).
     var maxPacketAge: TimeInterval = 600
+    /// A fetched frame whose `sentAt` is further ahead than this does not move `since`
+    /// (WIRE_FORMAT §6 rule 5 skew).
+    var maxFutureSkew: TimeInterval = 120
     /// At most this many packets of one fetch response are looked at; the rest are dropped.
     var maxPacketsPerFetch = 1000
 
@@ -34,6 +37,8 @@ struct InternetCourierConfig: Sendable, Equatable {
     var unreachableRetryInterval: TimeInterval = 10
     /// A transport call not answered within this many seconds counts as failed.
     var requestTimeout: TimeInterval = 15
+    /// A cancelled call keeps its slot until it returns, or for at most this many seconds.
+    var drainTimeout: TimeInterval = 60
 
     // MARK: Uploads
 

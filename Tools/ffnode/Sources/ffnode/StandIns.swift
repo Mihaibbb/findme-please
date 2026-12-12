@@ -124,6 +124,18 @@ final class JSONFileGroupStore: GroupStore, @unchecked Sendable {
     }
 }
 
+/// The link layer for `--no-bluetooth`: always ready, never has a link, sends nowhere.
+/// The node is then internet-only.
+final class NoLinkLayer: LinkLayer, @unchecked Sendable {
+    // Stateless: events are never emitted, so the handler is not kept.
+    func setEventHandler(_ handler: @escaping @Sendable (LinkEvent) -> Void) {}
+    func start() {}
+    func stop() {}
+    func send(_ frame: Data, to target: LinkTarget) {}
+    func links() -> [LinkInfo] { [] }
+    var availability: LinkLayerAvailability { .ready }
+}
+
 /// A host that is always in front, on full battery, with protected data always available.
 final class StaticAppEnvironment: AppEnvironment, @unchecked Sendable {
     // Immutable; observers are never called, so none are kept.

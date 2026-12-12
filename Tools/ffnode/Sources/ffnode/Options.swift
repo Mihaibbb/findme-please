@@ -9,6 +9,12 @@ struct Options {
         case stored
     }
 
+    enum Internet: String {
+        case none
+        /// Public Nostr relays (`NostrInternetTransport`).
+        case nostr
+    }
+
     var name = ""
     var group = GroupAction.stored
     /// Default: a public square in Bucharest.
@@ -19,10 +25,14 @@ struct Options {
     var pauseAfter: TimeInterval?
     /// A gap between accepted packets longer than this counts as a quiet period.
     var quietMillis = 10_000
+    var internet = Internet.none
+    /// False with `--no-bluetooth`: the engine gets a link layer that never has links.
+    var bluetooth = true
 
     static let usage = """
     usage: ffnode run --name <text> (--create | --join <ffk1:...>) [--lat <deg> --lon <deg>]
                       [--duration <seconds>] [--state <file>] [--pause-after <seconds>] [--quiet-ms <n>]
+                      [--internet nostr|none] [--no-bluetooth]
       --create / --join may be left out when --state names a file that already holds a group.
     """
 
@@ -80,6 +90,13 @@ struct Options {
                     throw ParseError(message: "--quiet-ms needs a positive integer")
                 }
                 options.quietMillis = millis
+            case "--internet":
+                guard let internet = Internet(rawValue: try value(for: flag)) else {
+                    throw ParseError(message: "--internet needs nostr or none")
+                }
+                options.internet = internet
+            case "--no-bluetooth":
+                options.bluetooth = false
             default:
                 throw ParseError(message: "unknown argument")
             }

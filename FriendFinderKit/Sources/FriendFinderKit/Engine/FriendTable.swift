@@ -24,14 +24,23 @@ struct FriendTable: Equatable, Sendable {
         var name: String = ""
         var position: PositionPacket.State?
         var battery: UInt8?
+        /// The transport of the newest accepted packet (see `accept` for copies).
         var source: Source = .bluetooth
         /// Last accepted `sentAt` per frame type. In memory only.
         var lastSentAtMillis: [MeshFrameType: UInt64] = [:]
+        /// Type and `sentAt` of the newest accepted packet: the one `source` belongs to.
+        var newest: Stamp?
         /// Whether any packet was accepted from this member since launch.
         var heardFrom = false
         /// When a packet from this member was last accepted (this phone's clock), or when
         /// the entry was restored at launch. In memory only.
         var lastHeardMillis: UInt64 = 0
+    }
+
+    /// Identifies one packet of a member: its type and `sentAt`.
+    struct Stamp: Equatable, Sendable {
+        var type: MeshFrameType
+        var sentAtMillis: UInt64
     }
 
     private(set) var entries: [FriendID: Entry] = [:]
@@ -52,9 +61,18 @@ struct FriendTable: Equatable, Sendable {
         var isFirstFromMember: Bool
         /// The member's name changed (profile packets only).
         var nameChanged: Bool
+        /// The packet was a copy of the newest one, arriving over a better transport: only
+        /// the member's `source` changed, nothing was applied again.
+        var onlySourceUpgraded = false
     }
 
     /// Applies WIRE_FORMAT §6 rules 5 and 6 and, when they pass, the packet.
+    ///
+    /// The same frame can arrive twice, over Bluetooth and over the internet, with the same
+    /// `sentAt`; rule 6 rejects the second copy. When that copy has the same type and
+    /// `sentAt` as the member's newest accepted packet and arrives over a better transport
+    /// (Bluetooth, then bridge, then internet), it upgrades the member's `source` without
+    /// applying the packet again (`Accepted.onlySourceUpgraded`).
     /// - Parameters:
     ///   - myID: This phone's member ID; packets carrying it are rejected.
     mutating func accept(
@@ -71,6 +89,13 @@ struct FriendTable: Equatable, Sendable {
         var entry = entries[memberID] ?? Entry()
         let type = packet.frameType
         if let last = entry.lastSentAtMillis[type], sentAtMillis <= last {
+            if entry.newest == Stamp(type: type, sentAtMillis: sentAtMillis),
+               Self.rank(of: source) > Self.rank(of: entry.source) {
+                entry.source = source
+                entry.lastHeardMillis = max(entry.lastHeardMillis, nowMillis)
+                entries[memberID] = entry
+                return .success(Accepted(isFirstFromMember: false, nameChanged: false, onlySourceUpgraded: true))
+            }
             return .failure(.replayed)
         }
         entry.lastSentAtMillis[type] = sentAtMillis
@@ -78,6 +103,7 @@ struct FriendTable: Equatable, Sendable {
         let isFirst = !entry.heardFrom
         entry.heardFrom = true
         entry.source = source
+        entry.newest = Stamp(type: type, sentAtMillis: sentAtMillis)
         entry.lastHeardMillis = nowMillis
         var nameChanged = false
 
@@ -102,6 +128,15 @@ struct FriendTable: Equatable, Sendable {
         entries[memberID] = entry
         evictBeyondCapacity(keeping: memberID)
         return .success(Accepted(isFirstFromMember: isFirst, nameChanged: nameChanged))
+    }
+
+    /// Bluetooth is better than a bridge, a bridge better than the internet.
+    static func rank(of source: Source) -> Int {
+        switch source {
+        case .bluetooth: return 2
+        case .bridge: return 1
+        case .internet: return 0
+        }
     }
 
     /// Removes the members not heard from for more than `silenceLimitMillis` before
