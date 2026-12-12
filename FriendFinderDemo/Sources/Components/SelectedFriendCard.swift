@@ -2,7 +2,7 @@ import FriendFinderKit
 import SwiftUI
 
 /// The card above the panel for the selected friend: how far, how fresh, how the position came,
-/// a small arrow toward them, "Vino la mine" and the way to the compass.
+/// a small arrow toward them, and the way to the compass.
 struct SelectedFriendCard: View {
     let model: AppModel
     let place: FriendPlace
