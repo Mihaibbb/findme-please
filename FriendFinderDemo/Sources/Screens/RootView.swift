@@ -1,3 +1,4 @@
+import FriendFinderKit
 import SwiftUI
 
 struct RootView: View {
@@ -18,15 +19,16 @@ struct RootView: View {
         }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
-                pingBanner
-                SeekBannerSlot(model: model)
+                // Right under the status bar, over the map's controls, like a system banner.
+                topBanner
                 // At the top, so it does not cover the friends panel at the bottom of the map.
                 noticeToast
             }
-            // Below the map's own top row (the Hartă / Radar switch and the round buttons).
-            .padding(.top, 64)
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
         }
         .animation(.default, value: model.pings.banner)
+        .animation(.default, value: model.seeks.banner)
         .animation(.default, value: model.notice)
         .sheet(isPresented: Binding(
             get: { model.shownQR != nil },
@@ -51,17 +53,43 @@ struct RootView: View {
         }
     }
 
+    /// One banner at a time for "someone is looking for you". A search and a "Vino la mine"
+    /// from the same friend are one event for the person: the search's banner stands for both.
     @ViewBuilder
-    private var pingBanner: some View {
-        if let banner = model.pings.banner {
-            PingBannerView(
-                banner: banner,
-                onShow: { model.openCompass(banner.friend) },
-                onDismiss: { model.pings.dismissBanner() }
-            )
-            .padding(.horizontal)
-            .transition(.move(edge: .top).combined(with: .opacity))
+    private var topBanner: some View {
+        if let seek = model.seeks.banner {
+            banner(friend: seek.friend, name: seek.name, title: Strings.seekIncomingTitle(name: seek.name)) {
+                dismissPing(from: seek.friend)
+                model.seeks.show(seek.friend)
+            } onDismiss: {
+                dismissPing(from: seek.friend)
+                model.seeks.acknowledge(seek.friend)
+            }
+        } else if let ping = model.pings.banner {
+            banner(friend: ping.friend, name: ping.name, title: Strings.pingBannerTitle(name: ping.name)) {
+                model.pings.dismissBanner()
+                model.openCompass(ping.friend)
+            } onDismiss: {
+                model.pings.dismissBanner()
+            }
         }
+    }
+
+    private func banner(
+        friend: FriendID, name: String, title: String,
+        onTap: @escaping () -> Void, onDismiss: @escaping () -> Void
+    ) -> some View {
+        let place = FriendPlaces.make(friends: model.friends, me: model.me).first { $0.id == friend }
+        return TopBannerView(
+            initials: place?.initials ?? String(name.prefix(1)).uppercased(),
+            color: place?.color ?? .indigo,
+            title: title, subtitle: Strings.bannerTapHint, onTap: onTap, onDismiss: onDismiss
+        )
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    private func dismissPing(from friend: FriendID) {
+        if model.pings.banner?.friend == friend { model.pings.dismissBanner() }
     }
 
     @ViewBuilder

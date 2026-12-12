@@ -125,7 +125,6 @@ enum Strings {
         return "\(friend) primește mesajul «\(message)»."
     }
     static func pingBannerTitle(name: String) -> String { "\(name) te caută" }
-    static let pingShowMe = "Arată-mi unde e"
     static let pingNotificationBody = "Deschide FindMe ca să vezi încotro e."
     static let dismiss = "Închide"
 

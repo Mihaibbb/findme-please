@@ -15,6 +15,4 @@ extension Strings {
     /// The banner and the notification title: the seeker's name.
     static func seekIncomingTitle(name: String) -> String { "\(name) te caută" }
     static let seekNotificationBody = "Deschide ca să vezi unde e."
-    static let seekShowMe = "Arată-mi"
-    static let seekAcknowledge = "Am văzut"
 }
