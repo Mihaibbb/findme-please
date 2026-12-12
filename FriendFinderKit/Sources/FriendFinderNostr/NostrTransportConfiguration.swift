@@ -16,7 +16,9 @@ public struct NostrTransportConfiguration: Sendable {
     /// (end of stored events from one relay) before returning what it has.
     public var firstFetchTimeout: TimeInterval
 
-    /// The demo settings: Bitchat's default relays and its "courier drop" kind 1401.
+    /// The demo settings: Bitchat's default relays and a kind of our own, 4313, which no
+    /// NIP assigns. All four relays accepted it in the live test of 12 Dec 2026. Bitchat's
+    /// "courier drop" kind (1401) is avoided so our packets do not mix with its users'.
     public init() {
         // Bitchat's built-in relays (bitchat/Nostr/NostrRelayManager.swift @ 669d5ea, lines 58–65).
         self.relayURLs = [
@@ -25,7 +27,7 @@ public struct NostrTransportConfiguration: Sendable {
             "wss://relay.primal.net",
             "wss://offchain.pub"
         ].compactMap(URL.init(string:))
-        self.eventKind = 1401
+        self.eventKind = 4313
         self.expiration = 600
         self.publishTimeout = 5
         self.firstFetchTimeout = 3

@@ -35,3 +35,28 @@ Nimic nu provine din `bitchat-android` (GPLv3).
 | Testele pieselor de mai sus, din `bitchatTests/` | `Tests/FriendFinderKitTests/Mesh/`, `Bluetooth/` | Portate pe încadrarea și constantele noastre |
 
 Căile din coloana a doua sunt relative la `FriendFinderKit/Sources/FriendFinderKit/`, dacă nu încep cu `Tests/`.
+
+## libsecp256k1
+
+- Sursă: bitcoin-core/secp256k1 v0.7.1, preluată din copia vendorizată a Bitchat (`localPackages/BitSecp256k1/Sources/CLibSecp256k1/`), commit `669d5ea`
+- Licență: **MIT** (Pieter Wuille și colaboratorii); fișierul `COPYING` e păstrat lângă surse
+- Unde: `FriendFinderKit/Sources/CLibSecp256k1/`, neschimbat. Folosit doar de biblioteca `FriendFinderNostr`; ținta `FriendFinderKit` nu depinde de el
+- Verificare: `scripts/verify-secp256k1.sh` compară cele 67 de fișiere cu sumele din `scripts/secp256k1.sha256`
+
+## Bitchat iOS, partea Nostr (biblioteca `FriendFinderNostr`)
+
+Aceeași sursă și licență ca mai sus (Unlicense). Căile din coloana a doua sunt relative la `FriendFinderKit/Sources/FriendFinderNostr/`.
+
+| Fișier în Bitchat | Fișier aici | Schimbări |
+| --- | --- | --- |
+| `localPackages/BitSecp256k1/Sources/BitSecp256k1/BitSecp256k1.swift` | `Secp256k1/BitSecp256k1.swift` | Din `public` în intern |
+| `bitchat/Nostr/NostrEvent.swift` | `Nostr/NostrEvent.swift` | `kind` e un întreg; scos ajutorul NIP-17 |
+| `bitchat/Nostr/NostrWireTypes.swift` | `Nostr/NostrWireTypes.swift` | Filtrele de chat înlocuite cu unul pe eticheta de grup |
+| `bitchat/Nostr/NostrRelayConnection.swift` (rândurile 7–96) | `Nostr/NostrRelayConnection.swift` | Fără Tor |
+| `bitchat/Nostr/NostrRelayBackoffPolicy.swift` | `Nostr/NostrRelayBackoffPolicy.swift` | Scoase variantele Tor |
+| `bitchat/Nostr/NostrRelayInboundRouter.swift` (parsarea cadrelor) | `Nostr/NostrInboundMessage.swift` | Adăugate NOTICE, CLOSED, AUTH și limita de 2 KiB |
+| `bitchat/Services/TransportConfig.swift` (constante Nostr) | `Relay/NostrRelayConfig.swift` | Doar constantele folosite |
+| `bitchat/Nostr/NostrRelayManager.swift` (rândurile 58–65) | `NostrTransportConfiguration.swift` | Doar lista de relee implicite |
+| `localPackages/BitSecp256k1/Tests/` | `Tests/FriendFinderNostrTests/BitSecp256k1Tests.swift` | Portate pe Swift Testing |
+
+Managerul de relee, Tor, mesajele directe și canalele pe geohash din Bitchat nu au fost preluate.
