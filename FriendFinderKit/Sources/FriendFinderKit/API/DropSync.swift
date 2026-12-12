@@ -168,6 +168,12 @@ public enum DropRules {
     /// Two drops on one phone are at least this far apart (end of one to start of the next),
     /// so no sequence of drops can make the screen flash.
     public static let minimumGap: TimeInterval = 3
+    /// The most the light can change per second whatever drops are accepted: a change is the
+    /// start or the end of a drop, at least `minimumDuration` or `minimumGap` apart. Far below
+    /// 3 per second (photosensitive epilepsy); a test keeps it so.
+    public static var maximumChangesPerSecond: Double {
+        1 / min(durationRange.lowerBound, minimumGap)
+    }
     /// Most bytes of the optional message.
     public static let maxMessageBytes = 40
     /// Most bytes of the artist name on a pass.
