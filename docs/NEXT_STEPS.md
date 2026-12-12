@@ -11,16 +11,16 @@ Două sesiuni lucrează în paralel din 12 dec 2026 seara. Ca să nu se calce:
 | Pas din „Ce a rămas” | Cine | Stare |
 | --- | --- | --- |
 | 1. Aglomerația în motor, backend-ul în aplicație | sesiunea inițială | gata, în `main` |
-| 2. Anunțurile și locurile în motor și în interfața publică | sesiunea inițială | în `main` din 12 dec 2026 seara: cadru mesh `0x30`, verificarea semnăturii, răspândire prin Bluetooth și prin backend, locuri, mod organizator; verificarea independentă e în curs. A doua sesiune: compară ramura `step2-announcements-places` cu `main` înainte de orice unire |
+| 2. Anunțurile și locurile în motor și în interfața publică | sesiunea inițială | în `main` din 12 dec 2026 seara: cadru mesh `0x30`, verificarea semnăturii, răspândire prin Bluetooth și prin backend, locuri, mod organizator; verificarea independentă e în curs. A doua sesiune a comparat ramura ei `step2-announcements-places` cu `main`: ramura rămâne locală și nu se unește; doi revizori independenți au găsit în varianta din `main` defecte reproduse cu teste (notificarea revine după relansare, anunțul expirat rămâne afișat cu partajarea oprită, deblocarea făcută cu Keychain-ul necitibil se pierde, codul stocat e șters de un build fără cheie, evenimente pierdute la rafală), reparate pe ramura `step2-engine-fixes`, care vine ca pull request |
 | 3. Ecranele pentru utilizator | sesiunea inițială | în `main`: panoul „Persoane”, strat de aglomerație, locuri, acord, anunțuri; verificarea independentă e în curs; neprobat pe telefon |
 | 4. Ecranele pentru organizator | sesiunea inițială | în `main`: deblocare, panou, locuri, trimiterea unui anunț; neprobat pe telefon |
-| 5. Problemele deschise | sesiunea inițială; din 17:15 și a doua sesiune | în lucru; a doua sesiune are reparațiile hărții pe ramura `step5-map-fixes`, neunită |
+| 5. Problemele deschise | sesiunea inițială; din 17:15 și a doua sesiune | cele două rânduri de motor sunt în `main` (commit `3492271`); reparațiile hărții ale sesiunii a doua se mută peste ecranele noi pe ramura `step5-map-fixes-v2` și vin ca pull request |
 | 5b. Căutare de precizie cu UWB pentru ultimii metri (decizia 46) | sesiunea inițială | în lucru din 17:20, pe ramura locală `task/precision-core`; a doua sesiune să nu o înceapă |
 | 6. Găzduirea backend-ului | cine a preluat | gata: `https://findme-nibiru.duckdns.org`, pe mașina Oracle Cloud; verificat din afară pe 12 dec 2026 |
-| 7. Documente de adus la zi | cine a preluat | de început; `HANDOFF.md` și `TESTS_DEVICE.md` după ce pașii 2–4 ajung în `main` |
-| 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | pașii de test se scriu acum în `TESTS_DEVICE.md`; testele le face proprietarul |
+| 7. Documente de adus la zi | cine a preluat | `HANDOFF.md`, `PLAN.md` și acest document: aduse la zi pe ramura `step7-docs`, ca pull request; `TESTS_DEVICE.md`: în pull request-ul #1 |
+| 8. Teste cu mai multe telefoane | cine a preluat, cu proprietarul | pașii de test 7–24 sunt scriși, în pull request-ul #1; niciunul nu a fost executat; testele le face proprietarul |
 
-**Atenție, suprapunere:** pe 12 dec 2026, la 17:12, proprietarul i-a cerut și sesiunii a doua („cine a preluat”) să lucreze la tot ce poate, inclusiv la pașii 2–5. A doua sesiune nu unește nimic din pașii 2–5 în `main` fără `git pull` și fără să verifice că sesiunea inițială nu a urcat deja același lucru; ce are gata stă pe ramurile din tabel, urcate pe GitHub. Sesiunea inițială: înainte să urci cod pentru pașii 2–5, uită-te la acele ramuri și întreabă proprietarul care variantă rămâne.
+**Atenție, suprapunere:** pe 12 dec 2026, la 17:12, proprietarul i-a cerut și sesiunii a doua („cine a preluat”) să lucreze la tot ce poate, inclusiv la pașii 2–5. Din 12 dec 2026, ora 17:20, la cererea proprietarului, a doua sesiune nu mai urcă nimic direct în `main`: tot ce face vine pe o ramură separată, cu pull request, iar proprietarul unește. O variantă mai veche a acestui paragraf spunea că ramurile `step2-announcements-places` și `step5-map-fixes` sunt urcate pe GitHub; nu au fost niciodată urcate. Sesiunea inițială: înainte să repari ceva din pașii 2–5, uită-te la pull request-urile deschise (`gh pr list`), ca să nu facem același lucru de două ori.
 
 Cine a preluat: nu începe pașii 2–5 cât timp tabelul îi arată „în lucru”. Fă `git pull` înainte de fiecare pas; tabelul se actualizează la fiecare push al sesiunii inițiale. Dacă un pas rămâne „în lucru” fără commit-uri noi în `main` mai mult de câteva ore, întreabă proprietarul înainte să-l preiei.
 
@@ -35,7 +35,7 @@ Ce poți face imediat, fără să atingi codul la care se lucrează:
 
 În tot documentul, dovada are trei niveluri, ținute separat:
 
-1. **Verificat prin build și teste automate.** `scripts/test.sh` (762 de teste Swift: 693 pentru `FriendFinderKit`, 36 pentru Nostr, 33 pentru `FriendFinderHTTP`), `npm test` în `backend/` (56 de teste) și `xcodebuild` pentru iOS fără semnare (aplicația demo se construiește). Toate trei rulate pe `main` pe 12 dec 2026.
+1. **Verificat prin build și teste automate.** `scripts/test.sh` (762 de teste Swift: 693 pentru `FriendFinderKit`, 36 pentru Nostr, 33 pentru `FriendFinderHTTP`), `npm test` în `backend/` (55 de teste) și `xcodebuild` pentru iOS fără semnare (aplicația demo se construiește). Toate trei rulate pe `main` pe 12 dec 2026.
 2. **Verificat pe un telefon, cu nodul de pe Mac.** Un iPhone 15 Pro și `ffnode`, pe 12 dec 2026; măsurătorile sunt în secțiunea „Ce s-a măsurat pe hardware”.
 3. **Neverificat.** Orice nu e în primele două.
 
@@ -63,7 +63,7 @@ Coloana „Dovadă” folosește cele trei niveluri de mai sus.
 | „Vino la mine” (ping) | în cod | nivelul 2: probat în ambele sensuri |
 | Pauză de partajare | în cod | nivelul 2: probată |
 | Hartă ca ecran principal, radar fără internet | în cod | nivelul 1: se construiește; capturi din simulator; nivelul 3 pe telefon |
-| Backend: releu de pachete, aglomerație, locuri, anunțuri, statistici | în cod, în `backend/` | nivelul 1: 56 de teste; pornit local |
+| Backend: releu de pachete, aglomerație, locuri, anunțuri, statistici | în cod, în `backend/` | nivelul 1: 55 de teste; pornit local |
 | Backend găzduit la `https://findme-nibiru.duckdns.org` | pornit | verificat de pe Mac (`curl`, două noduri `ffnode`); nivelul 3 din aplicația de pe telefon |
 | Aglomerație în motor: grilă de 50 m, raportor, acord separat, `crowd`, `setCrowdSharing` | în `main` | nivelul 1: teste; nivelul 3 pe telefon |
 | Clienți HTTP pentru backend (`FriendFinderHTTP`) | în `main` | nivelul 1: 33 de teste; nivelul 3 din aplicația de pe telefon |
