@@ -51,8 +51,8 @@ public enum Strings {
     public static let removeProgrammeLine = "Renunță la schimbarea de program"
     public static let kindLockedHint = "Tipul rămâne „Schimbare de program” cât timp mesajul are rândul pentru telefoane."
     public static func byteCounter(_ used: Int, _ limit: Int) -> String { "\(used) / \(limit) octeți" }
-    public static func overLimit(_ excess: Int) -> String { "Prea lung cu \(excess) octeți. Scurtează textul." }
-    public static let byteNote = "Se numără tot textul trimis, cu rândul pentru telefoane. Literele cu diacritice ocupă 2 octeți."
+    public static func overLimit(_ excess: Int) -> String { "Prea lung cu cel puțin \(excess) octeți. Scurtează textul." }
+    public static let byteNote = "Se numără tot textul trimis, cu rândul pentru telefoane. Textul se taie în 4 bucăți de câte 76 de octeți; literele cu diacritice ocupă 2 octeți, iar una care nu mai încape într-o bucată trece în următoarea."
 
     /// The kind names of the phone's organizer composer (`OrganizerStrings.kind`).
     public static func kindName(_ rawValue: UInt8) -> String {
@@ -73,7 +73,7 @@ public enum Strings {
         "Trimis la \(time). Ajunge din telefon în telefon; poate dura câteva minute până la toți."
     }
     public static let errorNotOrganizer = "Nu s-a trimis: modul organizator nu e deblocat."
-    public static let errorTooLong = "Nu s-a trimis: textul e mai lung de 304 octeți."
+    public static let errorTooLong = "Nu s-a trimis: textul e prea lung. Încape în 4 bucăți de câte 76 de octeți."
     public static let errorEmpty = "Nu s-a trimis: textul e gol."
     public static let errorDuration = "Nu s-a trimis: durata nu e validă."
     public static let errorNotRunning = "Nu s-a trimis: Regia nu e pornită."

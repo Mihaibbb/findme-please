@@ -31,6 +31,9 @@ final class FixedLocationSource: LocationSource, @unchecked Sendable {
 
     func requestAuthorization() {}
 
+    /// A Mac node never reports a heading, so there is nothing to switch on or off.
+    func setHeadingActive(_ active: Bool) {}
+
     func start() {
         let created: DispatchSourceTimer? = locked {
             guard timer == nil else { return nil }

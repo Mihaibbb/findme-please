@@ -333,6 +333,7 @@ private struct ComposerSection: View {
         let draft = session.draft
         let bytes = draft.bytes
         let limit = AnnouncementBudget.maximumBytes
+        let tooLong = draft.remaining < 0
         VStack(alignment: .leading, spacing: 12) {
             Text(Strings.composerTitle).font(.title2.weight(.bold))
             HStack(spacing: 12) {
@@ -361,9 +362,9 @@ private struct ComposerSection: View {
             HStack(spacing: 16) {
                 Text(Strings.byteCounter(bytes, limit))
                     .font(.title3.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(bytes > limit ? .red : .primary)
-                if bytes > limit {
-                    Text(Strings.overLimit(bytes - limit)).foregroundStyle(.red)
+                    .foregroundStyle(tooLong ? .red : .primary)
+                if tooLong {
+                    Text(Strings.overLimit(-draft.remaining)).foregroundStyle(.red)
                 }
                 Spacer()
                 Text(Strings.validityLabel)

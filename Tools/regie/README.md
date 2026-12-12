@@ -46,7 +46,9 @@ and quit.
 - The four ready-made announcements, the same as the phone organizer's (text, kind,
   validity). Each only fills the composer. "Schimbare de program" points to the Program
   section.
-- Composer: kind, text with a live UTF-8 byte counter against 304 (as the engine counts: the
+- Composer: kind, text with a live UTF-8 byte counter against 304 and the codec's real limit, 4 slices of at most
+  76 bytes cut between characters (a diacritic that does not fit at the end of a slice moves to the next, so a
+  text under 304 bytes can still be too long), as the engine counts: the
   whole text, trimmed, machine line and newline included), validity (30 min, 1 h, 3 h,
   12 h), "Trimite" (Cmd-Return), and a plain Romanian result.
 - "Program": the invented demo programme by stage and time, as the phones would show it with

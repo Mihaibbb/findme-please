@@ -138,6 +138,40 @@ import Testing
         #expect(draft.programmeLine == nil && draft.bytes == 300 && draft.canSend)
     }
 
+    @Test func budgetCountsTheCodecsSlicesNotPlainBytes() {
+        // 76 bytes of two-byte letters fill one slice exactly: nothing is lost.
+        #expect(AnnouncementBudget.sliceSizes(String(repeating: "ă", count: 38)) == [76])
+        // 37 x "ă" + "a" is 75 bytes; the next "ă" does not fit and starts the next slice.
+        let unit = String(repeating: "ă", count: 37) + "a"
+        let fourFull = String(repeating: unit, count: 4)
+        #expect(AnnouncementBudget.sliceSizes(fourFull) == [75, 75, 75, 75])
+        #expect(AnnouncementBudget.bytes(fourFull) == 300)
+        #expect(AnnouncementBudget.remaining(fourFull) == 1)
+        // One more plain letter still fits in the last slice.
+        #expect(AnnouncementBudget.remaining(fourFull + "a") == 0)
+        // One more diacritic needs a fifth slice: 302 bytes, under 304, yet refused.
+        let over = fourFull + "ă"
+        #expect(AnnouncementBudget.bytes(over) == 302)
+        #expect(AnnouncementBudget.remaining(over) == -2)
+        // Three-byte characters lose a byte per slice: 101 of them are 303 bytes, 5 slices.
+        let euros = String(repeating: "€", count: 101)
+        #expect(AnnouncementBudget.bytes(euros) == 303)
+        #expect(AnnouncementBudget.remaining(euros) == -3)
+        #expect(AnnouncementBudget.remaining(String(repeating: "€", count: 100)) == 1)
+        // Whitespace around the text is not counted.
+        #expect(AnnouncementBudget.remaining("  \n" + fourFull + " \n") == 1)
+        #expect(AnnouncementBudget.remaining("") == 304)
+    }
+
+    @Test func draftIsRefusedAtTheSliceEdgeEvenUnder304Bytes() {
+        var draft = ComposerDraft()
+        let unit = String(repeating: "ă", count: 37) + "a"
+        draft.text = String(repeating: unit, count: 4)
+        #expect(draft.canSend && draft.remaining == 1)
+        draft.text += "ă"
+        #expect(draft.bytes == 302 && draft.remaining == -2 && !draft.canSend)
+    }
+
     @Test func typedTimes() {
         #expect(ProgrammeTime.festivalMinutes(typed: "23:30") == 23 * 60 + 30)
         #expect(ProgrammeTime.festivalMinutes(typed: " 1:05 ") == 25 * 60 + 5)

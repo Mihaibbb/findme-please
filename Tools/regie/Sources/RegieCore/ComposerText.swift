@@ -3,7 +3,7 @@ import Foundation
 // The composer: kinds, validities, the four ready-made announcements and the draft.
 //
 // COPIED logic from the phone app (branch `organizer-programme`, pull request #11):
-// `AnnouncementValidity` and `AnnouncementBudget` from `Organizer/OrganizerModel.swift`,
+// `AnnouncementValidity` and `AnnouncementBudget` from `Organizer/OrganizerModel.swift` (the slice-based budget of main),
 // `OrganizerPreset` and the draft accessors of `Organizer/OrganizerPresets.swift`. KEEP THEM IN
 // STEP: the Regie must offer the same presets (text, kind, validity) and send the same text.
 
@@ -28,18 +28,60 @@ public enum AnnouncementValidity: Int, Hashable, CaseIterable, Identifiable, Sen
     public var id: Int { rawValue }
 }
 
-/// The 304-byte limit of an announcement, counted as the engine counts it: UTF-8 bytes of the
-/// text trimmed of surrounding whitespace.
+/// The 304-byte limit of an announcement, counted exactly as the package's codec counts it:
+/// the text trimmed of surrounding whitespace, cut greedily between `Character`s into slices
+/// of at most 76 UTF-8 bytes, and at most 4 slices. A multi-byte character that does not fit
+/// at the end of a slice starts the next one, so the bytes left there are lost.
+///
+/// COPIED from `AnnouncementBudget` in the phone app (`Organizer/OrganizerModel.swift`), which
+/// mirrors `AnnouncementCodec.cut`. KEEP THE THREE IN STEP.
 public enum AnnouncementBudget {
     public static let maximumBytes = 304
+    public static let sliceBytes = 76
+    public static let maximumSlices = 4
 
+    /// Plain UTF-8 bytes of the trimmed text (what the counter shows).
     public static func bytes(_ text: String) -> Int {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).utf8.count
+        trimmed(text).utf8.count
     }
 
-    /// Negative when the text is too long.
+    /// How many more plain letters (one byte each) fit at the end of the text; negative when
+    /// the codec would refuse the text, by about how much it has to be shortened.
     public static func remaining(_ text: String) -> Int {
-        maximumBytes - bytes(text)
+        let slices = sliceSizes(trimmed(text))
+        if slices.count > maximumSlices {
+            return -slices[maximumSlices...].reduce(0, +)
+        }
+        guard let last = slices.last else { return maximumBytes }
+        return (maximumSlices - slices.count) * sliceBytes + (sliceBytes - last)
+    }
+
+    private static func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The byte size of each slice, cut as `AnnouncementCodec.cut` cuts: between `Character`s,
+    /// and between Unicode scalars only for a single `Character` longer than a slice.
+    public static func sliceSizes(_ text: String) -> [Int] {
+        var sizes: [Int] = []
+        var current = 0
+        func append(_ size: Int) {
+            if current + size > sliceBytes {
+                sizes.append(current)
+                current = 0
+            }
+            current += size
+        }
+        for character in text {
+            let size = String(character).utf8.count
+            if size <= sliceBytes {
+                append(size)
+            } else {
+                for scalar in character.unicodeScalars { append(String(scalar).utf8.count) }
+            }
+        }
+        if current > 0 { sizes.append(current) }
+        return sizes
     }
 }
 
@@ -93,7 +135,7 @@ public enum OrganizerPreset: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// The draft in the composer. As on the phone, it stays one string, `text`, which is what is
-/// sent and what the 304-byte budget counts whole, machine line and newline included; the
+/// sent and what the 4-slice budget counts whole, machine line and newline included; the
 /// accessors only split it for the screen.
 public struct ComposerDraft: Equatable, Sendable {
     public var kind: UInt8 = AnnouncementKindValue.information
@@ -126,8 +168,11 @@ public struct ComposerDraft: Equatable, Sendable {
         }
     }
 
-    /// UTF-8 bytes of the whole text, as the engine counts them.
+    /// UTF-8 bytes of the whole text (trimmed), as the counter shows them.
     public var bytes: Int { AnnouncementBudget.bytes(text) }
+
+    /// Plain letters that still fit, counted in the codec's slices; negative when too long.
+    public var remaining: Int { AnnouncementBudget.remaining(text) }
 
     public var canSend: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && AnnouncementBudget.remaining(text) >= 0
