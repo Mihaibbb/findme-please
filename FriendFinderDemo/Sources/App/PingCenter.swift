@@ -1,3 +1,4 @@
+import AudioToolbox
 import FriendFinderKit
 import Foundation
 import Observation
@@ -160,6 +161,7 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
         let active = isAppActive ?? (UIApplication.shared.applicationState == .active)
         if active {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate) // A real vibration too.
             showBanner(PingBanner(friend: friend, name: shown))
         }
         if throttle.allow(friend, at: now) {

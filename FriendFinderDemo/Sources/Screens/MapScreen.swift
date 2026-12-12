@@ -145,7 +145,12 @@ struct MapScreen: View {
             if model.status.announcementsAvailable, let announcement = model.announcements.banner {
                 AnnouncementBanner(
                     announcement: announcement,
-                    onOpen: { if AnnouncementText.isProgrammeChange(announcement) { model.showsProgramme = true } else { model.showsAnnouncements = true } },
+                    onOpen: {
+                        guard AnnouncementText.isProgrammeChange(announcement) else { model.showsAnnouncements = true; return }
+                        // The list dismisses the banner when it opens; the programme does it here.
+                        model.announcements.dismissBanner()
+                        model.showsProgramme = true
+                    },
                     onDismiss: { model.announcements.dismissBanner() }
                 )
                 .padding(.horizontal)

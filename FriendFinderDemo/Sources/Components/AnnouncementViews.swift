@@ -53,7 +53,7 @@ struct AnnouncementBanner: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint(Strings.announcementOpenList)
+            .accessibilityHint(AnnouncementText.isProgrammeChange(announcement) ? Strings.programmeOpenHint : Strings.announcementOpenList)
             Button(action: onDismiss) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title2)
