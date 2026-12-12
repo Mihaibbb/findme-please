@@ -59,6 +59,15 @@ export class PlaceStore {
     return true;
   }
 
+  // For undoing a change that could not be saved.
+  snapshot() {
+    return new Map(this.places);
+  }
+
+  restore(snapshot) {
+    this.places = new Map(snapshot);
+  }
+
   // Returns true if a place was removed.
   delete(id) {
     return this.places.delete(id);

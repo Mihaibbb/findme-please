@@ -6,7 +6,7 @@
 // in receive order (oldest first).
 
 export class PacketStore {
-  constructor({ now, ttlMs = 600_000, maxPerTag = 2000, maxTags = 5000, maxPerResponse = 500 } = {}) {
+  constructor({ now, ttlMs = 600_000, maxPerTag = 500, maxTags = 5000, maxPerResponse = 500 } = {}) {
     this.now = now ?? Date.now;
     this.ttlMs = ttlMs;
     this.maxPerTag = maxPerTag;
@@ -28,7 +28,11 @@ export class PacketStore {
       list = [];
     }
     this.tags.set(tag, list);
-    list.push({ t, data: Buffer.from(bytes) });
+    // An exactly-sized allocation of its own: Buffer.from would take a slice
+    // of Node's shared 8 KB pool and keep the whole pool page alive.
+    const data = Buffer.allocUnsafeSlow(bytes.length);
+    data.set(bytes);
+    list.push({ t, data });
     while (list.length > this.maxPerTag) list.shift();
   }
 

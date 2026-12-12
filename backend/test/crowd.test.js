@@ -51,7 +51,7 @@ test('reports expire after 180 s', () =>
     assert.equal(s.app.crowd.tokenCount, 0);
   }));
 
-test('total counts every token in the square; cells below the minimum are hidden', () =>
+test('total is the sum of the returned counts; cells below the minimum are hidden and not counted', () =>
   withServer({ minCount: 3 }, async (s) => {
     const reports = [];
     for (let i = 0; i < 4; i++) reports.push({ cell: '1:1', token: token(100 + i) });
@@ -60,7 +60,7 @@ test('total counts every token in the square; cells below the minimum are hidden
     reports.push({ cell: '9:9', token: token(400) }); // outside the square
     assert.equal((await postReports(s.base, reports)).status, 204);
     const { body } = await getCells(s.base, 1, 1, 1);
-    assert.equal(body.total, 9);
+    assert.equal(body.total, 7);
     assert.deepEqual(body.cells, [
       { cell: '1:1', count: 4 },
       { cell: '2:2', count: 3 },

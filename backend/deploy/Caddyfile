@@ -7,5 +7,11 @@
 		# header itself to dodge rate limiting: drop it. Caddy sets X-Forwarded-For to the
 		# real peer address and ignores one sent by the client.
 		header_up -CF-Connecting-IP
+
+		# The backend closes idle connections after 5 s; close ours first (4 s), so Caddy
+		# never reuses a socket the backend is closing, which would answer 502.
+		transport http {
+			keepalive 4s
+		}
 	}
 }

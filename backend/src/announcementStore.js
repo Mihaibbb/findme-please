@@ -11,6 +11,15 @@ export class AnnouncementStore {
     this.items = new Map(); // id -> verified announcement, insertion order
   }
 
+  // For undoing an add() whose change could not be saved.
+  snapshot() {
+    return new Map(this.items);
+  }
+
+  restore(snapshot) {
+    this.items = new Map(snapshot);
+  }
+
   has(id) {
     return this.items.has(id);
   }

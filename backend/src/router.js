@@ -116,7 +116,7 @@ export function createHandler({
   places,
   history,
   organizerKey,
-  persist = () => {},
+  persist = () => true,
   now,
 }) {
   const keyDigest = config.apiKey ? digest(config.apiKey) : null;
@@ -156,7 +156,11 @@ export function createHandler({
       if (err instanceof AnnouncementError) throw new HttpError(err.status, err.word);
       throw err;
     }
-    if (announcements.add(verified)) persist();
+    const before = announcements.snapshot();
+    if (announcements.add(verified) && !persist()) {
+      announcements.restore(before);
+      throw new HttpError(500, 'storage');
+    }
     send(res, 204);
   }
 
@@ -170,13 +174,21 @@ export function createHandler({
     const place = validatePlace(doc, (word) => {
       throw new HttpError(400, word);
     });
+    const before = places.snapshot();
     if (!places.put(id, place)) throw new HttpError(409, 'too_many_places');
-    persist();
+    if (!persist()) {
+      places.restore(before);
+      throw new HttpError(500, 'storage');
+    }
     send(res, 204);
   }
 
   function deletePlace(res, id) {
-    if (places.delete(id)) persist();
+    const before = places.snapshot();
+    if (places.delete(id) && !persist()) {
+      places.restore(before);
+      throw new HttpError(500, 'storage');
+    }
     send(res, 204);
   }
 
