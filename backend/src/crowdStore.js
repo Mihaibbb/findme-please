@@ -58,8 +58,13 @@ export class CrowdStore {
     const cells = [];
     for (const cell of found) {
       const count = cell.tokens.size;
-      total += count;
-      if (count >= minCount) cells.push({ row: cell.row, col: cell.col, count });
+      // `total` is the sum of the counts that are returned. Counting the
+      // hidden cells too would let a client solve overlapping squares for a
+      // cell below the minimum.
+      if (count >= minCount) {
+        total += count;
+        cells.push({ row: cell.row, col: cell.col, count });
+      }
     }
     cells.sort((a, b) => b.count - a.count || a.row - b.row || a.col - b.col);
     return { total, cells: cells.map((c) => ({ cell: `${c.row}:${c.col}`, count: c.count })) };
