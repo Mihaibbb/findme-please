@@ -52,9 +52,11 @@ import Foundation
 /// Bluetooth at once: a phone with signal carries them to phones without.
 ///
 /// Organizer mode: `unlockOrganizer(code:)` derives `OrganizerCredentials` and compares their
-/// public key with the configured one, until `lockOrganizer()`. `sendAnnouncement` signs,
-/// stores and sends at once and again after 2 s and 6 s, and hands the parts to `VenueSync`
-/// for upload. The code itself never leaves the engine, and is never logged.
+/// public key with the configured one; the code is then kept in the stored state until
+/// `lockOrganizer()`. `sendAnnouncement` signs, stores and sends at once and again after 2 s
+/// and 6 s, and hands the parts to `VenueSync` for upload. Place edits and statistics go
+/// through `VenueSync` with the credentials' backend token: the code itself never leaves
+/// the engine, and is never logged.
 ///
 /// Storage: when the store cannot be read (`GroupStoreLoad.unavailable`, for example before
 /// the first unlock after a boot) the engine comes up with no group and saves nothing,
@@ -384,6 +386,9 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         crowdReporter?.setFailureHandler { [weak self] line in
             self?.hop { $0.noteCrowdFailure(line) }
         }
+        venueSync?.setPlacesHandler { [weak self] snapshot in
+            self?.hop { $0.placesOut.update(snapshot) }
+        }
         venueSync?.setAnnouncementPartsHandler { [weak self] parts in
             self?.hop { $0.handleVenueAnnouncements(parts) }
         }
@@ -395,6 +400,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             if effective.organizerPublicKeyHex != nil, organizerKey == nil {
                 appendLog("organizer public key is not a valid key: announcements off")
             }
+            restoreOrganizer()
             courier?.setGroup(group?.cipher.tag)
             applyCrowdSharing()
             if persisted.wasRunning, group != nil {
@@ -573,11 +579,12 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
     /// Complete, verified announcements valid now, newest first (see the type's documentation).
     var announcements: AsyncStream<[Announcement]> { announcementsOut.stream() }
 
-    // Stub: implemented with places and organizer mode.
+    /// The last places snapshot `VenueSync` fetched; `.empty` before the first and without a
+    /// venue service. Kept after `stop()`.
     var places: AsyncStream<PlacesSnapshot> { placesOut.stream() }
 
-    /// True when the public key derived from `code` is the configured organizer key; unlocked
-    /// until `lockOrganizer()`. Never logs the code.
+    /// True when the public key derived from `code` is the configured organizer key: the code
+    /// is then stored until `lockOrganizer()`. Never logs the code.
     func unlockOrganizer(code: String) -> Bool {
         queue.sync {
             guard let credentials = Self.organizerCredentials(code: code, matching: organizerKey) else {
@@ -585,6 +592,8 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
                 return false
             }
             organizer = credentials
+            persisted.organizerCode = code
+            save()
             appendLog("organizer mode unlocked")
             publishStatus()
             return true
@@ -593,8 +602,10 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
 
     func lockOrganizer() {
         queue.sync {
-            guard organizer != nil else { return }
+            guard organizer != nil || persisted.organizerCode != nil else { return }
             organizer = nil
+            persisted.organizerCode = nil
+            save()
             appendLog("organizer mode locked")
             publishStatus()
         }
@@ -607,19 +618,24 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         try queue.sync { try sendAnnouncementOnQueue(text: text, kind: kind, validMinutes: validMinutes) }
     }
 
-    // Stub: implemented with places and organizer mode.
+    /// Organizer only; the draft is validated before the venue service is needed.
     func savePlace(_ draft: PlaceDraft, id: String?) async throws -> String {
-        throw VenueError.unavailable
+        let token = try organizerToken()
+        let valid = try draft.validated()
+        guard let venueSync else { throw VenueError.unavailable }
+        return try await venueSync.savePlace(valid, id: id, organizerToken: token)
     }
 
-    // Stub: implemented with places and organizer mode.
     func deletePlace(id: String) async throws {
-        throw VenueError.unavailable
+        let token = try organizerToken()
+        guard let venueSync else { throw VenueError.unavailable }
+        try await venueSync.deletePlace(id: id, organizerToken: token)
     }
 
-    // Stub: implemented with places and organizer mode.
     func venueStats() async throws -> VenueStats {
-        throw VenueError.unavailable
+        let token = try organizerToken()
+        guard let venueSync else { throw VenueError.unavailable }
+        return try await venueSync.stats(organizerToken: token)
     }
 
     /// Does nothing: meeting points are out of scope for the demo.
@@ -1268,6 +1284,7 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
             group = restored.group
             friendTable = restored.table
             groupDidChange()
+            restoreOrganizer()
             applyCrowdSharing()
             appendLog("stored state loaded (\(trigger))")
             if isRunning {
@@ -1341,6 +1358,29 @@ final class FriendFinderEngine: FriendFinder, @unchecked Sendable {
         guard let key, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let credentials = OrganizerCredentials(code: code)
         return credentials.publicKey == key.rawValue ? credentials : nil
+    }
+
+    /// Unlocks organizer mode from the stored code. A stored code that no longer matches the
+    /// configured key (the app was built with a new key) is forgotten.
+    private func restoreOrganizer() {
+        guard let code = persisted.organizerCode else {
+            organizer = nil
+            return
+        }
+        organizer = Self.organizerCredentials(code: code, matching: organizerKey)
+        if organizer == nil {
+            persisted.organizerCode = nil
+            save()
+            appendLog("stored organizer code does not match the configured key: locked")
+        }
+    }
+
+    /// The backend token of the unlocked credentials. Any queue but the engine's.
+    private func organizerToken() throws -> String {
+        guard let token = queue.sync(execute: { organizer?.backendToken }) else {
+            throw VenueError.notOrganizer
+        }
+        return token
     }
 
     private func sendAnnouncementOnQueue(text: String, kind: AnnouncementKind, validMinutes: Int) throws -> Announcement {

@@ -38,14 +38,30 @@ struct Options {
     var backendKey: String?
     /// `--crowd-share`: turn crowd sharing on (off otherwise, whatever the state file says).
     var crowdShare = false
+    /// `--organizer-pubkey`: the organizer public key in the configuration (64 hex characters).
+    var organizerPublicKeyHex: String?
+    /// `--organizer-code`: unlock organizer mode with this code. A secret: never printed.
+    var organizerCode: String?
+    /// `--announce`: send this announcement (needs `--organizer-code`).
+    var announceText: String?
+    var announceAfter: TimeInterval = 10
+    var announceKind: UInt8 = 0
+    /// `--announce-valid`: minutes the announcement stays valid.
+    var announceValidMinutes = 30
+    /// `--show-text`: print the text of received announcements (test data only).
+    var showText = false
 
     static let usage = """
     usage: ffnode run --name <text> (--create | --join <ffk1:...>) [--lat <deg> --lon <deg>]
                       [--duration <seconds>] [--state <file>] [--pause-after <seconds>] [--quiet-ms <n>]
                       [--internet nostr|none] [--no-bluetooth] [--ping-every <seconds>]
                       [--backend <base URL> [--backend-key <text>]] [--crowd-share]
+                      [--organizer-pubkey <hex>] [--organizer-code <text>]
+                      [--announce <text> [--announce-after <seconds>] [--announce-kind 0-3]
+                       [--announce-valid <minutes>]] [--show-text]
       --create / --join may be left out when --state names a file that already holds a group.
       --backend replaces --internet: give one or the other.
+      --organizer-code without --organizer-pubkey uses the code's own public key.
     """
 
     struct ParseError: Error {
@@ -125,6 +141,40 @@ struct Options {
                 options.backendKey = key
             case "--crowd-share":
                 options.crowdShare = true
+            case "--organizer-pubkey":
+                let hex = try value(for: flag)
+                guard hex.utf8.count == 64, hex.allSatisfy(\.isHexDigit) else {
+                    throw ParseError(message: "--organizer-pubkey needs 64 hex characters")
+                }
+                options.organizerPublicKeyHex = hex.lowercased()
+            case "--organizer-code":
+                let code = try value(for: flag)
+                guard !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw ParseError(message: "--organizer-code must not be empty")
+                }
+                options.organizerCode = code
+            case "--announce":
+                let text = try value(for: flag)
+                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf8.count <= 304 else {
+                    throw ParseError(message: "--announce needs 1 to 304 bytes of text")
+                }
+                options.announceText = text
+            case "--announce-after":
+                let seconds = try number(for: flag)
+                guard seconds >= 0 else { throw ParseError(message: "--announce-after must not be negative") }
+                options.announceAfter = seconds
+            case "--announce-kind":
+                guard let kind = UInt8(try value(for: flag)), kind <= 3 else {
+                    throw ParseError(message: "--announce-kind needs 0, 1, 2 or 3")
+                }
+                options.announceKind = kind
+            case "--announce-valid":
+                guard let minutes = Int(try value(for: flag)), (1...1440).contains(minutes) else {
+                    throw ParseError(message: "--announce-valid needs 1 to 1440 minutes")
+                }
+                options.announceValidMinutes = minutes
+            case "--show-text":
+                options.showText = true
             case "--ping-every":
                 let seconds = try number(for: flag)
                 guard seconds >= 1 else { throw ParseError(message: "--ping-every must be at least 1") }
@@ -135,6 +185,9 @@ struct Options {
         }
 
         guard sawName else { throw ParseError(message: "--name is required") }
+        if options.announceText != nil, options.organizerCode == nil {
+            throw ParseError(message: "--announce needs --organizer-code")
+        }
         if options.backendURL != nil {
             guard !sawInternet else { throw ParseError(message: "give --backend or --internet, not both") }
             options.internet = .backend
