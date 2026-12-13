@@ -42,7 +42,8 @@ struct MainTabs: View {
             OrganizerComposerSheet(finder: model.finder)
         }
         .crowdConsentSheet(model)
-        .task { await model.requestNotificationsIfNeeded() }
+        // Only once the FindMe tab is in front: the host's home screen opens with no system box.
+        .task(id: model.isHostShowingFindMe) { await model.requestNotificationsIfNeeded() }
         .onChange(of: model.isAnnouncementBannerInFront, initial: true) { _, inFront in
             model.pings.setAnnouncementBannerInFront(inFront)
         }

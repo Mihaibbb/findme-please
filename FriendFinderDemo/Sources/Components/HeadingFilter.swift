@@ -45,7 +45,7 @@ struct HeadingFilter {
         /// A turn is over when the smoothed direction has moved less than this many degrees ...
         var quietRange = 1.2
         /// ... over this many seconds (hysteresis on leaving the moving state).
-        var quietTime = 0.8
+        var quietTime = 1.0
         /// A phone lying face up and flat still gives a good direction (the top edge), and it is
         /// how most people hold it to follow an arrow, so by default only face down is ignored.
         /// True ignores flat too.

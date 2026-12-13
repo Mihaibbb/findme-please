@@ -1,5 +1,18 @@
 import Foundation
 
+/// A small fixed-seed generator (SplitMix64), so every run draws the same noise.
+struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
 // Angle series for HeadingFilter. Readings come at 10 Hz (the engine's rate), the display is read
 // at 20 Hz in between (the app's clock), as in the app.
 
@@ -101,7 +114,7 @@ do {
 
 // 3. Noise of +-2 around a fixed heading: the display does not move at all.
 do {
-    var generator = SystemRandomNumberGenerator()
+    var generator = SeededGenerator(seed: 0x5EED_F1ED_0001)
     var samples = [Sample(degrees: 90, accuracy: 8)]
     for _ in 0..<300 { samples.append(Sample(degrees: 90 + Double.random(in: -2...2, using: &generator), accuracy: 8)) }
     let result = run(samples, tail: 1)
@@ -218,7 +231,7 @@ func longestStall(_ ticks: [Double]) -> (stall: Double, start: Int) {
     return (Double(longest) * 0.05, first)
 }
 do {
-    var generator = SystemRandomNumberGenerator()
+    var generator = SeededGenerator(seed: 0x5EED_F1ED_0001)
     for rate in [3.0, 4.5, 6.0] {
         for noisy in [false, true] {
             let turn = (0..<200).map { index -> Sample in    // 20 s of readings, one per 0.1 s

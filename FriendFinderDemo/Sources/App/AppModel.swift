@@ -477,7 +477,7 @@ final class AppModel {
     /// notifications once, when the friends screen first appears. Waits for a start in flight,
     /// so two system prompts are never up together.
     func requestNotificationsIfNeeded() async {
-        guard !permissionsCompleted, !askedNotificationsAtFriends else { return }
+        guard isHostShowingFindMe, !permissionsCompleted, !askedNotificationsAtFriends else { return }
         await pings.refreshPermission()
         guard pings.notificationPermission == .notDetermined else { return }
         while isStarting {

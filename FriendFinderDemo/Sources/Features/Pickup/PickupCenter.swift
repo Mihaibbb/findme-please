@@ -92,6 +92,9 @@ final class PickupCenter {
             let promptsOff = false
             #endif
             if !promptsOff { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
+            // The prompt may have taken a while: the order may be gone or replaced by another one.
+            guard let current = PickupCenter.shared.order, current.code == order.code,
+                  current.startedAt == order.startedAt else { return }
             try? await center.add(request)
         }
     }
