@@ -11,6 +11,11 @@ import SwiftUI
 //     - `hostName`: the word shown on the way back ("Nibiru").
 //     - `onExit`: what the "back to Nibiru" strip does. `nil` hides the strip (no way back is
 //       drawn, use this when the host draws its own).
+//     - `festivalName` and `shareHashtag` (defaults "NIBIRU" and "#NIBIRU"; `use(.beachPlease)`
+//       for "Beach, Please!" / "#BeachPlease"): the festival's brand as the person's shared
+//       Wrapped images show it, in the footer band and in the caption (docs/DECISIONS.md, 108).
+//     - `presaleURL` (default `nil`): where the button of the last Wrapped screen goes, the
+//       presale of next season's tickets. `nil` shows a labelled demo sheet instead (109).
 //     - `onNeedsFront`: FindMe asks for the screen, because the person tapped a notification
 //       (a ping, a search, an announcement). The host switches to the tab that holds FindMe.
 //
@@ -49,12 +54,34 @@ struct FindMeConfiguration {
     var hostName = "Nibiru"
     var onExit: (() -> Void)?
     var onNeedsFront: (() -> Void)?
+    /// The festival's name in display type on a shared Wrapped image.
+    var festivalName = FestivalBrand.nibiru.festivalName
+    /// The hashtag printed on a shared Wrapped image and written in its caption.
+    var shareHashtag = FestivalBrand.nibiru.shareHashtag
+    /// The presale of next season, opened by the last Wrapped screen. `nil`: a demo sheet.
+    var presaleURL: URL?
 
-    init(model: AppModel, hostName: String = "Nibiru", onExit: (() -> Void)? = nil, onNeedsFront: (() -> Void)? = nil) {
+    init(
+        model: AppModel, hostName: String = "Nibiru", onExit: (() -> Void)? = nil, onNeedsFront: (() -> Void)? = nil,
+        festivalName: String = FestivalBrand.nibiru.festivalName, shareHashtag: String = FestivalBrand.nibiru.shareHashtag,
+        presaleURL: URL? = nil
+    ) {
         self.model = model
         self.hostName = hostName
         self.onExit = onExit
         self.onNeedsFront = onNeedsFront
+        self.festivalName = festivalName
+        self.shareHashtag = shareHashtag
+        self.presaleURL = presaleURL
+    }
+
+    /// The name and hashtag as one value, for the screens that draw the brand.
+    var brand: FestivalBrand { FestivalBrand(festivalName: festivalName, shareHashtag: shareHashtag) }
+
+    /// Takes a preset's name and hashtag (`.nibiru`, `.beachPlease`).
+    mutating func use(_ brand: FestivalBrand) {
+        festivalName = brand.festivalName
+        shareHashtag = brand.shareHashtag
     }
 
     /// Announcements the person has not opened yet. Zero when announcements are not configured.
