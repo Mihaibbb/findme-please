@@ -596,6 +596,38 @@ let stats = try await finder.venueStats()
 
 `VenueStats`: `activeTokens`, `occupiedCells`, `activeGroups`, `storedPackets`, `places`, `announcements`, `history: [VenueStats.Sample]` (câte un eșantion pe minut, ultimele 60, cele vechi primele; `Sample` are `time` și `activeTokens`), `fetchedAt`. Sunt numere: organizatorul nu vede persoane, nici poziții, nici grupuri anume. Pozițiile prietenilor sunt criptate pe grup și nu ajung la organizator sau la server.
 
+### Pasul 18 · Ecranele FindMe ca modul în aplicația gazdă
+
+Demo-ul e acum un înveliș care imită aplicația Nibiru, iar FindMe e **o filă** a lui (decizia 95). Singurul punct de intrare e `FriendFinderDemo/Sources/Shell/FindMeRootView.swift`; comentariul de la începutul fișierului e scris pentru inginerii Nibiru și e sursa adevărului, aici e doar rezumatul.
+
+```swift
+// Creat O SINGURĂ DATĂ, la lansare (AppDelegate), nu într-un view.
+let configuration = FindMeConfiguration(
+    model: model,                       // AppModel: motorul și starea tuturor ecranelor
+    hostName: "Nibiru",
+    onExit: { tab = .home },            // ce face banda „‹ Nibiru”; nil o ascunde
+    onNeedsFront: { tab = .findMe }     // un tap pe o notificare FindMe cere ecranul
+)
+
+TabView(selection: $tab) {
+    // ... filele Nibiru ...
+    FindMeRootView(configuration: configuration, isVisible: tab == .findMe)
+        .toolbar(tab == .findMe ? .hidden : .automatic, for: .tabBar)
+        .tabItem { Label("FindMe", systemImage: "mappin.and.ellipse") }
+        .tag(Tab.findMe)
+}
+.onAppear { configuration.installHostHooks() }   // o dată, la rădăcina gazdei
+```
+
+- **Ce primește:** `FindMeConfiguration(model:)`; restul e opțional. **Ce deține FindMe:** cele patru file ale lui și bara lor, introducerea numelui, permisiunile, gruparea, toate sheet-urile și acoperirile, bannerele, motorul și notificările lui. Gazda nu desenează nimic din ele.
+- **O singură bară de file odată:** gazda își ascunde bara cât FindMe e în față (rândul cu `.toolbar`), iar drumul înapoi e banda subțire de sus. Dacă gazda are propriul drum înapoi, `onExit: nil` ascunde banda.
+- **`isVisible` trebuie să fie adevărat doar când fila FindMe e în față.** Când devine fals, FindMe își închide sheet-urile, iar un anunț primit își arată bannerul de sistem (bannerul din aplicație nu se vede). Selecția, fila, busola, camera hărții și motorul nu se pierd.
+- **Gazda poate citi** `unreadAnnouncements`, `friendsInGroup` și `isInGroup` (pentru un ecuson sau o frază pe pagina de start) și poate folosi `FindMeLineupView(configuration:)`, programul cu schimbările semnate ale organizatorului, fără rețea, în propriul ecran de line-up.
+- **Linie de logică atinsă în ecranele FindMe:** `AppModel.isHostShowingFindMe` (implicit `true`), ascultat de `isAnnouncementBannerInFront`. Nimic altceva din ecranele existente nu s-a schimbat pentru înveliș.
+- **Lucruri de înlocuit de Nibiru:** `ShellMock.swift` (bilet, card, știri: date inventate), `ShellPalette.swift` (culorile; `BrandTheme` le preia), locurile `ShellSlot` (siglă și fotografii, după nume, în catalogul de resurse) și `Wrapped/FestivalDiary.swift` (`FestivalDiarySource`: aplicația reală îl umple dintr-un depozit local, demo-ul din `MockDiarySource`).
+
+**PROPUNERE (nu se face acum): ecranele FindMe într-un pachet `FriendFinderUI`.** Azi ecranele stau în ținta aplicației demo (`FriendFinderDemo/Sources/`), iar o aplicație gazdă le-ar copia. Propunem un al doilea pachet local, lângă `FriendFinderKit`, cu `FriendFinderKit` ca singură dependență: `FriendFinderUI` ar conține `AppModel`, ecranele (`Screens/`, `Tabs/`, `Components/`, `Features/`, `Venue/`, `Organizer/`), `Strings` și resursele (planul sălii), și ar face publice exact cele trei tipuri de mai sus (`FindMeConfiguration`, `FindMeRootView`, `FindMeLineupView`) plus `AppModel.init(finder:)`. Demo-ul ar rămâne doar `Shell/`, `AppDelegate` și `Composition`. De ce nu acum: mutarea atinge aproape fiecare fișier pe care alte ramuri îl editează în paralel (restilizarea ecranelor, harta, busola), deci ar produce conflicte la fiecare unire; resursele (`halo-events.json`, catalogul de imagini) trebuie mutate în `Bundle.module`; iar `Info.plist`, modurile de fundal și extensia pentru Dynamic Island rămân oricum la aplicația gazdă. Ordinea sigură: întâi se unesc ramurile de ecrane, apoi o singură mutare cu `git mv`, apoi `public` pe cele trei tipuri.
+
 ### Reguli pe care aplicația gazdă trebuie să le păstreze
 
 Ele vin din `docs/DECISIONS.md` și din felul în care e scris pachetul.

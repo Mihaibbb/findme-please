@@ -6,8 +6,23 @@ struct FriendFinderDemoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(model: delegate.model)
+            appRoot
                 .tint(BrandTheme.active.primary)
         }
+    }
+
+    /// The demo is the Nibiru shell with FindMe as one tab (`Shell/`). In DEBUG, `-FFShell NO`
+    /// starts directly in FindMe, as the demo did before the shell.
+    @ViewBuilder
+    private var appRoot: some View {
+        #if DEBUG
+        if ShellLaunch.enabledAtLaunch {
+            ShellRoot(model: delegate.model)
+        } else {
+            RootView(model: delegate.model)
+        }
+        #else
+        ShellRoot(model: delegate.model)
+        #endif
     }
 }
