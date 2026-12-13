@@ -81,5 +81,61 @@
       "coordinate": [44.47633, 26.06182]
     }
   ],
-  "notes": "The outline is the real building footprint. Which hall sits in which part of the building is an estimate: no public floor plan exists. Edit zones[].polygon to correct."
+  "notes": "The outline is the real building footprint. Which hall sits in which part of the building is an estimate: no public floor plan exists. Edit zones[].polygon to correct.",
+  "scene": {
+    "notes": "Roads, car parks and the forecourt are an estimate (estimat), drawn to look plausible: no survey exists. Edit the paths and polygons to correct them. A model: put one .usdz in Venue/Resources/Model and tune scene.model (scale, rotationDegrees clockwise, eastMeters, northMeters, upMeters) until it sits on the outline.",
+    "roads": [
+      {
+        "id": "bd-expozitiei",
+        "name": "Bd. Expoziției",
+        "widthMeters": 16,
+        "estimated": true,
+        "path": [[44.473610, 26.061016], [44.475497, 26.060978], [44.476844, 26.060941], [44.478282, 26.060852], [44.479539, 26.060714]]
+      },
+      {
+        "id": "acces-halo",
+        "name": "Acces HALO",
+        "widthMeters": 9,
+        "estimated": true,
+        "path": [[44.476880, 26.060941], [44.476871, 26.061293], [44.476826, 26.061671], [44.476701, 26.061872]]
+      },
+      {
+        "id": "alee-parcare",
+        "name": "Alee parcare",
+        "widthMeters": 6,
+        "estimated": true,
+        "path": [[44.476871, 26.061331], [44.476530, 26.061381], [44.476216, 26.061394], [44.476090, 26.061671]]
+      },
+      {
+        "id": "drum-servicii",
+        "name": "Drum de servicii",
+        "widthMeters": 8,
+        "estimated": true,
+        "path": [[44.475802, 26.060978], [44.475784, 26.062048], [44.475820, 26.062930], [44.476036, 26.063458], [44.476440, 26.063635], [44.476826, 26.063509], [44.477150, 26.063106], [44.477293, 26.062426], [44.477329, 26.061671], [44.477329, 26.060941]]
+      }
+    ],
+    "parking": [
+      {
+        "id": "parcare-1",
+        "name": "Parcare",
+        "estimated": true,
+        "occupancy": 0.55,
+        "polygon": [[44.476162, 26.061494], [44.476162, 26.062048], [44.476377, 26.062048], [44.476377, 26.061494]]
+      },
+      {
+        "id": "parcare-2",
+        "name": "Parcare nord",
+        "estimated": true,
+        "occupancy": 0.55,
+        "polygon": [[44.476988, 26.061293], [44.476988, 26.061797], [44.477204, 26.061797], [44.477204, 26.061293]]
+      }
+    ],
+    "plazas": [
+      {
+        "id": "platou-acces",
+        "estimated": true,
+        "polygon": [[44.476539, 26.061721], [44.476952, 26.061797], [44.477024, 26.062199], [44.476575, 26.062174]]
+      }
+    ]
+  }
 }

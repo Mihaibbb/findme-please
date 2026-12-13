@@ -2,8 +2,9 @@ import FriendFinderKit
 import SceneKit
 import SwiftUI
 
-/// The venue in 3D: the halls as translucent solids at their real height, with me and my friends
-/// nearby as small pins, updated live. Rotate with one finger, zoom with two, move with two.
+/// The venue in 3D: the building from its plan, with a roof, a glazed facade, the roads and car parks
+/// around it, and me and my friends nearby as small pins, updated live. Rotate with one finger,
+/// zoom with two, move with two. Day in the light appearance, night in the dark one.
 ///
 /// Indoors a phone's position can be tens of metres off, so the screen says so, and which hall
 /// each friend is in is never claimed here: only where the pin stands.
@@ -13,14 +14,15 @@ struct Venue3DScreen: View {
     let onClose: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
 
     /// People farther than this from the building are left out of the picture, in metres.
     static let reachMeters = 150.0
 
     var body: some View {
         ZStack {
-            Color(red: 0.04, green: 0.05, blue: 0.09).ignoresSafeArea()
-            VenueSceneView(plan: plan, pins: pins, isActive: scenePhase == .active)
+            Color(uiColor: .systemBackground).ignoresSafeArea()
+            VenueSceneView(plan: plan, pins: pins, isActive: scenePhase == .active, night: colorScheme == .dark)
                 .ignoresSafeArea()
                 .accessibilityElement()
                 .accessibilityLabel(Strings.venue3DLabel(plan.name))
@@ -28,7 +30,6 @@ struct Venue3DScreen: View {
         }
         .overlay(alignment: .top) { header }
         .overlay(alignment: .bottom) { legend }
-        .preferredColorScheme(.dark)
     }
 
     private var header: some View {
@@ -104,15 +105,18 @@ struct VenueSceneView: UIViewRepresentable {
     let pins: [VenuePin]
     /// False while the app is not in front: drawing stops.
     let isActive: Bool
+    /// The dark appearance: a night sky and lit windows.
+    let night: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(plan: plan) }
 
     func makeUIView(context: Context) -> SCNView {
         let controller = context.coordinator.controller
-        let view = SCNView(frame: .zero)
+        let view = TouchAwareSceneView(frame: .zero)
+        view.onTouch = { [weak controller] in controller?.userTouched() }
         view.scene = controller.scene
         view.pointOfView = controller.cameraNode
-        view.backgroundColor = UIColor(red: 0.04, green: 0.05, blue: 0.09, alpha: 1)
+        view.backgroundColor = .black
         view.allowsCameraControl = true
         view.autoenablesDefaultLighting = false
         view.antialiasingMode = .multisampling4X
@@ -125,11 +129,23 @@ struct VenueSceneView: UIViewRepresentable {
         controls.minimumVerticalAngle = 4
         controls.maximumVerticalAngle = 86
         controls.inertiaEnabled = true
+        controller.apply(night: night)
         controller.update(pins: pins)
+        #if DEBUG
+        view.showsStatistics = VenueSceneDebug.showsStatistics
+        if VenueSceneDebug.nudges {
+            Task { @MainActor [weak view, weak controller] in
+                try? await Task.sleep(for: .seconds(2))
+                controller?.userTouched()
+                view?.defaultCameraController.rotateBy(x: 1, y: 0)
+            }
+        }
+        #endif
         return view
     }
 
     func updateUIView(_ view: SCNView, context: Context) {
+        context.coordinator.controller.apply(night: night)
         context.coordinator.controller.update(pins: pins)
         if isActive { view.play(nil) } else { view.pause(nil) }
     }
@@ -146,5 +162,15 @@ struct VenueSceneView: UIViewRepresentable {
         init(plan: VenuePlan) {
             controller = VenueSceneController(plan: plan)
         }
+    }
+}
+
+/// An `SCNView` that says when a finger first lands, without taking part in the camera gestures.
+final class TouchAwareSceneView: SCNView {
+    var onTouch: (@MainActor () -> Void)?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        onTouch?()
+        super.touchesBegan(touches, with: event)
     }
 }
