@@ -123,7 +123,7 @@ struct AnnouncementCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Label {
                 Text(OrganizerStrings.kind(kind))
-                    .font(.headline)
+                    .ffHeading(15, relativeTo: .headline)
             } icon: {
                 Image(systemName: kind.symbolName)
                     .foregroundStyle(kind.color)

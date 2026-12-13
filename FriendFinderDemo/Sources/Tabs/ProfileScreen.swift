@@ -45,7 +45,7 @@ struct ProfileScreen: View {
                 }
                 #endif
             }
-            .navigationTitle(Strings.profileTitle)
+            .navigationTitle(Strings.profileTitle.uppercased())
             .task { await model.pings.refreshPermission() }
             .onChange(of: scenePhase) { _, phase in
                 // Back from Settings: show what the person just changed.
@@ -89,7 +89,7 @@ struct ProfileScreen: View {
     // MARK: Sharing
 
     private var sharingSection: some View {
-        Section(Strings.profileSharingSection) {
+        Section(label: Strings.profileSharingSection) {
             if model.status.isSharing {
                 Label(Strings.sharingOn, systemImage: "location.fill")
                     .foregroundStyle(.primary)
@@ -146,7 +146,7 @@ struct ProfileScreen: View {
                         .contentShape(Rectangle())
                 }
             } header: {
-                Text(Strings.profileMapSection)
+                Text(Strings.profileMapSection).ffLabel()
             } footer: {
                 Text(Strings.profileCrowdHelpFooter)
             }
@@ -166,7 +166,7 @@ struct ProfileScreen: View {
             LiveSearchMenuRow(model: model)
                 .frame(minHeight: 44)
         } header: {
-            Text(Strings.profileSearchSection)
+            Text(Strings.profileSearchSection).ffLabel()
         } footer: {
             Text(Strings.profileSearchFooter)
         }
@@ -190,7 +190,7 @@ struct ProfileScreen: View {
                     }
                 }
             } header: {
-                Text(DropStrings.profileSection)
+                Text(DropStrings.profileSection).ffLabel()
             } footer: {
                 Text(DropStrings.settingsFooter)
             }
@@ -200,7 +200,7 @@ struct ProfileScreen: View {
     // MARK: Permissions
 
     private var permissionsSection: some View {
-        Section(Strings.profileNotificationsSection) {
+        Section(label: Strings.profileNotificationsSection) {
             ForEach(permissionRows) { row in
                 ChecklistRow(row: row, onAsk: { model.requestPermissions() }, onSettings: { SystemSettings.open() })
                     .padding(.vertical, 4)
@@ -235,7 +235,7 @@ struct ProfileScreen: View {
     @ViewBuilder
     private var venueSection: some View {
         if !VenueCatalog.plans.isEmpty {
-            Section(Strings.profileVenueSection) {
+            Section(label: Strings.profileVenueSection) {
                 Button { VenueUI.shared.shows3D = true } label: {
                     Label(Strings.venue3D, systemImage: "cube.transparent")
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -262,7 +262,7 @@ struct ProfileScreen: View {
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text(Strings.aboutSection)
+            Text(Strings.aboutSection).ffLabel()
         }
     }
 

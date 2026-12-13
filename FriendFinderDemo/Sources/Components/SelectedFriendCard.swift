@@ -59,7 +59,7 @@ struct SelectedFriendCard: View {
 
     private var title: some View {
         Text(place.name)
-            .font(compact ? .headline : .title3.bold())
+            .ffHeading(compact ? 17 : 20, relativeTo: compact ? .headline : .title3, uppercase: false)
             .lineLimit(compact ? 1 : 2)
             .accessibilityAddTraits(.isHeader)
     }
@@ -113,18 +113,18 @@ struct SelectedFriendCard: View {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(headline(now: timeline.date))
-                        .font(.headline)
+                        .ffNumeric(19, relativeTo: .headline)
                     if let walking = place.walkingText {
-                        Text(walking).font(.subheadline).foregroundStyle(.secondary)
+                        Text(walking).ffLabel(large: true).foregroundStyle(.secondary)
                     }
                     if let freshness = friend.freshness(at: timeline.date) {
                         Text(Strings.cardFreshness(freshness))
-                            .font(.subheadline)
+                            .ffLabel(large: true)
                             .foregroundStyle(freshness == .live ? .primary : .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Text(place.isPrecise ? Strings.cardSourcePrecise : place.usesProximity ? Strings.cardSourceProximity : Strings.cardSource(friend.source))
-                        .font(.subheadline)
+                        .ffLabel(large: true)
                         .foregroundStyle(.secondary)
                     VenueLine(friend: friend)
                     if model.me.coordinate == nil {

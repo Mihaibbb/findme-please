@@ -66,10 +66,21 @@ struct OrganizerSwitchSection: View {
                     }
                 }
             } header: {
-                Text(Strings.organizerSection)
+                Text(Strings.organizerSection).ffLabel()
             } footer: {
                 Text(model.status.isOrganizer ? Strings.organizerSwitchOnFooter : Strings.organizerSwitchOffFooter)
             }
+            #if DEBUG
+            .task {
+                // DEBUG screenshots: `-FFDemoData YES -FFDemoOrganizer YES -FFOrgSection <name>` opens
+                // the organizer's Regie on that section (see RegieHomeScreen).
+                let defaults = UserDefaults.standard
+                if defaults.bool(forKey: "FFDemoData"), defaults.string(forKey: "FFOrgSection") != nil {
+                    try? await Task.sleep(for: .milliseconds(800))
+                    model.showsOrganizer = true
+                }
+            }
+            #endif
         }
     }
 }

@@ -112,20 +112,20 @@ struct BottomPanel: View {
                     .accessibilityLabel(Strings.panelSegmentLabel)
                 } else {
                     Text(Strings.peopleTitle)
-                        .font(.title3.bold())
+                        .ffHeading(19, relativeTo: .title3)
                         .accessibilityAddTraits(.isHeader)
                 }
                 Spacer(minLength: 0)
                 if let count = countText {
                     Text(count)
-                        .font(.subheadline)
+                        .ffLabel(large: true)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
             if segment == .people, model.status.nearbyPhoneCount > 0 {
                 Text(Strings.nearbyPhones(model.status.nearbyPhoneCount))
-                    .font(.footnote)
+                    .ffLabel()
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -216,7 +216,7 @@ struct BottomPanel: View {
             }
             if canExpand {
                 Button(Strings.panelExpand) { model.panelExpanded = true }
-                    .font(.subheadline.weight(.semibold))
+                    .ffHeading(13, relativeTo: .subheadline)
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)

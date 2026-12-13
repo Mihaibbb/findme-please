@@ -41,7 +41,7 @@ struct AnnouncementBanner: View {
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(Strings.announcementNotificationTitle(announcement.kind))
-                        .font(.subheadline.weight(.semibold))
+                        .ffLabel(large: true)
                         .foregroundStyle(isUrgent ? Color.white.opacity(0.9) : .secondary)
                     Text(AnnouncementText.shown(announcement))
                         .font(.body)
@@ -107,7 +107,7 @@ struct AnnouncementsScreen: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) { pageSwitch }
-            .navigationTitle(model.announcementsPage == .list ? Strings.announcementsTitle : Strings.programmeTitle)
+            .navigationTitle((model.announcementsPage == .list ? Strings.announcementsTitle : Strings.programmeTitle).uppercased())
             .navigationBarTitleDisplayMode(.inline)
         }
         .onChange(of: isActive, initial: true) { markRead() }
@@ -161,7 +161,7 @@ struct AnnouncementsList: View {
                     if model.offers.validOffers.isEmpty {
                         rows(plain)
                     } else {
-                        Section(Strings.announcementsTitle) { rows(plain) }
+                        Section(label: Strings.announcementsTitle) { rows(plain) }
                     }
                 }
             }
@@ -188,7 +188,7 @@ struct AnnouncementRow: View {
         VStack(alignment: .leading, spacing: 6) {
             Label {
                 Text(Strings.announcementKind(announcement.kind))
-                    .font(.subheadline.weight(.semibold))
+                    .ffLabel(large: true)
             } icon: {
                 Image(systemName: AnnouncementStyle.symbol(announcement.kind))
             }
@@ -197,7 +197,7 @@ struct AnnouncementRow: View {
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
             Text("\(Strings.age(seconds: now.timeIntervalSince(announcement.issuedAt))) · \(Strings.announcementValidUntil(announcement.expiresAt))")
-                .font(.footnote)
+                .ffLabel()
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)

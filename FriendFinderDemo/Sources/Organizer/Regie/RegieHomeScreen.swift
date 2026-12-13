@@ -34,6 +34,15 @@ struct RegieHomeScreen: View {
             if section == .live, store.day != nil { RegiePlaybackBar(store: store) }
         }
         .onChange(of: section) { _, new in if new != .live { store.pause() } }
+        #if DEBUG
+        .onAppear {
+            // DEBUG screenshots: `-FFOrgSection live|map|places|groups|campaigns|announcements|tools`
+            // (with `-FFDemoData YES`) opens that section.
+            if UserDefaults.standard.bool(forKey: "FFDemoData"),
+               let name = UserDefaults.standard.string(forKey: "FFOrgSection"),
+               let wanted = RegiePhoneSection(rawValue: name) { section = wanted }
+        }
+        #endif
         .onChange(of: model.tab, initial: true) { _, new in
             // The old dashboard's link to the announcements, and the debug launch, still arrive here.
             switch new {

@@ -17,13 +17,13 @@ struct RegieHeader: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(BrandTheme.active.name).ffDisplay(30).foregroundStyle(.white)
-                    Text(RegieStrings.screenTitle + " · " + AnalyticsStrings.moduleLine)
+                    Text(RegieStrings.screenTitle + " · " + AnalyticsStrings.moduleLine.replacingOccurrences(of: "Nibiru", with: FestivalBrand.active.displayName))
                         .ffLabel().foregroundStyle(ShellPalette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 Button(OrganizerStrings.close, action: close)
-                    .font(.body.weight(.semibold))
+                    .font(FFFont.heading(14, relativeTo: .body))
                     .foregroundStyle(.white)
                     .frame(minWidth: 44, minHeight: 44)
             }
@@ -54,7 +54,7 @@ struct RegieDayPicker: View {
                 let isSelected = index == store.dayIndex
                 Button { store.dayIndex = index } label: {
                     Text(day.label)
-                        .font(.subheadline.weight(.bold))
+                        .font(FFFont.heading(14, relativeTo: .subheadline))
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(isSelected ? Color.black : Color.white)
                         .frame(maxWidth: .infinity, minHeight: 44)

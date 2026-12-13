@@ -105,7 +105,8 @@ struct FFButtonStyle: ButtonStyle {
         let tint: Color? = prominent ? (destructive ? .red : fill) : nil
         let label: Color = prominent ? (destructive ? .white : BrandTheme.active.onPrimary) : (destructive ? .red : .primary)
         configuration.label
-            .font(.headline.weight(.bold))
+            .font(FFFont.heading(15, relativeTo: .headline))
+            .minimumScaleFactor(0.8)
             .foregroundStyle(label)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 22)
@@ -136,7 +137,7 @@ struct FFFloatingButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let label = configuration.label
-            .font(.subheadline.weight(.bold))
+            .font(FFFont.heading(13, relativeTo: .subheadline))
             .padding(.horizontal, isCircle ? 0 : 16)
             .frame(minWidth: 46, minHeight: 46)
         Group {

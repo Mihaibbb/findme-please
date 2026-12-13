@@ -23,7 +23,8 @@ struct ShellHomeScreen: View {
                     newsSection
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 24)
+                // The floating tab bar covers the last card without this.
+                .padding(.bottom, 110)
             }
             .background(ShellPalette.ground)
             .navigationTitle(ShellStrings.tabHome)
@@ -68,9 +69,9 @@ struct ShellHomeScreen: View {
                     .font(.title2)
                     .foregroundStyle(Color.white)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
+                    Text(title).ffHeading(15, relativeTo: .headline)
                     Text(value)
-                        .font(.subheadline)
+                        .ffLabel()
                         .foregroundStyle(.secondary)
                         .contentTransition(.numericText())
                 }
@@ -96,9 +97,9 @@ struct ShellHomeScreen: View {
                     .overlay { Circle().strokeBorder(ShellPalette.hairline, lineWidth: 1) }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(ShellStrings.findMeTitle).font(.title3.bold())
+                        Text(ShellStrings.findMeTitle).ffHeading(18, relativeTo: .title3)
                         Text(ShellStrings.findMeModule.uppercased())
-                            .font(.caption2.weight(.bold))
+                            .ffLabel()
                             .tracking(1)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
@@ -110,7 +111,7 @@ struct ShellHomeScreen: View {
                         .foregroundStyle(ShellPalette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(findMeStatus)
-                        .font(.footnote.weight(.semibold))
+                        .ffLabel(large: true)
                         .contentTransition(.numericText())
                         .animation(.smooth, value: findMeStatus)
                 }
@@ -138,13 +139,13 @@ struct ShellHomeScreen: View {
         } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(ShellStrings.wrappedTile).font(.title3.bold())
+                    Text(ShellStrings.wrappedTile).ffHeading(18, relativeTo: .title3)
                     Text(ShellStrings.wrappedTileText)
                         .font(.subheadline)
                         .foregroundStyle(ShellPalette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Label(ShellStrings.wrappedOpen, systemImage: "play.fill")
-                        .font(.footnote.weight(.bold))
+                        .ffHeading(12, relativeTo: .footnote)
                         .foregroundStyle(ShellPalette.accent)
                         .padding(.top, 2)
                 }
@@ -166,10 +167,10 @@ struct ShellHomeScreen: View {
     private var newsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(ShellStrings.newsTitle).font(.title3.bold())
+                Text(ShellStrings.newsTitle).ffHeading(18, relativeTo: .title3)
                 Spacer()
                 Button(ShellStrings.newsAll) { path = [.news] }
-                    .font(.subheadline.weight(.semibold))
+                    .ffLabel(large: true)
             }
             VStack(spacing: 0) {
                 ForEach(Array(ShellMock.news.prefix(3).enumerated()), id: \.element.id) { index, item in

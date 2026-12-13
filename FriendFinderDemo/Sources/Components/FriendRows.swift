@@ -16,15 +16,15 @@ struct FriendRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(place.name)
-                        .font(.headline)
+                        .ffHeading(16, relativeTo: .headline, uppercase: false)
                         .lineLimit(2)
                     Text(detail(now: now))
-                        .font(.subheadline)
+                        .ffLabel(large: true)
                         .foregroundStyle(.secondary)
                     VenueLine(friend: place.friend)
                     if let words = freshnessWords(freshness) {
                         Text(words)
-                            .font(.footnote)
+                            .ffLabel()
                             .foregroundStyle(freshness == .old ? Color.red : .secondary)
                     }
                 }

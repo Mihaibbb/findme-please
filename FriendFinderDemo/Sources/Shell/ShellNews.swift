@@ -13,14 +13,14 @@ struct ShellNewsRow: View {
                 .foregroundStyle(Color.white)
                 .background(ShellPalette.cardLow, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                Text(item.title).ffHeading(15, relativeTo: .headline, uppercase: false).fixedSize(horizontal: false, vertical: true)
                 if !compact {
                     Text(item.summary)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(item.when).font(.footnote).foregroundStyle(.tertiary)
+                Text(item.when).ffLabel().foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
         }
@@ -52,7 +52,7 @@ struct ShellNewsScreen: View {
             .padding()
         }
         .background(ShellPalette.ground)
-        .navigationTitle(ShellStrings.newsScreenTitle)
+        .navigationTitle(ShellStrings.newsScreenTitle.uppercased())
         .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -50,7 +50,7 @@ struct OrganizerPlaceEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(OrganizerStrings.placeName) {
+                Section(label: OrganizerStrings.placeName) {
                     FFTextField(placeholder: OrganizerStrings.placeNamePlaceholder, text: $name, icon: "mappin.circle.fill")
                         .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                         .textInputAutocapitalization(.sentences)

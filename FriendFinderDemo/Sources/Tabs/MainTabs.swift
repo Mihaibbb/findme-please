@@ -17,19 +17,19 @@ struct MainTabs: View {
     var body: some View {
         TabView(selection: $model.selectedTab) {
             MapScreen(model: model)
-                .tabItem { Label(Strings.tabMap, systemImage: "map") }
+                .tabItem { Label(Strings.tabMap.uppercased(), systemImage: "map") }
                 .tag(AppTab.map)
             FriendsTab(model: model)
-                .tabItem { Label(Strings.tabFriends, systemImage: "person.2") }
+                .tabItem { Label(Strings.tabFriends.uppercased(), systemImage: "person.2") }
                 .tag(AppTab.friends)
             if model.status.announcementsAvailable {
                 AnnouncementsScreen(model: model, isActive: model.selectedTab == .announcements)
-                    .tabItem { Label(Strings.tabAnnouncements, systemImage: "megaphone") }
+                    .tabItem { Label(Strings.tabAnnouncements.uppercased(), systemImage: "megaphone") }
                     .badge(unread)
                     .tag(AppTab.announcements)
             }
             ProfileScreen(model: model)
-                .tabItem { Label(Strings.tabProfile, systemImage: "person.crop.circle") }
+                .tabItem { Label(Strings.tabProfile.uppercased(), systemImage: "person.crop.circle") }
                 .tag(AppTab.profile)
         }
         .environment(\.myPositionNote, model.myPositionNote)

@@ -24,7 +24,7 @@ struct OrganizerAnnouncementsScreen: View {
                     } else {
                         composerSection
                     }
-                    Section(OrganizerStrings.previewSection) {
+                    Section(label: OrganizerStrings.previewSection) {
                         Group {
                             if let offer = model.offerDraft {
                                 OrganizerOfferPreview(draft: offer, places: model.places.places)
@@ -58,7 +58,7 @@ struct OrganizerAnnouncementsScreen: View {
                     proxy.scrollTo(debugScroll, anchor: .top)
                 }
             }
-            .navigationTitle(OrganizerStrings.announcementsTitle)
+            .navigationTitle(OrganizerStrings.announcementsTitle.uppercased())
             .toolbar {
                 OrganizerCloseButton()
                 ToolbarItemGroup(placement: .keyboard) {
@@ -192,7 +192,7 @@ struct OrganizerAnnouncementsScreen: View {
                     }
                     Spacer()
                 }
-                .font(.headline)
+                .ffHeading(14, relativeTo: .headline)
                 // A plain row button keeps its colours when disabled; dim it by hand.
                 .foregroundStyle(model.canSend ? BrandTheme.active.accent : Color.secondary)
             }
@@ -223,7 +223,7 @@ struct OrganizerAnnouncementsScreen: View {
     // MARK: In force
 
     private var inForceSection: some View {
-        Section(OrganizerStrings.inForceSection) {
+        Section(label: OrganizerStrings.inForceSection) {
             if model.announcements.isEmpty {
                 Text(OrganizerStrings.inForceEmpty)
                     .foregroundStyle(.secondary)
@@ -246,7 +246,7 @@ private struct InForceRow: View {
         VStack(alignment: .leading, spacing: 6) {
             Label {
                 Text(OrganizerStrings.kind(announcement.kind))
-                    .font(.subheadline.weight(.semibold))
+                    .ffLabel(large: true)
             } icon: {
                 Image(systemName: announcement.kind.symbolName)
                     .foregroundStyle(announcement.kind.color)

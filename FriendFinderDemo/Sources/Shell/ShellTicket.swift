@@ -23,7 +23,7 @@ struct ShellTicketScreen: View {
                     .padding(.bottom, 24)
             }
             .background(ShellPalette.ground)
-            .navigationTitle(ShellStrings.ticketTitle)
+            .navigationTitle(ShellStrings.ticketTitle.uppercased())
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -52,7 +52,7 @@ struct ShellTicketScreen: View {
                 .padding(.top, 20)
                 .accessibilityLabel(ShellStrings.ticketCode)
             VStack(spacing: 2) {
-                Text(ticket.holder).font(.title2.bold())
+                Text(ticket.holder).ffHeading(22, relativeTo: .title2, uppercase: false)
                 Text("\(ticket.type) · \(ticket.zone)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -60,7 +60,7 @@ struct ShellTicketScreen: View {
             HStack(spacing: 8) {
                 ForEach(ticket.days, id: \.self) { day in
                     Label(ShellStrings.ticketDay(day), systemImage: "checkmark.circle.fill")
-                        .font(.footnote.weight(.semibold))
+                        .ffLabel()
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(ShellPalette.positive.opacity(0.14), in: Capsule())
@@ -70,7 +70,7 @@ struct ShellTicketScreen: View {
             Divider()
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ShellStrings.ticketWristband).font(.caption).foregroundStyle(.secondary)
+                    Text(ShellStrings.ticketWristband).ffLabel().foregroundStyle(.secondary)
                     Text(ticket.wristband).font(.callout.monospaced().weight(.semibold))
                 }
                 Spacer()

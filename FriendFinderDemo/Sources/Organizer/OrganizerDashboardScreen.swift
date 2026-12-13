@@ -63,7 +63,7 @@ struct OrganizerDashboardScreen: View {
             }
             .background(Color(.systemGroupedBackground))
             .refreshable { await model.refreshStats() }
-            .navigationTitle(OrganizerStrings.tabDashboard)
+            .navigationTitle(OrganizerStrings.tabDashboard.uppercased())
             .toolbar { OrganizerCloseButton() }
             .task(id: refreshRequest) {
                 while !Task.isCancelled {
@@ -109,7 +109,7 @@ struct OrganizerDashboardScreen: View {
                     Text(OrganizerStrings.updated(age: OrganizerStrings.age(seconds: context.date.timeIntervalSince(stats.fetchedAt))))
                     if model.isLoadingStats { ProgressView().controlSize(.small) }
                 }
-                .font(.footnote)
+                .ffLabel()
                 .foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 10) {
@@ -126,7 +126,7 @@ struct OrganizerDashboardScreen: View {
             Label {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(lines[0])
-                        .font(.subheadline.weight(.semibold))
+                        .ffHeading(13, relativeTo: .subheadline, uppercase: false)
                         .foregroundStyle(.primary)
                     ForEach(lines.dropFirst(), id: \.self) { line in
                         Text(line)
@@ -320,7 +320,7 @@ struct OrganizerDashboardScreen: View {
                 }
                 Spacer()
                 Text(OrganizerStrings.number(model.announcements.count))
-                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .ffNumeric(20, relativeTo: .title3)
                 Image(systemName: "chevron.right")
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
@@ -355,12 +355,12 @@ private struct BigNumber: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(OrganizerStrings.number(value))
-                .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
+                .ffNumeric(34, relativeTo: .largeTitle)
                 .foregroundStyle(emphasized ? BrandTheme.active.accent : Color.primary)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
             Text(label)
-                .font(.footnote)
+                .ffLabel()
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -392,7 +392,7 @@ private struct LocalRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(OrganizerStrings.number(value))
-                        .font(.title3.weight(.semibold).monospacedDigit())
+                        .ffNumeric(20, relativeTo: .title3)
                     Text(label)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -418,7 +418,7 @@ private struct DashboardCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(.headline)
+                .ffHeading(15, relativeTo: .headline)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 10) {
                 content

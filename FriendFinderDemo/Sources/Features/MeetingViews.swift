@@ -154,10 +154,10 @@ struct MeetingPointPanelRow: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(point.label.map { "\(Strings.meetingTitle) · \($0)" } ?? Strings.meetingTitle)
-                                .font(.headline)
+                                .ffHeading(15, relativeTo: .headline, uppercase: false)
                                 .lineLimit(2)
                             Text(MeetingText.detail(point, me: model.me.coordinate, setBy: model.meeting.setByText(point), now: timeline.date))
-                                .font(.subheadline)
+                                .ffLabel(large: true)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
@@ -252,17 +252,17 @@ private struct MeetingPointCard: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(compact ? .headline : .title3.bold())
+                        .ffHeading(compact ? 16 : 19, relativeTo: compact ? .headline : .title3, uppercase: false)
                         .lineLimit(compact ? 1 : 2)
                         .accessibilityAddTraits(.isHeader)
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         let age = Strings.age(seconds: timeline.date.timeIntervalSince(point.setAt))
                         VStack(alignment: .leading, spacing: 3) {
                             if let distance {
-                                Text(Strings.distance(meters: distance)).font(.headline)
+                                Text(Strings.distance(meters: distance)).ffNumeric(19, relativeTo: .headline)
                             }
                             Text("\(model.meeting.setByText(point)) · \(age)")
-                                .font(.subheadline)
+                                .ffLabel(large: true)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -397,7 +397,7 @@ struct MeetingPointCompassScreen: View {
     @ViewBuilder
     private func content(_ point: MeetingPoint) -> some View {
         Text(model.meeting.setByText(point))
-            .font(.headline)
+            .ffHeading(15, relativeTo: .headline, uppercase: false)
         if let mine = model.me.coordinate {
             let distance = Geo.distanceMeters(from: mine, to: point.coordinate)
             let bearing = Geo.bearingDegrees(from: mine, to: point.coordinate)
@@ -417,7 +417,7 @@ struct MeetingPointCompassScreen: View {
                 } else {
                     DirectionDial(heading: model.heading, bearing: bearing, targetName: point.label ?? Strings.meetingTitle)
                     Text(Strings.distance(meters: distance))
-                        .font(.system(size: distanceSize, weight: .bold, design: .rounded))
+                        .font(FFFont.numeric(distanceSize, relativeTo: .largeTitle))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                 }

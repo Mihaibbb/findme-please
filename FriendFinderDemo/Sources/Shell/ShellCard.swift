@@ -15,7 +15,7 @@ struct ShellCardScreen: View {
                         .listRowBackground(Color.clear)
                     Button(action: topUp) {
                         Label(ShellStrings.cardTopUp, systemImage: "plus.circle.fill")
-                            .font(.headline)
+                            .ffHeading(14, relativeTo: .headline)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.ffProminent)
@@ -54,13 +54,13 @@ struct ShellCardScreen: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(ShellPalette.onHeroSecondary)
             Text(ShellStrings.lei(balance))
-                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .ffNumeric(36, relativeTo: .largeTitle)
                 .monospacedDigit()
                 .contentTransition(.numericText(value: balance))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
             Text(ShellMock.ticket.holder)
-                .font(.footnote.weight(.semibold))
+                .ffLabel(large: true)
                 .foregroundStyle(ShellPalette.onHeroSecondary)
                 .padding(.top, 6)
         }

@@ -25,7 +25,7 @@ struct OrganizerPlacesScreen: View {
                 }
             }
             .refreshable { await model.retryServer() }
-            .navigationTitle(OrganizerStrings.placesTitle)
+            .navigationTitle(OrganizerStrings.placesTitle.uppercased())
             .toolbar {
                 OrganizerCloseButton()
                 if model.status.venueAvailable {

@@ -42,13 +42,13 @@ struct WrappedCardView: View {
                 Spacer(minLength: isShare ? 48 : 96)
                 if isShare {
                     Label(card.kicker, systemImage: card.symbol)
-                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                        .font(.system(size: 19, weight: .medium, design: .monospaced)).tracking(1.9).textCase(.uppercase)
                         .foregroundStyle(ShellPalette.onHero)
                         .labelStyle(KickerLabelStyle(color: ShellPalette.onHero))
                 } else {
                     symbol
                     Text(card.kicker)
-                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                        .font(.system(size: 19, weight: .medium, design: .monospaced)).tracking(1.9).textCase(.uppercase)
                         .foregroundStyle(ShellPalette.onHeroSecondary)
                         .modifier(Appear(shown: revealed(1), offset: 14))
                 }
@@ -129,27 +129,27 @@ struct WrappedCardView: View {
         switch card.style {
         case .text:
             Text(card.title)
-                .font(.system(size: isShare ? 46 : 48, weight: .heavy, design: .rounded))
+                .font(FFFont.display(isShare ? 40 : 42)).tracking(-1.2).textCase(.uppercase).minimumScaleFactor(0.6)
                 .minimumScaleFactor(0.6)
                 .fixedSize(horizontal: false, vertical: true)
         default:
             VStack(alignment: .leading, spacing: 4) {
                 if !card.title.isEmpty {
                     Text(card.title)
-                        .font(.system(size: 40, weight: .heavy, design: .rounded))
+                        .font(FFFont.display(34)).tracking(-1).textCase(.uppercase).minimumScaleFactor(0.6)
                         .minimumScaleFactor(0.6)
                         .lineLimit(2)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(WrappedStory.text(shownValue, style: card.style))
-                        .font(.system(size: card.title.isEmpty ? (isShare ? 68 : 88) : (isShare ? 52 : 56), weight: .heavy, design: .rounded))
+                        .font(FFFont.numeric(card.title.isEmpty ? (isShare ? 64 : 80) : (isShare ? 48 : 52)))
                         .monospacedDigit()
                         .contentTransition(.numericText(value: shownValue))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                     if !card.unit.isEmpty {
                         Text(card.unit)
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .font(FFFont.heading(24))
                             .foregroundStyle(ShellPalette.onHero)
                     }
                 }
@@ -258,7 +258,7 @@ struct WrappedCardView: View {
     private var footer: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(ShellStrings.wrappedFooter(brand.festivalName).uppercased())
-                .font(.system(size: 14, weight: .heavy, design: .rounded))
+                .font(.system(size: 13, weight: .medium, design: .monospaced)).tracking(1.3)
                 .tracking(2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)

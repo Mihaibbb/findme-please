@@ -122,9 +122,9 @@ struct ProximityView: View {
             rings
             VStack(spacing: 8) {
                 Text(title)
-                    .font(.system(size: titleSize, weight: .bold, design: .rounded))
+                    .ffHeading(titleSize, relativeTo: .title, uppercase: false)
                 Text(distanceLine)
-                    .font(.title2.weight(.semibold))
+                    .ffNumeric(22, relativeTo: .title2)
                 if let explanation {
                     Text(explanation)
                         .font(.body)

@@ -50,7 +50,7 @@ struct OffersSection: View {
                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
             }
         } header: {
-            Text(Strings.offersSection)
+            Text(Strings.offersSection).ffLabel()
         } footer: {
             Text(Strings.offersFooter)
         }
@@ -90,25 +90,25 @@ struct OfferCard: View {
             if let placeName {
                 Label {
                     Text(placeName)
-                        .font(.subheadline.weight(.bold))
+                        .ffHeading(13, relativeTo: .subheadline, uppercase: false)
                 } icon: {
                     Image(systemName: "tag.fill")
                 }
                 .foregroundStyle(ShellPalette.onHeroSecondary)
             }
             Text(offer.text)
-                .font(.headline)
+                .ffHeading(16, relativeTo: .headline, uppercase: false)
                 .foregroundStyle(ShellPalette.onHero)
                 .fixedSize(horizontal: false, vertical: true)
             groupLine
             TimelineView(WholeSecondSchedule()) { timeline in
                 Text(Strings.offerCountdown(offer.remaining(at: timeline.date)))
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .ffLabel(large: true)
                     .foregroundStyle(ShellPalette.onHero)
             }
             if canShowOnMap {
                 Label(Strings.offerShowOnMap, systemImage: "map")
-                    .font(.footnote.weight(.semibold))
+                    .ffLabel()
                     .foregroundStyle(ShellPalette.onHeroSecondary)
             }
         }
@@ -125,7 +125,7 @@ struct OfferCard: View {
         case let .fits(minimum):
             // The one pink element of the card: pink text on #111111 with a hairline.
             Label(Strings.offerGroupFits(minimum), systemImage: "person.3.fill")
-                .font(.subheadline.weight(.bold))
+                .ffLabel(large: true)
                 .foregroundStyle(ShellPalette.accent)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
@@ -134,7 +134,7 @@ struct OfferCard: View {
         case let .needsMore(missing):
             // Muted white on the same chip: nothing pink while the group is too small.
             Label(Strings.offerGroupNeedsMore(missing), systemImage: "person.badge.plus")
-                .font(.subheadline.weight(.bold))
+                .ffLabel(large: true)
                 .foregroundStyle(ShellPalette.onHeroSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
@@ -161,7 +161,7 @@ struct OfferCard: View {
 #Preview("Oferte") {
     let now = Date()
     List {
-        Section(Strings.offersSection) {
+        Section(label: Strings.offersSection) {
             OfferCard(
                 offer: Offer(
                     id: 1, place: .venue(id: "a000000000000002"), text: "2 la 1 la toate berile, cât ține numărătoarea.",

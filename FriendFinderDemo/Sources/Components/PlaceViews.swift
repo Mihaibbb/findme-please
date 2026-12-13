@@ -153,7 +153,7 @@ struct PlaceRow: View {
             PlaceSymbol(spot: spot, size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(spot.place.name)
-                    .font(.headline)
+                    .ffHeading(16, relativeTo: .headline, uppercase: false)
                     .lineLimit(2)
                 HStack(spacing: 6) {
                     Text(Strings.crowdLevel(spot.place.level))
@@ -163,7 +163,7 @@ struct PlaceRow: View {
                         Text(distance)
                     }
                 }
-                .font(.subheadline)
+                .ffLabel(large: true)
                 .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -199,26 +199,26 @@ struct SelectedPlaceCard: View {
                 PlaceSymbol(spot: spot, size: compact ? 32 : 40)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(spot.place.name)
-                        .font(compact ? .headline : .title3.bold())
+                        .ffHeading(compact ? 17 : 20, relativeTo: compact ? .headline : .title3, uppercase: false)
                         .lineLimit(compact ? 1 : 2)
                         .accessibilityAddTraits(.isHeader)
                     if compact {
                         Text(compactLine)
-                            .font(.subheadline)
+                            .ffLabel(large: true)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     } else {
                         Text(levelLine)
-                            .font(.subheadline.weight(.semibold))
+                            .ffLabel(large: true)
                             .fixedSize(horizontal: false, vertical: true)
                         if let distance = spot.distanceText {
                             Text(spot.walkingText.map { "\(distance) · \($0)" } ?? distance)
-                                .font(.subheadline)
+                                .ffNumeric(15, relativeTo: .subheadline)
                         }
                         if let countLine {
                             Text(countLine)
-                                .font(.footnote)
+                                .ffLabel()
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -302,7 +302,7 @@ private struct PlacePointer: View {
     var body: some View {
         if spot.isHere {
             Text(Strings.placeHere)
-                .font(.subheadline.weight(.semibold))
+                .ffLabel(large: true)
                 .frame(width: compact ? nil : 84)
         } else if isClose, let distance = spot.distance {
             let text = CloseBy.distanceText(meters: distance)

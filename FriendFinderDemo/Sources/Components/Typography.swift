@@ -154,3 +154,17 @@ private struct MonoLabelStyle: ViewModifier {
             .textCase(.uppercase)
     }
 }
+
+// MARK: - Section headers
+
+extension Section where Parent == Text, Content: View, Footer == EmptyView {
+    /// A section whose header is a mono label: small, uppercase, spaced. Used in place of
+    /// `Section(_:content:)`, which would draw the title in the system font.
+    init(label title: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content) {
+            Text(title.uppercased())
+                .font(FFFont.label())
+                .tracking(1.1)
+        }
+    }
+}

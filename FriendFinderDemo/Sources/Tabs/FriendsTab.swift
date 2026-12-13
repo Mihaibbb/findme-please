@@ -53,7 +53,7 @@ struct FriendsTab: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle(Strings.tabFriends)
+            .navigationTitle(Strings.tabFriends.uppercased())
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 addPersonButton
             }
@@ -74,7 +74,7 @@ struct FriendsTab: View {
                 if !places.isEmpty { Text(Strings.friendCount(places.count)) }
                 if model.status.nearbyPhoneCount > 0 {
                     Text(Strings.nearbyPhones(model.status.nearbyPhoneCount))
-                        .font(.footnote)
+                        .ffLabel()
                         .textCase(nil)
                 }
             }
