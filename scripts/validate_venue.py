@@ -8,7 +8,8 @@ and sits in one connected component with every other one; every coordinate is wi
 centre and inside the mapped area (the box of the graph nodes, with a 30 m margin; parking and road
 drawings only need the 500 m); hall polygons
 lie inside the building outline; stages and indoor places lie inside a hall; place radii and names
-satisfy the app's PlaceDraft limits (10...500 m, 1...60 characters). Exit status 1 on any failure.
+satisfy the app's PlaceDraft limits (10...500 m, 1...60 characters); no edge except an indoor one cuts
+through the building outline (more than 0.5 m inside it). Exit status 1 on any failure.
 """
 import json, math, sys, collections, pathlib
 
@@ -111,6 +112,34 @@ for e in paths["edges"]:
             n = nodes.get(end)
             if n and n["id"].startswith("loc-") and not any(inside(n["at"], z["polygon"]) for z in zones.values()):
                 fail(f"place node {end} has an indoor edge but lies outside every hall")
+
+# no walkable edge other than an indoor one may cut through the building: a route over it would go through the walls
+def inside_strict(pt, P):
+    x, y = pt; c = False
+    for a, b in zip(P, P[1:] + P[:1]):
+        if (a[1] > y) != (b[1] > y) and x < (b[0]-a[0]) * (y-a[1]) / (b[1]-a[1]) + a[0]: c = not c
+    return c
+
+def length_inside(p, q, P):
+    """Length in metres of the segment p-q (local metres) that lies inside the polygon P."""
+    ts = [0.0, 1.0]; dx, dy = q[0]-p[0], q[1]-p[1]
+    for a, b in zip(P, P[1:] + P[:1]):
+        ex, ey = b[0]-a[0], b[1]-a[1]; den = dx*ey - dy*ex
+        if abs(den) < 1e-12: continue
+        t = ((a[0]-p[0])*ey - (a[1]-p[1])*ex) / den
+        u = ((a[0]-p[0])*dy - (a[1]-p[1])*dx) / den
+        if 0 < t < 1 and 0 <= u <= 1: ts.append(t)
+    ts.sort(); total = 0.0
+    for t0, t1 in zip(ts, ts[1:]):
+        tm = (t0 + t1) / 2
+        if inside_strict((p[0]+dx*tm, p[1]+dy*tm), P): total += (t1 - t0) * math.hypot(dx, dy)
+    return total
+
+outline_xy = [xy(q) for q in d["outline"]]
+for e in paths["edges"]:
+    if e["kind"] == "indoor" or e["from"] not in nodes or e["to"] not in nodes: continue
+    inside_m = length_inside(xy(nodes[e["from"]]["at"]), xy(nodes[e["to"]]["at"]), outline_xy)
+    if inside_m > 0.5: fail(f"edge {e['from']}-{e['to']} ({e['kind']}) cuts {inside_m:.0f} m through the building")
 
 print(f"nodes {len(nodes)}, edges {len(paths['edges'])}, places {len(d.get('places', []))}, entrances {len(d.get('entrances', []))}, "
       f"parking {len(d.get('parking', []))}, roads {len(d.get('roads', []))}, components {ncomp}")

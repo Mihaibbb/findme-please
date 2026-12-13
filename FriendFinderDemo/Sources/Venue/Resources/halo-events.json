@@ -72,7 +72,7 @@
     {"id": "halo-nexus", "name": "Intrarea Nexus", "kind": "service", "coordinate": [44.476638, 26.062099], "source": "estimat"},
     {"id": "poarta-c", "name": "Poarta C (acces auto)", "kind": "gate", "coordinate": [44.476875, 26.061151], "source": "osm", "osmNode": "2126502975"},
     {"id": "poarta-nord", "name": "Poarta de nord", "kind": "gate", "coordinate": [44.476921, 26.062011], "source": "osm", "osmNode": "2126502965"},
-    {"id": "poarta-sud", "name": "Poarta Romexpo sud", "kind": "gate", "coordinate": [44.474706, 26.064102], "source": "osm", "osmNode": "10865788761"}
+    {"id": "poarta-sud", "name": "Poarta Romexpo sud", "kind": "gate", "coordinate": [44.474706, 26.064102], "source": "estimat", "osmNode": "10865788761"}
   ],
   "places": [
     {"id": "c0a10000000000a1", "name": "Nexus Hall", "category": "stage", "coordinate": [44.476665, 26.062325], "radius": 18, "demoCount": 28, "source": "estimat"},
@@ -85,7 +85,7 @@
     {"id": "c0a10000000000d2", "name": "Toalete terasă", "category": "toilets", "coordinate": [44.476018, 26.06293], "radius": 10, "demoCount": 1, "source": "estimat"},
     {"id": "c0a10000000000e1", "name": "Punct medical", "category": "medical", "coordinate": [44.476269, 26.063144], "radius": 10, "demoCount": 1, "source": "estimat"},
     {"id": "c0a10000000000f1", "name": "Intrarea HALO", "category": "entrance", "coordinate": [44.476332, 26.063068], "radius": 10, "demoCount": 4, "source": "estimat"},
-    {"id": "c0a10000000000f2", "name": "Intrarea Nexus", "category": "entrance", "coordinate": [44.476656, 26.062036], "radius": 10, "demoCount": 2, "source": "estimat"},
+    {"id": "c0a10000000000f2", "name": "Intrarea Nexus", "category": "entrance", "coordinate": [44.476638, 26.062143], "radius": 10, "demoCount": 2, "source": "estimat"},
     {"id": "c0a10000000000f3", "name": "Poarta C", "category": "entrance", "coordinate": [44.476853, 26.061192], "radius": 15, "demoCount": 1, "source": "estimat"}
   ],
   "paths": {
@@ -148,12 +148,14 @@
       {"id": "loc-c0a10000000000d2", "at": [44.476018, 26.06293], "ref": "c0a10000000000d2"},
       {"id": "loc-c0a10000000000e1", "at": [44.476269, 26.063144], "ref": "c0a10000000000e1"},
       {"id": "loc-c0a10000000000f1", "at": [44.476332, 26.063068], "ref": "c0a10000000000f1"},
-      {"id": "loc-c0a10000000000f2", "at": [44.476656, 26.062036], "ref": "c0a10000000000f2"},
+      {"id": "loc-c0a10000000000f2", "at": [44.476638, 26.062143], "ref": "c0a10000000000f2"},
       {"id": "loc-c0a10000000000f3", "at": [44.476853, 26.061192], "ref": "c0a10000000000f3"},
       {"id": "plaza-e", "at": [44.476377, 26.063131]},
       {"id": "plaza-n", "at": [44.476988, 26.06225]},
+      {"id": "plaza-nw", "at": [44.47688, 26.061923]},
       {"id": "plaza-s", "at": [44.476054, 26.062728]},
-      {"id": "plaza-se", "at": [44.476054, 26.06303]}
+      {"id": "plaza-se", "at": [44.476054, 26.06303]},
+      {"id": "plaza-w", "at": [44.476638, 26.061948]}
     ],
     "edges": [
       {"from": "n10865788761", "to": "n3777231104", "kind": "alley", "source": "osm"},
@@ -203,10 +205,8 @@
       {"from": "n8365192751", "to": "n8365192752", "kind": "alley", "source": "osm"},
       {"from": "n8365192753", "to": "n8365192754", "kind": "alley", "source": "osm"},
       {"from": "ent-halo-nexus", "to": "hall-nexus", "kind": "indoor", "source": "estimat"},
-      {"from": "ent-halo-nexus", "to": "n2126502919", "kind": "footpath", "source": "estimat"},
-      {"from": "ent-halo-nexus", "to": "plaza-n", "kind": "road-crossing", "source": "estimat"},
+      {"from": "ent-halo-nexus", "to": "plaza-w", "kind": "footpath", "source": "estimat"},
       {"from": "ent-halo-principala", "to": "hall-aura", "kind": "indoor", "source": "estimat"},
-      {"from": "ent-halo-principala", "to": "n6431846687", "kind": "footpath", "source": "estimat"},
       {"from": "ent-halo-principala", "to": "plaza-e", "kind": "footpath", "source": "estimat"},
       {"from": "ent-poarta-c", "to": "n4618941424", "kind": "road-crossing", "source": "estimat"},
       {"from": "ent-poarta-nord", "to": "n2126502919", "kind": "footpath", "source": "estimat"},
@@ -224,11 +224,13 @@
       {"from": "loc-c0a10000000000d2", "to": "plaza-se", "kind": "footpath", "source": "estimat"},
       {"from": "loc-c0a10000000000e1", "to": "plaza-e", "kind": "footpath", "source": "estimat"},
       {"from": "loc-c0a10000000000f1", "to": "ent-halo-principala", "kind": "footpath", "source": "estimat"},
-      {"from": "loc-c0a10000000000f2", "to": "ent-halo-nexus", "kind": "footpath", "source": "estimat"},
+      {"from": "loc-c0a10000000000f2", "to": "ent-halo-nexus", "kind": "indoor", "source": "estimat"},
       {"from": "loc-c0a10000000000f3", "to": "ent-poarta-c", "kind": "road-crossing", "source": "estimat"},
       {"from": "plaza-e", "to": "n2126518979", "kind": "footpath", "source": "estimat"},
       {"from": "plaza-e", "to": "plaza-se", "kind": "road-crossing", "source": "estimat"},
       {"from": "plaza-n", "to": "n2126502919", "kind": "footpath", "source": "estimat"},
+      {"from": "plaza-nw", "to": "plaza-n", "kind": "footpath", "source": "estimat"},
+      {"from": "plaza-nw", "to": "plaza-w", "kind": "footpath", "source": "estimat"},
       {"from": "plaza-s", "to": "hall-glow", "kind": "indoor", "source": "estimat"},
       {"from": "plaza-s", "to": "n2126519058", "kind": "footpath", "source": "estimat"},
       {"from": "plaza-se", "to": "n2126519058", "kind": "footpath", "source": "estimat"},
