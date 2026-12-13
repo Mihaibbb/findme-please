@@ -192,6 +192,8 @@ final class AppModel {
     @ObservationIgnored let pings: PingCenter
     /// Organizer announcements: banner, notification, list.
     @ObservationIgnored let announcements: AnnouncementCenter
+    /// Offers inside announcements: the section of the Anunțuri tab, the nearness rule and the caps.
+    @ObservationIgnored let offers: OfferCenter
     /// "Te caută" and "a văzut": the search this person makes and the searches for them.
     @ObservationIgnored let seeks: SeekCenter
     /// "Ne vedem aici": the group's meeting point.
@@ -224,6 +226,7 @@ final class AppModel {
         crowdConsentAsked = defaults.bool(forKey: Self.crowdConsentAskedKey)
         pings = PingCenter(finder: finder, defaults: defaults)
         announcements = AnnouncementCenter(finder: finder, defaults: defaults)
+        offers = OfferCenter(finder: finder, defaults: defaults)
         seeks = SeekCenter(finder: finder, defaults: defaults)
         meeting = MeetingCenter(finder: finder)
         liveSearch = FriendSearchActivity(defaults: defaults)
@@ -264,6 +267,7 @@ final class AppModel {
         pings.openFriend = { [weak self] id in self?.openCompass(id) }
         pings.openAnnouncements = { [weak self] in self?.openAnnouncements() }
         announcements.isAvailable = { [weak self] in self?.status.announcementsAvailable ?? false }
+        offers.isAvailable = { [weak self] in self?.status.announcementsAvailable ?? false }
         wireSeeks()
         wireMeeting()
         liveSearch.attach(to: self)

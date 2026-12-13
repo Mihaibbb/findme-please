@@ -772,6 +772,17 @@ Testul trece dacă pașii 2, 3 și 4 trec. Pașii 5–7 sunt informativi.
 - Testele 20–24: timpii notați, textul exact al notificărilor, și dacă la Testul 22 variantele fără cheie și fără grup au dus anunțul.
 - Dacă ceva a picat: rapoartele de diagnostic de pe toate telefoanele, cu numărul testului. Ele nu conțin chei, coduri sau texte de anunț.
 
+### Testul Oferte · O ofertă fără internet, care dispare singură
+
+**Telefoane:** 2 (O organizator, R participant), ambele în grup, în mod avion cu Bluetooth-ul pornit din **Settings**, Wi-Fi oprit, aplicațiile deschise, la 3–5 m. R are notificările permise. Locurile (**Bar Universitate** sau altul) trebuie să fi ajuns pe ambele cât timp era internet; fără ele oferta apare, dar fără numele locului și fără notificare. Pentru notificare, R trebuie să fie la cel mult 150 m de locul ales.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pe O, **Profil** → **Mod organizator** → **Trimite un anunț** → **Ofertă**: alegi locul, scrii „2 la 1 la bere”, **Ține** 15 min, **Pentru grup** oprit, apoi **Trimite tuturor** și confirmi | Rândul „Mai poți trimite 3 oferte în ora aceasta”. Mesajul **Trimis.** Fără eroare, deși nu există internet. Dacă trimiți 4 oferte în aceeași oră, la a cincea butonul e oprit și compunerea spune la ce oră poate pleca următoarea |
+| 2 | Pe R, fila **Anunțuri** | Sus, secțiunea **Oferte** cu un card: numele locului, textul, **Expiră în 14:xx** care scade în fiecare secundă și, dacă locul e pe hartă, **Arată pe hartă** (apăsarea mută harta pe loc). Oferta nu apare și în lista de anunțuri de dedesubt. Cu R lângă loc, a venit o notificare **Ofertă lângă tine**; cu R departe, nu. Cu **Pentru grup** pornit pe O, pe R cardul spune „pentru grupul tău (N)” sau „adu-ți prietenii: mai trebuie N”, după mărimea grupului lui R. Lasă R pe ecran: la **0:00** cardul dispare singur, odată cu secțiunea dacă era singura (la 15 minute de la ora trimiterii, nu de la sosire), iar notificarea e retrasă |
+
+Testul trece dacă pașii 1 și 2 trec. Notează în cât timp a apărut oferta pe R, ora la care a dispărut și dacă a venit notificarea. După a treia notificare de ofertă dintr-o oră pe R, următoarele nu mai vin (stau doar în secțiune).
+
 ## Ce urmează în acest document
 
 Raportarea aglomerației prin Bluetooth, de la telefoane fără semnal, nu există încă (vezi `docs/LATER.md`), deci nu are teste. Ce se adaugă în aplicație după acest moment primește teste noi în acest document.

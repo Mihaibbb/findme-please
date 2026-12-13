@@ -81,12 +81,14 @@ extension OrganizerModel {
     /// What a phone shows for the draft: the human text of a programme change, otherwise the
     /// whole draft, trimmed.
     var draftPreviewText: String {
-        OrganizerProgrammeEncoder.preview(of: draftText, machineLine: draftProgrammeLine)
+        if let offerDraft { return offerDraft.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return OrganizerProgrammeEncoder.preview(of: draftText, machineLine: draftProgrammeLine)
     }
 
     /// The draft is not empty: replacing it would lose something the organizer wrote.
     var hasDraftToLose: Bool {
-        !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if let offerDraft { return !offerDraft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// When the draft is a programme change for an act that already has a change in force which
@@ -110,6 +112,7 @@ extension OrganizerModel {
     /// filled by `useProgrammeChange` instead.
     func apply(_ preset: OrganizerPreset) {
         guard let template = preset.template else { return }
+        offerDraft = nil
         draftKind = preset.kind
         draftValidity = preset.validity
         draftText = template
@@ -119,6 +122,7 @@ extension OrganizerModel {
 
     /// Fills the composer with a programme change: machine line, newline, human text.
     func useProgrammeChange(machineLine: String, humanText: String) {
+        offerDraft = nil
         draftKind = OrganizerPreset.scheduleChange.kind
         draftValidity = OrganizerPreset.scheduleChange.validity
         draftText = OrganizerProgrammeEncoder.announcementText(machineLine: machineLine, humanText: humanText)

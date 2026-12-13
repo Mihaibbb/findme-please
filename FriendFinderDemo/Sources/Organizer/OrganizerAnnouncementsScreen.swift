@@ -19,14 +19,24 @@ struct OrganizerAnnouncementsScreen: View {
             ScrollViewReader { proxy in
                 Form {
                     OrganizerPresetsSection(model: model)
-                    composerSection
+                    if model.offerDraft != nil {
+                        OrganizerOfferSection(model: model)
+                    } else {
+                        composerSection
+                    }
                     Section(OrganizerStrings.previewSection) {
-                        TimelineView(.periodic(from: .now, by: 60)) { context in
-                            AnnouncementCard(
-                                kind: model.draftKind,
-                                text: model.draftPreviewText,
-                                expiresAt: context.date.addingTimeInterval(TimeInterval(model.draftValidity.minutes) * 60)
-                            )
+                        Group {
+                            if let offer = model.offerDraft {
+                                OrganizerOfferPreview(draft: offer, places: model.places.places)
+                            } else {
+                                TimelineView(.periodic(from: .now, by: 60)) { context in
+                                    AnnouncementCard(
+                                        kind: model.draftKind,
+                                        text: model.draftPreviewText,
+                                        expiresAt: context.date.addingTimeInterval(TimeInterval(model.draftMinutes) * 60)
+                                    )
+                                }
+                            }
                         }
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
@@ -56,7 +66,10 @@ struct OrganizerAnnouncementsScreen: View {
                     Button(OrganizerStrings.close) { textFocused = false }
                 }
             }
-            .alert(OrganizerStrings.sendConfirmTitle, isPresented: $model.confirmsSend) {
+            .alert(
+                model.offerDraft == nil ? OrganizerStrings.sendConfirmTitle : OrganizerOfferStrings.sendConfirmTitle,
+                isPresented: $model.confirmsSend
+            ) {
                 Button(OrganizerStrings.cancel, role: .cancel) {}
                 Button(OrganizerStrings.sendToEveryone) {
                     Task { await model.send() }
@@ -64,7 +77,7 @@ struct OrganizerAnnouncementsScreen: View {
             } message: {
                 Text(OrganizerStrings.sendConfirmMessage(
                     text: model.draftPreviewText,
-                    until: Date().addingTimeInterval(TimeInterval(model.draftValidity.minutes) * 60)
+                    until: Date().addingTimeInterval(TimeInterval(model.draftMinutes) * 60)
                 ))
             }
         }

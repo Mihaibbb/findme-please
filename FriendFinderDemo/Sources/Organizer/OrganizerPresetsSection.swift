@@ -28,6 +28,7 @@ struct OrganizerPresetsSection: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: 10) {
                     ForEach(OrganizerPreset.allCases) { button($0) }
+                    offerButton
                 }
             } else {
                 Grid(horizontalSpacing: 10, verticalSpacing: 10) {
@@ -38,6 +39,10 @@ struct OrganizerPresetsSection: View {
                     GridRow {
                         button(.lostChild)
                         button(.information)
+                    }
+                    GridRow {
+                        offerButton
+                            .gridCellColumns(2)
                     }
                 }
             }
@@ -80,6 +85,26 @@ struct OrganizerPresetsSection: View {
             }
         }
         #endif
+    }
+
+    /// "Ofertă": opens the offer form in place of the text, with nothing lost: the text already
+    /// written stays under it and comes back when the person leaves the offer.
+    private var offerButton: some View {
+        Button { model.openOffer() } label: {
+            Label {
+                Text(OrganizerOfferStrings.presetOffer)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "tag.fill")
+                    .foregroundStyle(.orange)
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.ffGlass)
+        .accessibilityHint(OrganizerOfferStrings.presetOfferHint)
     }
 
     private func tap(_ preset: OrganizerPreset) {

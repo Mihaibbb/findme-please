@@ -102,7 +102,7 @@ struct AnnouncementsScreen: View {
         NavigationStack {
             Group {
                 switch model.announcementsPage {
-                case .list: AnnouncementsList(center: center)
+                case .list: AnnouncementsList(model: model)
                 case .programme: ProgrammePage(center: center)
                 }
             }
@@ -136,27 +136,45 @@ struct AnnouncementsScreen: View {
     }
 }
 
-/// The announcements valid now, newest first. Each row keeps the announcement's id as identity
-/// and draws its own clock, so the list is not rebuilt when time passes or the status changes,
-/// and a scroll position stays.
+/// The Oferte section on top, when there are offers, and the announcements valid now below it,
+/// newest first. Each row keeps the announcement's id as identity and draws its own clock, so the
+/// list is not rebuilt when time passes or the status changes, and a scroll position stays.
 struct AnnouncementsList: View {
-    let center: AnnouncementCenter
+    let model: AppModel
+
+    private var center: AnnouncementCenter { model.announcements }
 
     var body: some View {
-        if center.list.isEmpty {
+        let plain = center.plainList
+        if plain.isEmpty && model.offers.validOffers.isEmpty {
             ContentUnavailableView {
                 Label(Strings.announcementsTitle, systemImage: "megaphone")
             } description: {
                 Text(Strings.announcementsEmpty)
             }
         } else {
-            List(center.list) { announcement in
-                TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                    AnnouncementRow(announcement: announcement, now: timeline.date)
+            List {
+                if !model.offers.validOffers.isEmpty {
+                    OffersSection(model: model)
                 }
-                .listRowBackground(announcement.kind == .urgent ? Color.red.opacity(0.14) : nil)
+                if !plain.isEmpty {
+                    if model.offers.validOffers.isEmpty {
+                        rows(plain)
+                    } else {
+                        Section(Strings.announcementsTitle) { rows(plain) }
+                    }
+                }
             }
             .listStyle(.insetGrouped)
+        }
+    }
+
+    private func rows(_ announcements: [Announcement]) -> some View {
+        ForEach(announcements) { announcement in
+            TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                AnnouncementRow(announcement: announcement, now: timeline.date)
+            }
+            .listRowBackground(announcement.kind == .urgent ? Color.red.opacity(0.14) : nil)
         }
     }
 }
