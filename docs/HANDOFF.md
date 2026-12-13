@@ -407,6 +407,44 @@ Dacă schimbați pragurile în `FriendFinderConfiguration.freshness`, dați-le e
 
 `FriendState.source` arată cum a sosit ultimul pachet: `.bluetooth` (direct), `.internet` sau `.bridge` (urcat pe internet de un alt telefon, prin Bluetooth).
 
+### Pasul 10 bis · Poziția netezită (`PositionFilter`)
+
+Un telefon care stă pe loc trimite poziții la 5 m una de alta; desenate ca atare, prietenul „sare”. `PositionFilter` (în `FriendFinderKit/Sources/FriendFinderKit/Location/PositionFilter.swift`, public) dă o poziție stabilă per persoană: filtru Kalman cu viteză constantă, cu detectarea staționării. E pur: fără ceas, fără jurnal, `Sendable`; timpul vine odată cu poziția. Modulul nu îl apelează singur. Îl hrăniți dumneavoastră, la fiecare valoare nouă din `friends` și din `me`, și desenați ce întoarce, nu `FriendState.coordinate`.
+
+```swift
+// Un filtru per persoană, ținut de aplicație (cheia: FriendID; pentru „eu”, o cheie proprie).
+var filters: [FriendID: PositionFilter] = [:]
+
+func shown(_ friend: FriendState, receivedAt: Date) -> PositionFilter.Output? {
+    guard let coordinate = friend.coordinate, let fixTime = friend.updatedAt else { return nil }
+    var filter = filters[friend.id] ?? PositionFilter()
+    let output = filter.update(coordinate: coordinate,
+                               horizontalAccuracy: friend.accuracyMeters,
+                               fixTime: fixTime,        // ora poziției GPS, nu ora sosirii
+                               receivedAt: receivedAt)  // ora la care a ajuns pe telefon
+    filters[friend.id] = filter
+    return output
+}
+```
+
+Ce întoarce `Output`:
+
+| Câmp | Sens | Ce faceți |
+| --- | --- | --- |
+| `coordinate` | Poziția de arătat | Desenați-o |
+| `didReset` | Început nou: prima poziție a persoanei, o pauză de peste 30 s între două poziții, sau un salt confirmat de peste 20 m | Faceți o apariție în fundal (crossfade), nu o alunecare |
+| `isStationary` | Persoana stă pe loc: coordonata e ținută exact, nu se mișcă | Fără animație de mișcare; puteți opri săgeata de direcție |
+
+Reguli:
+
+- Apelați `update` la fiecare poziție primită, în ordinea sosirii. Una **mai veche** decât ultima văzută (a venit târziu pe altă cale sau de două ori) nu schimbă nimic: se întoarce rezultatul anterior, cu `didReset` fals. Nu o filtrați dumneavoastră.
+- `horizontalAccuracy` e `FriendState.accuracyMeters` (sau `SelfState.accuracyMeters`); `nil`, zero sau negativ înseamnă necunoscut și se socotește 20 m. Filtrul citește valoarea ca abatere standard pe axă, adică prudent: telefoanele raportează precizia cam optimistă. Merge bine cât precizia raportată nu e mai optimistă decât zgomotul real cu mai mult de 1,25 ori; dacă telefoanele voastre mint mai tare în sus, înmulțiți precizia înainte să o dați.
+- `SelfState` (propria poziție) nu are `updatedAt`: dați ora sosirii valorii și ca `fixTime`, și ca `receivedAt`.
+- `receivedAt` apără de ceasuri care merg înainte: o oră a poziției mai târzie decât ora sosirii se înlocuiește cu cea din urmă.
+- La ieșirea din grup, la pauza unui prieten (`isPaused`) sau când `coordinate` devine `nil`, aruncați filtrul (`filters[id] = nil`). Altfel, prima poziție după pauză vine oricum peste 30 s și începe de la zero, dar un filtru uitat ocupă memorie.
+- Doar pentru poziții din ultimele minute: filtrul nu are sens pentru `.old` (peste 600 s); arătați acelea cum le arătați acum.
+- Poziția unui prieten care abia a apărut e „agitată” primele ~25 s (circa 30 m de drum în total, față de peste 300 m brut), până când filtrul își dă seama că stă pe loc; apoi nu se mai mișcă. Când începe să meargă, filtrul îl lasă după 5–9 poziții (15–27 s la 3 s între poziții) și îl urmărește de-acolo. Pentru că pornirea mersului nu se poate deosebi mai devreme de zgomotul GPS, nu promiteți mai mult în interfață.
+
 ### Pasul 11 · Ping („Vino la mine”)
 
 Trimiterea:
@@ -1001,6 +1039,7 @@ Cele patru apeluri de organizator cer modul deblocat; ce aruncă fiecare, în ce
 | `AnnouncementError` | `.notOrganizer`, `.textTooLong`, `.emptyText`, `.invalidDuration` |
 | `VenueError` | `.notOrganizer`, `.invalidPlace`, `.unavailable` |
 | `Geo` | `distanceMeters(from:to:)`, `bearingDegrees(from:to:)`, `relativeAngle(bearing:heading:)` |
+| `PositionFilter` | `init()`, `update(coordinate:horizontalAccuracy:fixTime:receivedAt:) -> PositionFilter.Output`, `static resetGap`; `Output`: `coordinate`, `didReset`, `isStationary` (pasul 10 bis) |
 | `CrowdSnapshot`, `CrowdCellState`, `CrowdCell`, `CrowdLevel` | Pasul 14 |
 | `CrowdReport`, `CrowdCounts` (cu `CrowdCounts.CellCount`) | Tipurile pe care le schimbă un `CrowdService` cu modulul: `CrowdReport(cell:token:)`; `CrowdCounts(total:cells:serverTime:)` |
 | `Announcement`, `AnnouncementKind` | Pasul 15 |
