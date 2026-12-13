@@ -40,18 +40,10 @@ struct OrganizerEntryView: View {
         }
     }
 
+    /// The organizer's home is the Regie on the phone (`Regie/`); the old tabs are reached from its
+    /// UNELTE section, and the debug launch's tab still opens them.
     private var tabs: some View {
-        TabView(selection: $model.tab) {
-            OrganizerDashboardScreen(model: model, debugScroll: model.tab == .dashboard ? debugScroll : nil)
-                .tabItem { Label(OrganizerStrings.tabDashboard, systemImage: "chart.bar.xaxis") }
-                .tag(OrganizerTab.dashboard)
-            OrganizerPlacesScreen(model: model)
-                .tabItem { Label(OrganizerStrings.tabPlaces, systemImage: "mappin.and.ellipse") }
-                .tag(OrganizerTab.places)
-            OrganizerAnnouncementsScreen(model: model, debugScroll: model.tab == .announcements ? debugScroll : nil)
-                .tabItem { Label(OrganizerStrings.tabAnnouncements, systemImage: "megaphone") }
-                .tag(OrganizerTab.announcements)
-        }
+        RegieHomeScreen(model: model, debugScroll: debugScroll)
     }
 
     /// DEBUG screenshots: where a tab scrolls to once; always `nil` in release builds.
