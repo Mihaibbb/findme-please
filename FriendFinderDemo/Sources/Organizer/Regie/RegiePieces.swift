@@ -10,9 +10,7 @@ import SwiftUI
 /// groups, campaigns, announcements); the phone adds the map and the tools.
 enum RegiePhoneSection: String, CaseIterable, Identifiable {
     case live, map, places, groups, campaigns, announcements, tools
-    // INTEGRATOR: add `.traffic` ("Trafic") and `.sponsorReport` ("Raport sponsor") here, between
-    // `.campaigns` and `.announcements`, once Sources/Organizer/Traffic/* is merged: one case
-    // each, a title in `RegieStrings.title(of:)`, and a line in `RegieHomeScreen.page(for:)`.
+    // „Trafic” și „Raport sponsor” sunt pagini în ecranul hărții live (secțiunea „Hartă”).
 
     var id: String { rawValue }
 }
@@ -36,7 +34,7 @@ enum RegieStrings {
 
     // Hartă
     static let mapTitle = "Harta aglomerației"
-    static let mapNote = "Harta cu puncte și simularea rețelei fără semnal se deschide pe tot ecranul."
+    static let mapNote = "Harta cu puncte, simularea rețelei fără semnal, Trafic și Raport sponsor se deschid pe tot ecranul."
 
     // Locuri
     static let editPlaces = "Editează locurile"

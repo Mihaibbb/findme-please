@@ -77,8 +77,6 @@ struct RegieHomeScreen: View {
             data { dataset, day in RegieGroupsSection(dataset: dataset, day: day) }
         case .campaigns:
             data { _, _ in RegieCampaignsSection(store: store) { tool = .announcements } }
-        // INTEGRATOR: the pages "Trafic" and "Raport sponsor" (Sources/Organizer/Traffic/*) go here,
-        // between CAMPANII and ANUNȚURI, as the matching `RegiePhoneSection` cases.
         case .announcements:
             RegieAnnouncementsSection(announcementCount: model.announcements.count) { tool = .announcements }
         case .tools:

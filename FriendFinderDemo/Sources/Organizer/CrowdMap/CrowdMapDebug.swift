@@ -11,11 +11,26 @@ import SwiftUI
 /// - `-FFDemoOrgSearch YES`: presses "Caută" 1.5 s after the phones are ready.
 /// - `-FFDemoOrgAdoption <5...60>`, `-FFDemoOrgRange <10...50>`: the two sliders.
 /// - `-FFDemoOrgZoom <n>`: starts zoomed (not applied to the pan).
+/// - `-FFDemoOrgSection map|traffic|sponsor`: the page of the map screen that opens.
+/// - `-FFDemoOrgScroll end`: "Trafic" and "Raport sponsor" scroll to their end after a moment.
+/// - `-FFDemoOrgReportImage YES`: "Raport sponsor" writes the share image to the app's Documents.
 enum CrowdMapDebug {
     static var requestedLayer: String? {
         let d = UserDefaults.standard
         guard d.bool(forKey: "FFDemoData") else { return nil }
         return d.string(forKey: "FFDemoOrgMap")
+    }
+
+    /// "Trafic" and "Raport sponsor" scroll to their end.
+    static var scrollsToEnd: Bool {
+        let d = UserDefaults.standard
+        return d.bool(forKey: "FFDemoData") && d.string(forKey: "FFDemoOrgScroll") == "end"
+    }
+
+    /// "Raport sponsor" writes the image it would share, to Documents.
+    static var exportsReportImage: Bool {
+        let d = UserDefaults.standard
+        return d.bool(forKey: "FFDemoData") && d.bool(forKey: "FFDemoOrgReportImage")
     }
 
     @MainActor
@@ -27,6 +42,7 @@ enum CrowdMapDebug {
         if d.object(forKey: "FFDemoOrgMinute") != nil { model.minute = d.integer(forKey: "FFDemoOrgMinute") }
         if d.object(forKey: "FFDemoOrgAdoption") != nil { model.settings.adoption = Double(d.integer(forKey: "FFDemoOrgAdoption")) / 100 }
         if d.object(forKey: "FFDemoOrgRange") != nil { model.settings.rangeMetres = Double(d.integer(forKey: "FFDemoOrgRange")) }
+        if let section = d.string(forKey: "FFDemoOrgSection").flatMap(OrganizerMapSection.init(rawValue:)) { model.section = section }
         if d.string(forKey: "FFDemoOrgMap") == "mesh" { model.layer = .mesh }
         if d.object(forKey: "FFDemoOrgZone") != nil, model.layer == .crowd { model.selectedZone = d.integer(forKey: "FFDemoOrgZone") }
         if d.bool(forKey: "FFDemoOrgSearch") {

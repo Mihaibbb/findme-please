@@ -22,7 +22,7 @@ struct CrowdRandom: Sendable {
 ///
 /// PRIVACY: every dot is DRAWN from a count. It is not a person and not a position: its place
 /// inside the cell is a seeded random draw, and which dots show is decided by the count alone.
-/// A cell under `reportingThreshold` shows nothing ("sub prag"), as the backend hides small
+/// A cell under `reportingThreshold` (10, like every page of the organizer) shows nothing ("sub 10"), as the backend hides small
 /// cells. Decision 42 stands: the organizer sees numbers, not persons.
 ///
 /// The field is a DEMO: counts follow the layout's zones and their evening profiles. It is built
@@ -34,9 +34,11 @@ final class CrowdField: @unchecked Sendable {
     static let minuteCount = 601
     static let firstHour: Float = 16
     /// Cells under this many people show nothing.
-    static let reportingThreshold: Int32 = 5
+    static let reportingThreshold: Int32 = 10
     /// About the most dots the map draws.
-    static let dotBudget = 22_000
+    static let dotBudget = 28_000
+    /// The open ground between the zones holds this much of a full zone cell's weight: people walking, queueing, resting.
+    static let ambientShare: Float = 0.12
 
     struct Cell: Sendable {
         let centre: CrowdPoint
@@ -131,7 +133,7 @@ final class CrowdField: @unchecked Sendable {
             let levels = zones.map { max(0, $0.profile.level(at: hour)) }
             var sum: Float = 0
             for i in 0..<n {
-                var v = ambient[i] * 0.05
+                var v = ambient[i] * CrowdField.ambientShare
                 for z in zones.indices { v += zoneWeights[i][z] * levels[z] }
                 raw[i] = v
                 sum += v

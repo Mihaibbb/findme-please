@@ -8,10 +8,10 @@ import SwiftUI
 /// travels from phone to phone without signal.
 ///
 /// PRIVACY: every dot is DRAWN from a count. It is not a person and not a position; cells under
-/// the reporting threshold show nothing ("sub prag"). The organizer sees numbers, not persons
+/// the reporting threshold (10) show nothing ("sub 10"). The organizer sees numbers, not persons
 /// (decision 42). With the demo finder everything here is generated and works offline.
 struct CrowdMapScreen: View {
-    @State private var model = CrowdMapModel()
+    @State private var model: CrowdMapModel
     @State private var organizer: OrganizerModel
     @State private var zoom: CGFloat = 1
     @State private var pan: CGSize = .zero
@@ -21,27 +21,26 @@ struct CrowdMapScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let isDemo: Bool
 
-    init(finder: any FriendFinder) {
+    /// `model` lets a caller hand in a prepared map state (the offline renders do).
+    @MainActor
+    init(finder: any FriendFinder, model: CrowdMapModel? = nil) {
+        _model = State(initialValue: model ?? CrowdMapModel())
         _organizer = State(initialValue: OrganizerModel(finder: finder))
         isDemo = finder is DemoFriendFinder
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            if model.layer == .crowd { statsHeader }
-            noteLine
-            mapArea
-            Group {
-                if model.layer == .crowd { crowdPanel } else { meshPanel }
+        // A stable container: the clock and the streams started below must survive a page change.
+        ZStack {
+            switch model.section {
+            case .map:
+                mapPage
+            case .traffic:
+                TrafficScreen(model: model) { dismiss() }
+            case .sponsor:
+                SponsorReportScreen(model: model) { dismiss() }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
         }
-        .background(CrowdPalette.background.ignoresSafeArea())
-        .preferredColorScheme(.dark)
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .task {
             organizer.start()
             #if DEBUG
@@ -53,68 +52,64 @@ struct CrowdMapScreen: View {
         .onChange(of: model.venue) { _, _ in recenter() }
     }
 
+    /// The map itself: the first of the three pages ("Hartă", "Trafic", "Raport sponsor").
+    private var mapPage: some View {
+        VStack(spacing: 0) {
+            topBar
+            if model.layer == .crowd { statsHeader }
+            noteLine
+            mapArea
+            mapCaption
+            Group {
+                if model.layer == .crowd { crowdPanel } else { meshPanel }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+        }
+        .background(Nibiru.ground.ignoresSafeArea())
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
     // MARK: Top
 
     private var topBar: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .frame(width: 44, height: 44)
-                        .background(.white.opacity(0.10), in: Circle())
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
                 }
+                .buttonStyle(.nibiruRound)
                 .accessibilityLabel(CrowdMapStrings.close)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(CrowdMapStrings.title)
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
-                    Text(CrowdMapStrings.simulated.uppercased())
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .tracking(1.2)
-                        .foregroundStyle(.white.opacity(0.55))
-                }
-                Spacer()
+                Text(CrowdMapStrings.title)
+                    .font(.system(size: 21, weight: .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .accessibilityAddTraits(.isHeader)
+                SimulationChip()
+                Spacer(minLength: 0)
                 if zoom > 1.02 || pan != .zero {
                     Button { recenter() } label: {
-                        Label(CrowdMapStrings.recenter, systemImage: "scope")
-                            .font(.system(size: 13, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 44)
-                            .background(.white.opacity(0.10), in: Capsule())
+                        Image(systemName: "scope").font(.system(size: 15, weight: .bold))
                     }
+                    .buttonStyle(.nibiruRound)
+                    .accessibilityLabel(CrowdMapStrings.recenter)
                     .transition(.opacity)
+                } else if model.haloAvailable {
+                    NibiruVenueMenu(model: model)
                 }
             }
-            HStack(spacing: 8) {
-                if model.haloAvailable {
-                    pill(CrowdMapStrings.venueHalo, selected: model.venue == .halo) { model.venue = .halo }
-                    pill(CrowdMapStrings.venueNibiru, selected: model.venue == .nibiru, grow: 1.6) { model.venue = .nibiru }
-                }
-            }
-            HStack(spacing: 8) {
-                pill(CrowdMapStrings.layerCrowd, selected: model.layer == .crowd) { model.layer = .crowd }
-                pill(CrowdMapStrings.layerMesh, selected: model.layer == .mesh) { model.layer = .mesh }
-            }
+            OrganizerSectionPicker(selection: $model.section)
+            NibiruSegmented(
+                items: [(CrowdLayer.crowd, CrowdMapStrings.layerCrowd), (CrowdLayer.mesh, CrowdMapStrings.layerMesh)],
+                selection: $model.layer)
         }
         .padding(.horizontal, 14)
         .padding(.top, 6)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: zoom > 1.02)
-    }
-
-    private func pill(_ title: String, selected: Bool, grow: CGFloat = 1, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .foregroundStyle(selected ? Color.black : .white)
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .background(selected ? Color.white : Color.white.opacity(0.10), in: Capsule())
-        }
-        .layoutPriority(Double(grow))
-        .frame(maxWidth: .infinity)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: Header numbers
@@ -134,21 +129,21 @@ struct CrowdMapScreen: View {
     private func stat(_ label: String, value: String, sub: String?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label.uppercased())
-                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                .tracking(0.8)
-                .foregroundStyle(.white.opacity(0.55))
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(Nibiru.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(value)
-                .font(.system(size: 26, weight: .heavy, design: .rounded))
+                .font(.system(size: 26, weight: .heavy))
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: value)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Text(sub ?? " ")
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.7))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Nibiru.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -162,8 +157,9 @@ struct CrowdMapScreen: View {
                 Text(CrowdMapStrings.serverLive(stats.activeTokens))
             }
         }
-        .font(.system(size: 11.5, weight: .regular, design: .rounded))
-        .foregroundStyle(.white.opacity(0.55))
+        .font(.system(size: 12, weight: .regular))
+        .foregroundStyle(Nibiru.secondary)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.bottom, 6)
@@ -176,19 +172,26 @@ struct CrowdMapScreen: View {
             let base = CrowdViewport(size: proxy.size, bounds: model.layout.bounds, zoom: zoom, pan: pan)
             ZStack {
                 ZStack {
+                    let mode: CrowdLayerMode = model.layer == .crowd ? .crowd : .mesh
                     CrowdBackdropLayer(layout: model.layout, viewport: base).equatable()
-                    CrowdDotsLayer(
-                        field: model.field, mode: model.layer == .crowd ? .crowd : .mesh, minute: model.minute,
-                        hotspots: model.layer == .crowd ? model.hotspots : [], mesh: model.mesh,
-                        meshRevision: model.meshRevision, reveal: model.reveal, viewport: base
+                    CrowdDustLayer(
+                        field: model.field, mode: mode, minute: model.minute,
+                        mesh: model.mesh, meshRevision: model.meshRevision,
+                        searchStarted: model.reveal >= 0, viewport: base
                     ).equatable()
-                    CrowdOverlayLayer(
-                        field: model.field, mode: model.layer == .crowd ? .crowd : .mesh, minute: model.minute,
-                        hotspots: model.layer == .crowd ? model.hotspots : [],
-                        zoneCounts: model.zoneCounts, selectedZone: model.selectedZone, mesh: model.mesh,
-                        reveal: model.reveal, you: model.settings.you, friend: model.settings.friend,
-                        rangeMetres: model.settings.rangeMetres, viewport: base
+                    if mode == .mesh {
+                        CrowdWaveLayer(mesh: model.mesh, meshRevision: model.meshRevision, reveal: model.reveal, viewport: base).equatable()
+                    }
+                    CrowdLabelsLayer(
+                        field: model.field, mode: mode, minute: model.minute, zoneCounts: model.zoneCounts,
+                        selectedZone: model.selectedZone, viewport: base
                     ).equatable()
+                    if mode == .mesh {
+                        CrowdSearchLayer(
+                            mesh: model.mesh, reveal: model.reveal, you: model.settings.you, friend: model.settings.friend,
+                            rangeMetres: model.settings.rangeMetres, viewport: base
+                        ).equatable()
+                    }
                 }
                 // While a finger moves the map, the finished picture is only moved and scaled.
                 .scaleEffect(gestureZoom)
@@ -196,7 +199,7 @@ struct CrowdMapScreen: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.10), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Nibiru.hairline, lineWidth: 1))
             .contentShape(Rectangle())
             .gesture(
                 SpatialTapGesture().onEnded { tap in handleTap(tap.location, in: base) }
@@ -221,7 +224,6 @@ struct CrowdMapScreen: View {
                         clampPan(proxy.size)
                     }
             )
-            .overlay(alignment: .bottomLeading) { mapCaption }
             .overlay(alignment: .top) {
                 if model.layer == .crowd, let index = model.selectedZone {
                     CrowdZoneCard(model: model, zone: index) { model.selectedZone = nil }
@@ -234,19 +236,14 @@ struct CrowdMapScreen: View {
         .padding(.horizontal, 10)
     }
 
+    /// Under the map, not on it: where the layout comes from (12 pt, 80 % white).
     private var mapCaption: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            if model.layout.isDemoLayout {
-                Text(CrowdMapStrings.layoutNote)
-            } else {
-                Text(CrowdMapStrings.haloNote)
-            }
-        }
-        .font(.system(size: 10.5, weight: .medium, design: .rounded))
-        .foregroundStyle(.white.opacity(0.65))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .allowsHitTesting(false)
+        Text(model.layout.isDemoLayout ? CrowdMapStrings.layoutNote : CrowdMapStrings.haloNote)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.white.opacity(0.8))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
     }
 
     private func clampedGestureZoom(_ magnification: CGFloat) -> CGFloat {
@@ -284,14 +281,13 @@ struct CrowdMapScreen: View {
                 Button { model.togglePlaying() } label: {
                     Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 16, weight: .bold))
-                        .frame(width: 44, height: 44)
-                        .background(.white.opacity(0.12), in: Circle())
                         .contentTransition(.symbolEffect(.replace))
                 }
+                .buttonStyle(.nibiruRound)
                 .accessibilityLabel(model.isPlaying ? CrowdMapStrings.pause : CrowdMapStrings.play)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(CrowdMapStrings.simulatedClock) \(CrowdClock.text(minute: model.minute))")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .font(.system(size: 15, weight: .semibold))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                     Slider(value: Binding(get: { Double(model.minute) }, set: { model.stopPlaying(); model.minute = Int($0) }),
@@ -309,19 +305,19 @@ struct CrowdMapScreen: View {
                             .monospacedDigit()
                             .contentTransition(.numericText())
                     }
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium))
                     Slider(value: Binding(get: { Double(model.nibiruPeak) }, set: { model.nibiruPeak = Int(($0 / 5000).rounded()) * 5000 }),
                            in: Double(CrowdLayout.nibiru.peakRange.lowerBound)...Double(CrowdLayout.nibiru.peakRange.upperBound),
                            onEditingChanged: { editing in if !editing { model.commitPeak() } })
                         .tint(.white)
                     Text(CrowdMapStrings.peakSource)
-                        .font(.system(size: 10.5, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Nibiru.tertiary)
                 }
             } else {
                 Text(CrowdMapStrings.capacityNote)
-                    .font(.system(size: 10.5, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Nibiru.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             heatLegend
@@ -329,17 +325,17 @@ struct CrowdMapScreen: View {
     }
 
     private var heatLegend: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Text(CrowdMapStrings.fewer)
             ForEach(CrowdPalette.heat.indices, id: \.self) { i in
-                Circle().fill(CrowdPalette.heat[i]).frame(width: 10, height: 10)
+                Circle().fill(CrowdPalette.heat[i]).frame(width: 8, height: 8)
             }
             Text(CrowdMapStrings.more)
-            Spacer()
+            Spacer(minLength: 6)
             Text(CrowdMapStrings.dotValue(model.field.dotValue))
         }
-        .font(.system(size: 11.5, weight: .medium, design: .rounded))
-        .foregroundStyle(.white.opacity(0.75))
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.white.opacity(0.78))
         .lineLimit(1)
         .minimumScaleFactor(0.8)
     }
@@ -350,27 +346,23 @@ struct CrowdMapScreen: View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 Text(CrowdMapStrings.move)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Nibiru.secondary)
                 placingPill(CrowdMapStrings.legendYou, color: CrowdPalette.you, selected: model.placing == .you) { model.placing = .you }
                 placingPill("Prieten", color: CrowdPalette.friend, selected: model.placing == .friend) { model.placing = .friend }
-                Text(CrowdMapStrings.tapHint)
-                    .font(.system(size: 11, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
-                Button { model.startSearch() } label: {
+                Button { model.startSearch(animated: !reduceMotion) } label: {
                     Text(model.isSearching ? CrowdMapStrings.searching : CrowdMapStrings.search)
-                        .font(.system(size: 15, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 18)
-                        .frame(minHeight: 44)
-                        .background(Color.white, in: Capsule())
                 }
+                .buttonStyle(.nibiruPrimary)
                 .disabled(model.mesh == nil || model.isSearching)
                 .opacity(model.mesh == nil ? 0.5 : 1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(CrowdMapStrings.tapHint)
+                .font(.system(size: 12))
+                .foregroundStyle(Nibiru.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             slider(CrowdMapStrings.adoption, valueText: "\(Int(model.settings.adoption * 100)) %",
                    value: Binding(get: { model.settings.adoption * 100 }, set: { model.settings.adoption = (($0 / 5).rounded() * 5) / 100 }),
                    range: 5...60)
@@ -378,7 +370,7 @@ struct CrowdMapScreen: View {
                    value: Binding(get: { model.settings.rangeMetres }, set: { model.settings.rangeMetres = ($0 / 5).rounded() * 5 }),
                    range: 10...50)
             Text(model.resultLine ?? CrowdMapStrings.idle(CrowdMapMesh.originTTL))
-                .font(.system(size: 13.5, weight: model.resultLine == nil ? .regular : .semibold, design: .rounded))
+                .font(.system(size: 13.5, weight: model.resultLine == nil ? .regular : .semibold))
                 .foregroundStyle(resultColor)
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -388,35 +380,37 @@ struct CrowdMapScreen: View {
     }
 
     private var resultColor: Color {
-        guard let mesh = model.mesh, model.searchDone else { return .white.opacity(0.7) }
-        return mesh.delivered ? .white : Color.orange
+        guard let mesh = model.mesh, model.searchDone else { return Nibiru.secondary }
+        return mesh.delivered ? .white : Nibiru.busy
     }
 
     private func placingPill(_ title: String, color: Color, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 9, height: 9)
-                Text(title).font(.system(size: 13, weight: .semibold, design: .rounded))
+                Text(title).font(.system(size: 13, weight: .semibold))
             }
             .padding(.horizontal, 10)
             .frame(minHeight: 36)
-            .background(selected ? Color.white.opacity(0.22) : Color.white.opacity(0.07), in: Capsule())
-            .overlay(Capsule().stroke(selected ? Color.white.opacity(0.7) : .clear, lineWidth: 1))
+            .background(Nibiru.raised, in: Capsule())
+            .overlay(Capsule().stroke(selected ? Nibiru.pinkLine : Nibiru.hairline, lineWidth: selected ? 1.5 : 1))
         }
+        .buttonStyle(.plain)
         .foregroundStyle(.white)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func slider(_ title: String, valueText: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                .font(.system(size: 12.5, weight: .medium))
                 .frame(width: 118, alignment: .leading)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Slider(value: value, in: range, onEditingChanged: { editing in if !editing { model.settingsChanged() } })
                 .tint(.white)
             Text(valueText)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .font(.system(size: 13, weight: .semibold))
                 .monospacedDigit()
                 .frame(width: 48, alignment: .trailing)
                 .contentTransition(.numericText())
@@ -424,36 +418,30 @@ struct CrowdMapScreen: View {
         .frame(minHeight: 30)
     }
 
+    /// The legend of the colours, wrapping on a phone, then the simulated time.
     private var meshLegend: some View {
         let items: [(Color, String)] = [
             (CrowdPalette.you, CrowdMapStrings.legendYou), (CrowdPalette.friend, CrowdMapStrings.legendFriend),
             (CrowdPalette.phone, CrowdMapStrings.legendPhone), (CrowdPalette.received, CrowdMapStrings.legendReceived),
             (CrowdPalette.saw, CrowdMapStrings.legendSaw), (CrowdPalette.signal, CrowdMapStrings.legendSignal),
         ]
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 10) {
-                ForEach(0..<3, id: \.self) { i in legendItem(items[i]) }
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 10) {
-                ForEach(3..<6, id: \.self) { i in legendItem(items[i]) }
-                Spacer(minLength: 0)
-            }
-            Text("\(CrowdMapStrings.simulatedClock) \(CrowdClock.text(minute: model.minute)) · \(Int(model.settings.rangeMetres)) m · \(CrowdMapStrings.hopNote)")
-                .font(.system(size: 10.5, design: .rounded))
-                .foregroundStyle(.white.opacity(0.5))
-                .fixedSize(horizontal: false, vertical: true)
+        return NibiruFlowLayout(spacing: 12, lineSpacing: 4) {
+            ForEach(items.indices, id: \.self) { i in legendItem(items[i]) }
+            Text("\(CrowdMapStrings.simulatedClock) \(CrowdClock.text(minute: model.minute))")
+                .font(.system(size: 12, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.85))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func legendItem(_ item: (Color, String)) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             Circle().fill(item.0).frame(width: 9, height: 9)
             Text(item.1)
-                .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.85))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.82))
                 .lineLimit(1)
-                .minimumScaleFactor(0.65)
         }
     }
 }
@@ -473,34 +461,34 @@ struct CrowdZoneCard: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(info.name)
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
+                    .font(.system(size: 17, weight: .heavy))
                 Text(CrowdMapStrings.zoneNow.uppercased())
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Nibiru.secondary)
                 if now > 0 {
                     Text(CrowdMapFormat.number(now))
-                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        .font(.system(size: 26, weight: .heavy))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                 } else {
                     Text(CrowdMapStrings.zoneBelow)
-                        .font(.system(size: 12, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Nibiru.secondary)
                 }
                 Text("\(CrowdMapStrings.zoneDwell): \(CrowdMapStrings.zoneDwellValue(info.dwellMinutes))")
-                    .font(.system(size: 11, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Nibiru.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(CrowdMapStrings.zoneTrend.uppercased())
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Nibiru.secondary)
                 Chart(series, id: \.minute) { point in
                     AreaMark(x: .value("min", point.minute), y: .value("oameni", point.count))
-                        .foregroundStyle(LinearGradient(colors: [Color.white.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(LinearGradient(colors: [Color.white.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("min", point.minute), y: .value("oameni", point.count))
-                        .foregroundStyle(CrowdPalette.route)
+                        .foregroundStyle(Color.white)
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
                 }
                 .chartXAxis(.hidden)
@@ -521,8 +509,8 @@ struct CrowdZoneCard: View {
         .padding(.leading, 14)
         .padding(.vertical, 10)
         .padding(.trailing, 4)
-        .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(.white.opacity(0.16), lineWidth: 1))
+        .background(Nibiru.card.opacity(0.96), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Nibiru.hairline, lineWidth: 1))
         .foregroundStyle(.white)
     }
 }
@@ -545,10 +533,7 @@ struct CrowdMapEntryCard: View {
     var body: some View {
         Button { shown = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: "map.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                NibiruIcon(symbol: "map.fill", size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CrowdMapStrings.entryTitle).font(.headline)
                     Text(CrowdMapStrings.entrySubtitle).font(.footnote).opacity(0.8)
@@ -560,10 +545,57 @@ struct CrowdMapEntryCard: View {
             .foregroundStyle(.white)
             .padding(14)
             .frame(maxWidth: .infinity)
-            .background(CrowdPalette.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.12), lineWidth: 1))
+            .background(Nibiru.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Nibiru.hairline, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .crowdMapCover(isPresented: $shown, finder: finder)
+    }
+}
+
+// MARK: Shared pieces
+
+/// "SIMULARE" next to the title: the map is a generated crowd, not a measurement.
+struct SimulationChip: View {
+    var body: some View {
+        Text(CrowdMapStrings.simulated.uppercased())
+            .font(.system(size: 12, weight: .semibold))
+            .tracking(0.8)
+            .foregroundStyle(.white.opacity(0.8))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Nibiru.raised, in: Capsule())
+            .overlay(Capsule().stroke(Nibiru.hairline, lineWidth: 1))
+            .accessibilityLabel(CrowdMapStrings.simulatedAccessibility)
+    }
+}
+
+/// The venue as a small menu: "HALO · simulare" or "Nibiru · Costinești (simulare)".
+struct NibiruVenueMenu: View {
+    @Bindable var model: CrowdMapModel
+
+    var body: some View {
+        Menu {
+            Picker(TrafficStrings.venueMenu, selection: $model.venue) {
+                Text(CrowdMapStrings.venueHalo).tag(CrowdVenue.halo)
+                Text(CrowdMapStrings.venueNibiru).tag(CrowdVenue.nibiru)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(model.venue == .halo ? "HALO" : "Nibiru")
+                    .font(.system(size: 14, weight: .bold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(Nibiru.raised, in: Capsule())
+            .overlay(Capsule().stroke(Nibiru.hairline, lineWidth: 1))
+        }
+        .accessibilityLabel("\(TrafficStrings.venueMenu): \(model.venue == .halo ? CrowdMapStrings.venueHalo : CrowdMapStrings.venueNibiru)")
     }
 }

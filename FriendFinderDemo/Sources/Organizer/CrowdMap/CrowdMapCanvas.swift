@@ -25,43 +25,49 @@ struct CrowdViewport: Equatable {
     }
 }
 
-/// The colours of the map: the Nibiru look, a black ground with white and grey.
-///
-/// The density ramp, few to many, in 5 steps: grey #6E6E6E, light grey #B4B4B4, warm yellow
-/// #FFD268 (the middle), pale yellow #FFE6A6, and the pink #FFA0D1 for the hottest cells only.
-/// The lightness (CIE L*) goes 46, 73, 86, 92 and then 76: it rises by itself up to the pale
-/// yellow, and the last step is the pink, which is a little darker but is the only pink on the
-/// map, so it reads as the hottest. No blue anywhere. Every step is at least 3:1 on the ground.
+/// The colours of the map: a near-black ground, quiet zones, a fine dust of dots.
 enum CrowdPalette {
+    /// The frame of the map, and the ground a little lighter (#0E1311), like the owner's reference.
     static let background = Color(red: 0, green: 0, blue: 0)
-    static let ground = Color(red: 0.047, green: 0.047, blue: 0.047)      // #0C0C0C
-    static let beach = Color(red: 0.102, green: 0.102, blue: 0.102)       // #1A1A1A
-    static let seaTop = Color(red: 0.067, green: 0.067, blue: 0.067)      // #111111
-    static let seaBottom = Color(red: 0.035, green: 0.035, blue: 0.035)   // #090909
+    static let ground = Color(red: 0.047, green: 0.047, blue: 0.047)
+    static let beach = Color(red: 0.102, green: 0.102, blue: 0.102)
+    static let seaTop = Color(red: 0.067, green: 0.067, blue: 0.067)
+    static let seaBottom = Color(red: 0.035, green: 0.035, blue: 0.035)
     static let path = Color(red: 0.62, green: 0.62, blue: 0.62)
     static let bar = Color(red: 0.92, green: 0.92, blue: 0.92)
-    /// Brand colours of the map, from the theme (pink #FFA0D1, warm yellow #FFD268).
-    static let pink = BrandTheme.active.primary
-    static let yellow = BrandTheme.active.warm
-    // Crowd density, few to many.
-    static let heat: [Color] = [
-        Color(red: 0.431, green: 0.431, blue: 0.431),   // #6E6E6E
-        Color(red: 0.706, green: 0.706, blue: 0.706),   // #B4B4B4
-        yellow,                                         // #FFD268
-        Color(red: 1.0, green: 0.902, blue: 0.651),     // #FFE6A6
-        pink,                                           // #FFA0D1
+
+    /// Crowd density as the brightness of the dust, few to many: a dim grey rising to a light
+    /// grey (never a solid white), and the pink only for the top 5 % of the dots. Each step is
+    /// (red, green, blue, alpha); no alpha is above 0.75, so that overlapping dots read as density.
+    static let dustSteps: [(r: Double, g: Double, b: Double, a: Double)] = [
+        (0.42, 0.42, 0.42, 0.50),
+        (0.50, 0.50, 0.50, 0.55),
+        (0.60, 0.60, 0.60, 0.60),
+        (0.70, 0.70, 0.70, 0.65),
+        (0.80, 0.80, 0.80, 0.68),
+        (0.88, 0.88, 0.88, 0.70),
+        (1.00, 0.627, 0.82, 0.78),
     ]
+    /// Where each grey step starts, as a share of the busiest cell (to the power 0.8). The last
+    /// step (pink) starts at the 95th percentile of the dots drawn, but never under `amberFloor`.
+    static let dustBreaks: [Float] = [0, 0.07, 0.15, 0.26, 0.38, 0.52]
+    static let amberFloor: Float = 0.60
+    /// The same steps as colours, for the legend.
+    static let heat: [Color] = dustSteps.map { Color(red: $0.r, green: $0.g, blue: $0.b).opacity(min(1, $0.a + 0.2)) }
+    /// The soft glow behind the dots of a busy cell.
+    static let glow = (r: 0.80, g: 0.80, b: 0.80)
+
     // The search.
-    static let phone = Color(red: 0.431, green: 0.431, blue: 0.431)   // #6E6E6E
-    static let received = Color(red: 0.88, green: 0.88, blue: 0.88)   // #E0E0E0
-    static let saw = yellow
-    static let signal = Color(red: 0.22, green: 0.76, blue: 0.58)     // live green, kept
+    static let phoneRGB = (r: 0.50, g: 0.50, b: 0.50)
+    static let phone = Color(red: 0.50, green: 0.50, blue: 0.50)
+    /// the phones that have received the request.
+    static let receivedRGB = (r: 0.88, g: 0.88, b: 0.88)
+    static let received = Color(red: 0.88, green: 0.88, blue: 0.88)
+    static let saw = Color(red: 0.70, green: 0.70, blue: 0.70)
+    static let signal = Color.white
     static let you = Color.white
-    static let friend = pink
-    /// The path of the search: the pink, thin.
-    static let route = pink
-    /// The label of the sea.
-    static let seaLabel = Color.white.opacity(0.6)
+    static let friend = Color(red: 1, green: 0.627, blue: 0.82)
+    static let wave = Color(red: 1, green: 0.627, blue: 0.82)
 }
 
 /// What the dots layer shows.
@@ -70,10 +76,12 @@ enum CrowdLayerMode: Equatable {
     case mesh
 }
 
-/// A zone drawn with a glow and its number.
-struct CrowdHotspot: Equatable {
-    let zone: Int
-    let count: Int
+/// The size of one dust dot, in points: about 1.4 to 2.2 pt, a little larger when zoomed in.
+enum CrowdDust {
+    static func side(_ vp: CrowdViewport) -> CGFloat {
+        let fit = max(0.85, min(1.25, vp.baseScale * 1.6))
+        return max(1.4, min(2.2, 1.9 * fit * pow(vp.zoom, 0.4)))
+    }
 }
 
 // MARK: Backdrop
@@ -113,7 +121,7 @@ struct CrowdBackdropLayer: View, Equatable {
                         x += 6
                         wave.addLine(to: vp.screen(x, y + 2.2 * sin((x - top.x) / 3.5)))
                     }
-                    context.stroke(wave, with: .color(.white.opacity(0.07)), lineWidth: 1)
+                    context.stroke(wave, with: .color(.white.opacity(0.09)), lineWidth: 1)
                     y += 34
                 }
             }
@@ -123,8 +131,8 @@ struct CrowdBackdropLayer: View, Equatable {
             context.stroke(ground, with: .color(.white.opacity(0.14)), lineWidth: 1)
             for hall in layout.halls where hall.count >= 3 {
                 let p = path(hall)
-                context.fill(p, with: .color(.white.opacity(0.07)))
-                context.stroke(p, with: .color(.white.opacity(0.45)), lineWidth: 1.3)
+                context.fill(p, with: .color(.white.opacity(0.04)))
+                context.stroke(p, with: .color(.white.opacity(0.32)), lineWidth: 1.2)
             }
             for line in layout.paths where line.count >= 2 {
                 var p = Path()
@@ -132,55 +140,78 @@ struct CrowdBackdropLayer: View, Equatable {
                     let s = vp.screen(point)
                     if i == 0 { p.move(to: s) } else { p.addLine(to: s) }
                 }
-                context.stroke(p, with: .color(CrowdPalette.path.opacity(0.10)),
+                context.stroke(p, with: .color(CrowdPalette.path.opacity(0.09)),
                                style: StrokeStyle(lineWidth: max(6, 22 * vp.scale), lineCap: .round, lineJoin: .round))
             }
             for bar in layout.bars {
                 let a = vp.screen(Float(bar.rect.minX), Float(bar.rect.minY))
                 let b = vp.screen(Float(bar.rect.maxX), Float(bar.rect.maxY))
                 let r = CGRect(x: a.x, y: a.y, width: b.x - a.x, height: max(4, b.y - a.y))
-                context.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(CrowdPalette.bar))
+                context.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(CrowdPalette.bar.opacity(0.9)))
             }
         }
         .allowsHitTesting(false)
     }
 }
 
-// MARK: Dots
+// MARK: Dust
 
-/// The dots, in one Canvas pass. Crowd mode draws the first n dots of each cell's seeded pool,
-/// n from the count; mesh mode draws the simulated phones. Every dot is DRAWN from a count: it is
-/// not a person and not a position (see `CrowdField`). Redrawn when the minute, the mode, the
-/// search or the viewport changes, never while a gesture only moves the finished picture.
-struct CrowdDotsLayer: View, Equatable {
+/// The dust of the map, in one Canvas pass: the part that does NOT change while a search plays.
+/// Crowd mode draws the first n dots of each cell's seeded pool, n from the count, each in a
+/// brightness that follows the local density; mesh mode draws the simulated phones in grey
+/// (and orange or green for the few that saw the friend or have signal). Every dot is DRAWN
+/// from a count: it is not a person and not a position (see `CrowdField`).
+///
+/// Redrawn when the minute, the mode, the phones or the viewport change, NOT on a step of the
+/// search wave: that is `CrowdWaveLayer`, so the static dust is built once per picture. Dots are
+/// tiny and slightly transparent; dots of one colour go into two paths with a different alpha,
+/// so that where they overlap the picture gets brighter.
+struct CrowdDustLayer: View, Equatable {
     let field: CrowdField
     let mode: CrowdLayerMode
     let minute: Int
-    let hotspots: [CrowdHotspot]
     let mesh: MeshResult?
     let meshRevision: Int
-    /// Seconds of the search that have played; negative before the search.
-    let reveal: Float
+    /// True once the search has been pressed (the orange phones are only dimmed before it).
+    var searchStarted = true
     let viewport: CrowdViewport
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.field === b.field && a.mode == b.mode && a.minute == b.minute && a.hotspots == b.hotspots
-            && a.meshRevision == b.meshRevision && a.reveal == b.reveal && a.viewport == b.viewport
+        a.field === b.field && a.mode == b.mode && a.minute == b.minute
+            && a.meshRevision == b.meshRevision && a.searchStarted == b.searchStarted && a.viewport == b.viewport
     }
 
     var body: some View {
         Canvas { context, size in
             let vp = viewport
-            let side = max(1.5, min(5, 2.3 * pow(vp.zoom, 0.55) * max(0.8, min(1.6, vp.baseScale * 2))))
+            let side = CrowdDust.side(vp)
             let half = side / 2
             let visible = CGRect(origin: .zero, size: size).insetBy(dx: -6, dy: -6)
             switch mode {
             case .crowd:
-                drawGlow(context, vp)
-                var paths = [Path](repeating: Path(), count: CrowdPalette.heat.count)
+                let steps = CrowdPalette.dustSteps
                 let n = field.cells.count
                 let value = field.dotValue
                 let scale = Float(field.heatScale)
+                // A soft glow behind each busy cell, under the dots: density also reads as light.
+                let radius = CGFloat(field.cellSize) * vp.scale * 0.95
+                let gl = CrowdPalette.glow
+                for i in 0..<n {
+                    let count = field.count(minute: minute, cell: i)
+                    guard count >= CrowdField.reportingThreshold else { continue }
+                    let t = Double(pow(min(1, Float(count) / scale), 0.8))
+                    let c = vp.screen(field.cells[i].centre)
+                    guard visible.insetBy(dx: -radius, dy: -radius).contains(c) else { continue }
+                    let color = Color(red: gl.r, green: gl.g, blue: gl.b)
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2)),
+                        with: .radialGradient(Gradient(colors: [color.opacity(0.03 + 0.20 * t), color.opacity(0)]),
+                                              center: c, startRadius: 0, endRadius: radius))
+                }
+                // First the density of every dot, then the colour: amber is the top 5 % of what is drawn.
+                var drawn: [(rect: CGRect, t: Float, k: Int)] = []
+                drawn.reserveCapacity(CrowdField.dotBudget)
+                var histogram = [Int](repeating: 0, count: 64)
                 for i in 0..<n {
                     let count = field.count(minute: minute, cell: i)
                     guard count >= CrowdField.reportingThreshold else { continue }
@@ -191,104 +222,170 @@ struct CrowdDotsLayer: View, Equatable {
                         let p = vp.screen(field.poolX[k], field.poolY[k])
                         guard visible.contains(p) else { continue }
                         let local = field.smoothCount(minute: minute, x: field.poolX[k], y: field.poolY[k])
-                        let t = (max(local, 0) / scale).squareRoot()
-                        let bucket = min(paths.count - 1, Int(t * Float(paths.count) * 0.95))
-                        paths[bucket].addRect(CGRect(x: p.x - half, y: p.y - half, width: side, height: side))
+                        // A little jitter per dot, so that a step of the ramp has a soft edge, not a straight one.
+                        let jitter = Float((k &* 2_654_435_761) & 0xFFFF) / 65_535 - 0.5
+                        let t = pow(max(local, 0) / scale, 0.8) + jitter * 0.14
+                        histogram[min(63, max(0, Int(t * 64)))] += 1
+                        drawn.append((CGRect(x: p.x - half, y: p.y - half, width: side, height: side), t, k))
                     }
                 }
-                for (i, p) in paths.enumerated() { context.fill(p, with: .color(CrowdPalette.heat[i])) }
+                var amberFrom = CrowdPalette.amberFloor
+                var seen = 0
+                for bin in stride(from: 63, through: 0, by: -1) {
+                    seen += histogram[bin]
+                    if Double(seen) > Double(drawn.count) * 0.05 { amberFrom = max(amberFrom, Float(bin + 1) / 64); break }
+                }
+                var paths = [Path](repeating: Path(), count: steps.count * 2)
+                for dot in drawn {
+                    var step = 0
+                    if dot.t >= amberFrom { step = steps.count - 1 }
+                    else { while step < steps.count - 2, dot.t >= CrowdPalette.dustBreaks[step + 1] { step += 1 } }
+                    paths[step * 2 + (dot.k & 1)].addRect(dot.rect)
+                }
+                for (i, p) in paths.enumerated() {
+                    let s = steps[i / 2]
+                    context.fill(p, with: .color(Color(red: s.r, green: s.g, blue: s.b).opacity(i % 2 == 0 ? s.a * 0.84 : s.a)))
+                }
             case .mesh:
                 guard let mesh else { return }
-                var grey = Path(), blue = Path(), orange = Path(), green = Path()
-                for i in 0..<mesh.x.count {
+                var grey = [Path](repeating: Path(), count: 3)
+                var orange = Path(), green = Path()
+                for i in 2..<mesh.x.count {
                     let p = vp.screen(mesh.x[i], mesh.y[i])
                     guard visible.contains(p) else { continue }
                     let r = CGRect(x: p.x - half, y: p.y - half, width: side, height: side)
-                    if mesh.kind[i] == 1 { orange.addRect(r) }
-                    else if mesh.kind[i] == 2 { green.addRect(r) }
-                    else if mesh.hop[i] >= 0, mesh.arrival[i] <= reveal { blue.addRect(r) }
-                    else { grey.addRect(r) }
+                    switch mesh.kind[i] {
+                    case 1: orange.addRect(r)
+                    case 2: green.addRect(r)
+                    default: grey[i % 3].addRect(r)
+                    }
                 }
-                context.fill(grey, with: .color(CrowdPalette.phone.opacity(0.85)))
-                context.fill(blue, with: .color(CrowdPalette.received))
-                context.fill(green, with: .color(CrowdPalette.signal))
-                context.fill(orange, with: .color(CrowdPalette.saw))
+                let g = CrowdPalette.phoneRGB
+                for (k, alpha) in [0.45, 0.55, 0.65].enumerated() {
+                    context.fill(grey[k], with: .color(Color(red: g.r, green: g.g, blue: g.b).opacity(alpha)))
+                }
+                context.fill(green, with: .color(CrowdPalette.signal.opacity(0.9)))
+                // Before the search the orange (saw the friend) is dimmer: it is not known yet.
+                context.fill(orange, with: .color(CrowdPalette.saw.opacity(searchStarted ? 0.92 : 0.6)))
             }
         }
         .allowsHitTesting(false)
     }
-
-    /// A faint white halo under each hotspot, from the zone's shape.
-    private func drawGlow(_ context: GraphicsContext, _ vp: CrowdViewport) {
-        for spot in hotspots {
-            let zone = field.layout.zones[spot.zone]
-            let b = zone.shape.bounds
-            let c = vp.screen(zone.shape.centre)
-            let radius = CGFloat(max(b.max.x - b.min.x, b.max.y - b.min.y)) * vp.scale * 0.62
-            let rect = CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2)
-            context.fill(Path(ellipseIn: rect), with: .radialGradient(
-                Gradient(colors: [Color.white.opacity(0.10), .clear]),
-                center: c, startRadius: 0, endRadius: radius))
-        }
-    }
 }
 
-// MARK: Overlay
-
-/// Labels, hotspot numbers, markers and the path of the search. Cheap, redrawn on any change.
-struct CrowdOverlayLayer: View, Equatable {
-    let field: CrowdField
-    let mode: CrowdLayerMode
-    let minute: Int
-    let hotspots: [CrowdHotspot]
-    let zoneCounts: [Int]
-    let selectedZone: Int?
+/// The dots that have received the request, blue, on top of the dust. The only layer that
+/// changes on a step of the search wave: it draws a prefix of `MeshResult.waveOrder`, which is
+/// already sorted by arrival, so a step costs the dots reached so far and nothing else.
+struct CrowdWaveLayer: View, Equatable {
     let mesh: MeshResult?
+    let meshRevision: Int
+    /// Seconds of the search that have played; negative before the search.
     let reveal: Float
-    let you: CrowdPoint
-    let friend: CrowdPoint
-    let rangeMetres: Double
     let viewport: CrowdViewport
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.field === b.field && a.mode == b.mode && a.minute == b.minute && a.hotspots == b.hotspots
-            && a.selectedZone == b.selectedZone && a.reveal == b.reveal && a.you == b.you && a.friend == b.friend
-            && a.rangeMetres == b.rangeMetres && a.viewport == b.viewport && a.meshID == b.meshID
+        a.meshRevision == b.meshRevision && a.reveal == b.reveal && a.viewport == b.viewport
     }
 
-    nonisolated private var meshID: Int { mesh.map { $0.x.count &* 31 &+ $0.reachedCount } ?? -1 }
+    var body: some View {
+        Canvas { context, size in
+            guard let mesh, reveal >= 0 else { return }
+            let vp = viewport
+            let side = CrowdDust.side(vp)
+            let half = side / 2
+            let visible = CGRect(origin: .zero, size: size).insetBy(dx: -6, dy: -6)
+            // First phone that arrives after `reveal`.
+            var lo = 0, hi = mesh.waveArrival.count
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if mesh.waveArrival[mid] <= reveal { lo = mid + 1 } else { hi = mid }
+            }
+            var paths = [Path(), Path()]
+            for j in 0..<lo {
+                let i = Int(mesh.waveOrder[j])
+                let p = vp.screen(mesh.x[i], mesh.y[i])
+                guard visible.contains(p) else { continue }
+                paths[j & 1].addRect(CGRect(x: p.x - half, y: p.y - half, width: side, height: side))
+            }
+            context.fill(paths[0], with: .color(CrowdPalette.received.opacity(0.86)))
+            context.fill(paths[1], with: .color(CrowdPalette.received.opacity(0.94)))
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: Labels
+
+enum CrowdText {
+    /// Light text with a 3 pt black halo at 0.9 alpha (eight copies 1.5 pt around it), so that it
+    /// reads over a busy field of dots without a pill behind it.
+    static func draw(_ context: GraphicsContext, _ text: Text, color: Color, at point: CGPoint, anchor: UnitPoint = .center) {
+        let dark = context.resolve(text.foregroundStyle(Color.black.opacity(0.9)))
+        let light = context.resolve(text.foregroundStyle(color))
+        for i in 0..<8 {
+            let angle = Double(i) * .pi / 4
+            context.draw(dark, at: CGPoint(x: point.x + 1.5 * cos(angle), y: point.y + 1.5 * sin(angle)), anchor: anchor)
+        }
+        context.draw(light, at: point, anchor: anchor)
+    }
+
+    static func measure(_ context: GraphicsContext, _ text: Text) -> CGSize {
+        context.resolve(text).measure(in: CGSize(width: 400, height: 40))
+    }
+}
+
+/// The names of the zones and, in crowd mode, a small quiet number under each. Redrawn when the
+/// minute, the mode, a selection or the viewport changes, never on a step of the search wave.
+struct CrowdLabelsLayer: View, Equatable {
+    let field: CrowdField
+    let mode: CrowdLayerMode
+    let minute: Int
+    let zoneCounts: [Int]
+    let selectedZone: Int?
+    let viewport: CrowdViewport
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.field === b.field && a.mode == b.mode && a.minute == b.minute
+            && a.selectedZone == b.selectedZone && a.viewport == b.viewport
+    }
 
     var body: some View {
-        Canvas { context, _ in
+        Canvas { context, size in
             let vp = viewport
             let layout = field.layout
             let fontSize = min(15, 12 + (vp.zoom - 1) * 0.8)
+            // At the home zoom a label never leaves the frame: 16 pt of padding on the sides.
+            let inset: CGFloat = 16
 
             // Labels keep clear of each other: one that would overlap a placed label moves down or up.
             var placed: [CGRect] = []
-            func label(_ text: String, at start: CGPoint, size: CGFloat = fontSize, weight: Font.Weight = .semibold,
-                       color: Color = .white, pill: Bool = false) {
-                let resolved = context.resolve(Text(text).font(.system(size: size, weight: weight, design: .rounded)).foregroundStyle(color))
-                let s = resolved.measure(in: CGSize(width: 400, height: 40))
-                let pad: CGFloat = pill ? 7 : 2
+            func label(_ text: String, sub: String? = nil, at start: CGPoint, size fontPt: CGFloat = fontSize,
+                       weight: Font.Weight = .medium, color: Color = .white.opacity(0.95)) {
+                let name = Text(text).font(.system(size: fontPt, weight: weight))
+                let s = CrowdText.measure(context, name)
+                var subText: Text?
+                var subSize = CGSize.zero
+                if let sub {
+                    let t = Text(sub).font(.system(size: fontPt - 1.5, weight: .medium).monospacedDigit())
+                    subText = t
+                    subSize = CrowdText.measure(context, t)
+                }
+                let height = s.height + (sub == nil ? 0 : subSize.height - 1)
+                let width = max(s.width, subSize.width)
                 var point = start
                 for step in [0, 1, -1, 2, -2, 3] as [CGFloat] {
-                    let candidate = CGPoint(x: start.x, y: start.y + step * (s.height + 6))
-                    let box = CGRect(x: candidate.x - s.width / 2 - pad, y: candidate.y - s.height / 2 - 3, width: s.width + 2 * pad, height: s.height + 6)
+                    var candidate = CGPoint(x: start.x, y: start.y + step * (height + 4))
+                    if vp.zoom <= 1.02 {
+                        candidate.x = min(max(candidate.x, inset + width / 2), max(inset + width / 2, size.width - inset - width / 2))
+                    }
+                    let box = CGRect(x: candidate.x - width / 2 - 2, y: candidate.y - height / 2 - 2, width: width + 4, height: height + 4)
                     point = candidate
                     if !placed.contains(where: { $0.intersects(box) }) { break }
                 }
-                placed.append(CGRect(x: point.x - s.width / 2 - pad, y: point.y - s.height / 2 - 3, width: s.width + 2 * pad, height: s.height + 6))
-                if pill {
-                    let r = CGRect(x: point.x - s.width / 2 - 7, y: point.y - s.height / 2 - 3, width: s.width + 14, height: s.height + 6)
-                    context.fill(Path(roundedRect: r, cornerRadius: r.height / 2), with: .color(.black.opacity(0.62)))
-                    context.stroke(Path(roundedRect: r, cornerRadius: r.height / 2), with: .color(.white.opacity(0.18)), lineWidth: 1)
-                    context.draw(resolved, at: point, anchor: .center)
-                } else {
-                    context.drawLayer { layer in
-                        layer.addFilter(.shadow(color: .black.opacity(0.9), radius: 2.5, x: 0, y: 0))
-                        layer.draw(resolved, at: point, anchor: .center)
-                    }
+                placed.append(CGRect(x: point.x - width / 2 - 2, y: point.y - height / 2 - 2, width: width + 4, height: height + 4))
+                CrowdText.draw(context, name, color: color, at: CGPoint(x: point.x, y: point.y - height / 2 + s.height / 2))
+                if let subText {
+                    CrowdText.draw(context, subText, color: .white.opacity(0.86), at: CGPoint(x: point.x, y: point.y + height / 2 - subSize.height / 2))
                 }
             }
 
@@ -304,43 +401,67 @@ struct CrowdOverlayLayer: View, Equatable {
                     p.closeSubpath()
                     outline = p
                 } else { outline = Path(ellipseIn: rect) }
-                context.stroke(outline, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                context.stroke(outline, with: .color(.white.opacity(0.85)), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
             }
 
             for (i, zone) in layout.zones.enumerated() {
                 let p = vp.screen(zone.label)
-                let count = i < zoneCounts.count ? zoneCounts[i] : 0
-                if mode == .crowd, hotspots.contains(where: { $0.zone == i }) {
-                    label("\(zone.name) · \(CrowdMapFormat.number(count))", at: p, size: fontSize + 1, weight: .bold, pill: true)
-                } else if mode == .crowd, count == 0 {
-                    label("\(zone.name) · \(CrowdMapStrings.underThreshold)", at: p, color: .white.opacity(0.6))
+                if mode == .crowd {
+                    let count = i < zoneCounts.count ? zoneCounts[i] : 0
+                    label(zone.name, sub: count > 0 ? CrowdMapFormat.number(count) : CrowdMapStrings.underThreshold, at: p)
                 } else {
                     label(zone.name, at: p)
                 }
             }
             for marker in layout.markers {
                 let p = vp.screen(marker.point)
-                context.fill(Path(ellipseIn: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7)), with: .color(.white.opacity(0.8)))
+                context.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(.white.opacity(0.7)))
                 if !marker.name.isEmpty {
-                    label(marker.name, at: CGPoint(x: p.x, y: p.y + 14), size: fontSize - 2, weight: .medium, color: .white.opacity(0.8))
+                    label(marker.name, at: CGPoint(x: p.x, y: p.y + 13), size: fontSize - 2, weight: .regular, color: .white.opacity(0.75))
                 }
             }
             if layout.isDemoLayout, layout.beach.count == 4, layout.sea.count == 4 {
                 label("Plajă", at: vp.screen((layout.beach[0].x + layout.beach[2].x) / 2 - 150, (layout.beach[0].y + layout.beach[2].y) / 2),
-                      size: fontSize, weight: .semibold, color: .white.opacity(0.85))
+                      weight: .regular, color: .white.opacity(0.62))
                 label("Marea Neagră", at: vp.screen((layout.sea[0].x + layout.sea[2].x) / 2, (layout.sea[0].y + layout.sea[2].y) / 2),
-                      size: fontSize, weight: .semibold, color: CrowdPalette.seaLabel)
+                      weight: .regular, color: Color.white.opacity(0.6))
             }
+        }
+        .allowsHitTesting(false)
+    }
+}
 
-            guard mode == .mesh else { return }
-            // The range around "Tu".
+// MARK: Search overlay
+
+/// "Tu" and "Prieten", the range rings and the path of the search, drawn as far as the request
+/// has got. Mesh mode only; thin lines, so it is cheap on every step of the wave.
+struct CrowdSearchLayer: View, Equatable {
+    let mesh: MeshResult?
+    let reveal: Float
+    let you: CrowdPoint
+    let friend: CrowdPoint
+    let rangeMetres: Double
+    let viewport: CrowdViewport
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.reveal == b.reveal && a.you == b.you && a.friend == b.friend
+            && a.rangeMetres == b.rangeMetres && a.viewport == b.viewport && a.meshID == b.meshID
+    }
+
+    nonisolated private var meshID: Int { mesh.map { $0.x.count &* 31 &+ $0.reachedCount } ?? -1 }
+
+    var body: some View {
+        Canvas { context, size in
+            let vp = viewport
+            let fontSize = min(15, 12.5 + (vp.zoom - 1) * 0.8)
             let youS = vp.screen(you), friendS = vp.screen(friend)
+            // The range around "Tu" (dashed) and around the friend (faint).
             let ring = CGFloat(rangeMetres) * vp.scale
             context.stroke(Path(ellipseIn: CGRect(x: youS.x - ring, y: youS.y - ring, width: ring * 2, height: ring * 2)),
                            with: .color(.white.opacity(0.55)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             context.stroke(Path(ellipseIn: CGRect(x: friendS.x - ring, y: friendS.y - ring, width: ring * 2, height: ring * 2)),
-                           with: .color(CrowdPalette.friend.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            // The path, drawn as far as the request has got.
+                           with: .color(CrowdPalette.friend.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            // The path: thin and blue, with a soft dark casing.
             if let mesh, mesh.delivered, reveal >= 0 {
                 var line = Path()
                 var drawn = 0
@@ -351,23 +472,29 @@ struct CrowdOverlayLayer: View, Equatable {
                     drawn += 1
                 }
                 if drawn > 1 {
-                    context.stroke(line, with: .color(.black.opacity(0.55)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-                    context.stroke(line, with: .color(CrowdPalette.route), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    context.stroke(line, with: .color(.black.opacity(0.5)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    context.stroke(line, with: .color(CrowdPalette.wave), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
                 }
                 if drawn == mesh.path.count, mesh.target != 1 {
                     var leg = Path()
                     leg.move(to: vp.screen(mesh.x[mesh.target], mesh.y[mesh.target]))
                     leg.addLine(to: friendS)
-                    context.stroke(leg, with: .color(CrowdPalette.saw), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [4, 4]))
+                    context.stroke(leg, with: .color(CrowdPalette.saw), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3]))
                 }
             }
-            func marker(_ p: CGPoint, color: Color, name: String) {
-                context.fill(Path(ellipseIn: CGRect(x: p.x - 8, y: p.y - 8, width: 16, height: 16)), with: .color(color))
-                context.stroke(Path(ellipseIn: CGRect(x: p.x - 8, y: p.y - 8, width: 16, height: 16)), with: .color(.black.opacity(0.75)), lineWidth: 2)
-                label(name, at: CGPoint(x: p.x + 4, y: p.y - 18), size: fontSize + 2, weight: .bold)
+            // The names sit 14 pt clear of the dot ("Tu" above, "Prieten" below), with a black halo.
+            func marker(_ p: CGPoint, color: Color, name: String, labelDy: CGFloat) {
+                let r = CGRect(x: p.x - 6.5, y: p.y - 6.5, width: 13, height: 13)
+                context.fill(Path(ellipseIn: r.insetBy(dx: -1.5, dy: -1.5)), with: .color(.black.opacity(0.6)))
+                context.fill(Path(ellipseIn: r), with: .color(color))
+                let text = Text(name).font(.system(size: fontSize, weight: .semibold))
+                let s = CrowdText.measure(context, text)
+                var x = p.x
+                if vp.zoom <= 1.02 { x = min(max(x, 16 + s.width / 2), max(16 + s.width / 2, size.width - 16 - s.width / 2)) }
+                CrowdText.draw(context, text, color: .white, at: CGPoint(x: x, y: p.y + labelDy))
             }
-            marker(friendS, color: CrowdPalette.friend, name: "Prieten")
-            marker(youS, color: CrowdPalette.you, name: CrowdMapStrings.legendYou)
+            marker(friendS, color: CrowdPalette.friend, name: "Prieten", labelDy: 21)
+            marker(youS, color: CrowdPalette.you, name: CrowdMapStrings.legendYou, labelDy: -21)
         }
         .allowsHitTesting(false)
     }
