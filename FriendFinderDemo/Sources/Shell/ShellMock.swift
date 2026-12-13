@@ -36,7 +36,7 @@ struct ShellNewsItem: Identifiable, Equatable {
 enum ShellMock {
     static let ticket = ShellTicket(
         holder: "Mihai Ionescu",
-        type: "Abonament 3 zile",
+        type: "Acces 3 zile",
         zone: "Fan Pit",
         days: [1, 2, 3],
         wristband: "NBR-26-004281",

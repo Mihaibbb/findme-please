@@ -171,14 +171,14 @@ struct OfferCard: View {
             )
             OfferCard(
                 offer: Offer(
-                    id: 2, place: .label("Standul de la intrare"), text: "4 beri la prețul a 3 pentru grupul tău.",
+                    id: 2, place: .label("Standul de la intrare"), text: "4 beri pentru grupul tău, a patra e gratis.",
                     minutes: 30, groupMinimum: 4, issuedAt: now, expiresAt: now.addingTimeInterval(29 * 60)
                 ),
                 placeName: "Standul de la intrare", fit: .fits(minimum: 4), canShowOnMap: false, onOpen: {}, onShown: {}
             )
             OfferCard(
                 offer: Offer(
-                    id: 3, place: .unspecified, text: "6 shot-uri la prețul a 5, pentru grupuri mari.",
+                    id: 3, place: .unspecified, text: "6 shot-uri pentru grupuri mari, al șaselea e gratis.",
                     minutes: 60, groupMinimum: 6, issuedAt: now, expiresAt: now.addingTimeInterval(59 * 60)
                 ),
                 placeName: nil, fit: .needsMore(2), canShowOnMap: false, onOpen: {}, onShown: {}

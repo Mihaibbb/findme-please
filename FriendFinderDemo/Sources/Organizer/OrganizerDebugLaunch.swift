@@ -92,7 +92,7 @@ struct OrganizerDebugLaunch {
             guard let model else { return }
             if offer {
                 var draft = OfferDraft(
-                    text: offerGroup ? "4 beri la prețul a 3 pentru grupul tău." : "2 la 1 la bere, cât ține numărătoarea.",
+                    text: offerGroup ? "4 beri pentru grupul tău, a patra e gratis." : "2 la 1 la bere, cât ține numărătoarea.",
                     isGroup: offerGroup
                 )
                 if let place = model.places.places.first(where: { $0.name == "Bar Universitate" }) ?? model.places.places.first {

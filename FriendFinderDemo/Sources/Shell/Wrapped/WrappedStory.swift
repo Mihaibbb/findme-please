@@ -170,7 +170,7 @@ struct WrappedStory: Equatable, Sendable {
 
         // 5. The presale of next season. The offer is the organizer's; without its URL it is a demo.
         card(.presale, kicker: "Sezonul următor", style: .text, title: "Biletele de anul viitor",
-             detail: "Cumperi acum, înaintea tuturor. Oferta și prețul vin de la organizator.",
+             detail: "Cumperi acum, înaintea tuturor. Oferta vine de la organizator.",
              symbol: "ticket.fill", isDemo: presaleIsDemo)
 
         return WrappedStory(cards: cards)

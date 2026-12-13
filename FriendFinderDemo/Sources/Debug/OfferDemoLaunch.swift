@@ -12,8 +12,8 @@ import Foundation
 enum OfferDemoLaunch {
     static let offers = [
         "@o1;p:a000000000000002;15;-\n2 la 1 la bere la Bar Universitate, cât ține numărătoarea.",
-        "@o1;p:a000000000000001;30;g4\n4 beri la prețul a 3 pentru grupul tău, la Scena principală.",
-        "@o1;t:Standul de la intrare;60;g8\n8 limonade la prețul a 6. Adu-ți prietenii.",
+        "@o1;p:a000000000000001;30;g4\n4 beri pentru grupul tău, a patra e gratis, la Scena principală.",
+        "@o1;t:Standul de la intrare;60;g8\n8 limonade pentru grup, două sunt gratis. Adu-ți prietenii.",
     ]
 
     @MainActor
