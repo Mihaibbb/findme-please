@@ -882,3 +882,19 @@ Verifică ce nu se poate vedea din randările pe Mac: atingerile, derularea, red
 | 11 | Pe un iPhone SE sau cu text mărit cu o treaptă: repeți pașii 1 și 6 | Nimic tăiat, nimic suprapus, atingerile cad pe butoane de cel puțin 44 pt |
 
 Testul trece dacă pașii 2, 3, 4, 8 și 10 trec. Ce îmi trimiți: capturi ale paginilor LIVE și CAMPANII, și ora la care ai comparat cu Regia. Fără coduri sau chei.
+
+## Coada virtuală (simulare)
+
+Un telefon, aplicația cu datele demonstrative pornite. Verifică ce nu se vede din randările pe Mac: atingerile, notificarea și ceasul.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pe hartă alegi un bar (de ex. Bar Universitate) | Sub cardul locului: „Așteptare: cam N min”, o bară, **DEMO** și butonul roz „Ține-mi locul la coadă” |
+| 2 | Alegi o scenă | Fără linie de coadă |
+| 3 | Apeși „Ține-mi locul la coadă” (acceptă notificările) | Bilet: „Ești al N-lea”, „Cam N minute”; poziția scade cam o dată la 2 secunde, bara avansează |
+| 4 | Alegi alt loc cu coadă cât biletul e activ | Pastila „Coadă la <loc> · N” |
+| 5 | Ieși din aplicație și aștepți | Notificarea „E rândul tău la <loc>” când poziția ajunge la 1 |
+| 6 | Deschizi locul | „E rândul tău” în roz și butonul „Arată drumul” (deschide busola spre loc) |
+| 7 | „Ieși din coadă” | Biletul dispare; revine linia cu așteptarea; nicio notificare nouă |
+
+Testul trece dacă pașii 3, 5 și 6 trec. Nimic de aici nu a rulat încă pe un telefon. Lansare directă pentru capturi: `-FFDemoData YES -FFDemoQueue bar`.

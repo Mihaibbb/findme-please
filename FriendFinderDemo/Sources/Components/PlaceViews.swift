@@ -242,6 +242,7 @@ struct SelectedPlaceCard: View {
                     compassButton
                 }
             }
+            QueueRow(place: spot.place, onShowRoute: onOpenCompass)
         }
         .padding(compact ? 12 : 16)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
