@@ -40,9 +40,9 @@ private struct PlaceTable: View {
             CardTitle(title: AnalyticsStrings.placesTitle)
             HStack {
                 Text(AnalyticsStrings.placeColumn).frame(maxWidth: .infinity, alignment: .leading)
-                Text(AnalyticsStrings.visitsColumn).frame(width: 90, alignment: .trailing)
-                Text(AnalyticsStrings.dwellColumn).frame(width: 100, alignment: .trailing)
-                Text(AnalyticsStrings.peakColumn).frame(width: 100, alignment: .trailing)
+                Text(AnalyticsStrings.visitsColumn).frame(width: 70, alignment: .trailing)
+                Text(AnalyticsStrings.dwellColumn).frame(width: 90, alignment: .trailing)
+                Text(AnalyticsStrings.peakColumn).frame(width: 90, alignment: .trailing)
             }
             .font(RegieFont.label(12))
             .tracking(1)
@@ -76,13 +76,13 @@ private struct PlaceRow: View {
         HStack {
             HStack(spacing: 10) {
                 Image.place(place.kind).frame(width: 22).foregroundStyle(isSelected ? Color.white : Brand.textDim)
-                Text(place.name).font(RegieFont.heading(17)).lineLimit(1)
+                Text(place.name).font(RegieFont.heading(17)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Privacy.text(visits)).frame(width: 90, alignment: .trailing)
+            Text(Privacy.text(visits)).frame(width: 70, alignment: .trailing)
             Text(Privacy.isShown(visits) ? AnalyticsStrings.minutes(Format.decimal(stats?.dwellMeanMinutes ?? 0)) : Privacy.belowText)
-                .frame(width: 100, alignment: .trailing)
-            Text(peakHour.map(Format.hour) ?? Privacy.belowText).frame(width: 100, alignment: .trailing)
+                .frame(width: 90, alignment: .trailing)
+            Text(peakHour.map(Format.hour) ?? Privacy.belowText).frame(width: 90, alignment: .trailing)
         }
         .font(.title3.monospacedDigit())
         .padding(.horizontal, 12)
@@ -158,7 +158,7 @@ private struct FlowsCard: View {
             CardTitle(title: AnalyticsStrings.flowsTitle, subtitle: AnalyticsStrings.flowsHint)
             Chart(flows) { flow in
                 BarMark(x: .value("Persoane", Double(flow.count) * grow), y: .value("Flux", label(flow)))
-                    .foregroundStyle(involves(flow) ? Brand.accent : Brand.seriesDim.opacity(0.5))
+                    .foregroundStyle(flow.id == topInvolved?.id ? Brand.accent : (involves(flow) ? Brand.seriesLight : Brand.seriesDim.opacity(0.5)))
                     .cornerRadius(5)
                     .annotation(position: .trailing, spacing: 6) {
                         Text(Format.number(flow.count)).font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Brand.textDim)
@@ -182,6 +182,8 @@ private struct FlowsCard: View {
     private func label(_ flow: Flow) -> String {
         "\(dataset.place(flow.from)?.name ?? flow.from) → \(dataset.place(flow.to)?.name ?? flow.to)"
     }
+
+    private var topInvolved: Flow? { day.shownFlows(limit: 8).first(where: involves) }
 
     private func involves(_ flow: Flow) -> Bool { flow.from == selectedID || flow.to == selectedID }
 }

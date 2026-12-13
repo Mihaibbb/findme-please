@@ -149,7 +149,7 @@ private struct StatusStrip: View {
                        color: session.phonesHeard > 0 ? Color.white : Brand.textFaint)
             Spacer(minLength: 12)
             RegieTag(session.isOrganizer ? Strings.organizerOn : Strings.organizerOff,
-                     color: session.isOrganizer ? Brand.live : Brand.danger)
+                     color: session.isOrganizer ? Brand.live : Brand.textDim)
             RegieTag(session.hasVerifiedKey ? Strings.keyVerified : Strings.keyUnverified,
                      color: session.hasVerifiedKey ? Color.white : Brand.warning)
         }
@@ -378,7 +378,7 @@ private struct PresetsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeading(eyebrow: Eyebrow.presets, title: Strings.presetsTitle)
-            HStack(spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 10) {
                 ForEach(OrganizerPreset.allCases) { preset in
                     Button {
                         if preset.text == nil {
@@ -387,7 +387,7 @@ private struct PresetsSection: View {
                             session.apply(preset)
                         }
                     } label: {
-                        Label(preset.title, systemImage: Self.symbol(preset))
+                        Label(preset.title, systemImage: Self.symbol(preset)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .buttonStyle(GlassButtonStyle())
                 }
@@ -426,7 +426,7 @@ private struct ComposerSection: View {
         let tooLong = draft.remaining < 0
         VStack(alignment: .leading, spacing: 14) {
             SectionHeading(eyebrow: Eyebrow.composer, title: Strings.composerTitle)
-            HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(Strings.kindLabel).foregroundStyle(Brand.textDim)
                 GlassSegmented(options: AnnouncementKindValue.all, selection: $session.draft.kind) {
                     Strings.kindName($0)

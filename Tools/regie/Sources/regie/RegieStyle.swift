@@ -30,9 +30,9 @@ enum Brand {
     static let hairline = Color(red: 0x30 / 255, green: 0x30 / 255, blue: 0x30 / 255)
 
     // States keep their meaning and are used sparingly, always with a word or an icon next to
-    // them. "Live" is a plain green so it never reads as the accent.
-    static let live = Color(red: 0x5B / 255, green: 0xE3 / 255, blue: 0x7D / 255)
-    static let warning = Color(red: 0xFF / 255, green: 0xB8 / 255, blue: 0x4D / 255)
+    // them. "Live" and warnings are white, never a second colour: only danger is red.
+    static let live = Color.white
+    static let warning = Color.white
     static let danger = Color(red: 0xFF / 255, green: 0x5C / 255, blue: 0x6C / 255)
     /// Danger as a fill under white text (#C9202A, 5.6:1).
     static let dangerFill = Color(red: 0xC9 / 255, green: 0x20 / 255, blue: 0x2A / 255)

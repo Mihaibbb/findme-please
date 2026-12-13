@@ -49,7 +49,13 @@ struct AnnouncementsPage: View {
     var body: some View {
         Group {
             switch session.phase {
-            case .start: StartView(session: session)
+            case .start:
+                // REGIE_PREVIEW=1, for screenshots only: the composer without starting Bluetooth. Nothing can be sent.
+                if ProcessInfo.processInfo.environment["REGIE_PREVIEW"] == "1" {
+                    RunningView(session: session)
+                } else {
+                    StartView(session: session)
+                }
             case .running: RunningView(session: session)
             }
         }

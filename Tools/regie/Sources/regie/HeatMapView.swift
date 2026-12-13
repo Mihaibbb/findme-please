@@ -18,8 +18,8 @@ struct HeatMapView: View {
             drawVenue(&context, projection)
             drawCells(&context, projection)
             drawOutline(&context, projection)
-            drawCellNumbers(&context, projection)
             drawPlaces(&context, projection)
+            drawCellNumbers(&context, projection)
         }
         .accessibilityElement()
         .accessibilityLabel("Harta aglomerației pe celule")
@@ -90,8 +90,17 @@ struct HeatMapView: View {
             let center = projection.point(cell.center)
             let count = counts[index]
             if Privacy.isShown(count) {
+                let fontSize = max(9, min(16, side * 0.28))
+                let isLightText = HeatColor.labelColor(count: count, maximum: maximum) == .white
+                // A dark halo under the digits, so an outline or a leader line crossing them never hides them.
+                for (dx, dy) in [(-1.2, 0), (1.2, 0), (0, -1.2), (0, 1.2)] as [(CGFloat, CGFloat)] {
+                    context.draw(
+                        Text(Format.number(count)).font(.system(size: fontSize, weight: .bold).monospacedDigit()).foregroundColor(isLightText ? Color.black.opacity(0.75) : Color.white.opacity(0.55)),
+                        at: CGPoint(x: center.x + dx, y: center.y + dy)
+                    )
+                }
                 context.draw(
-                    Text(Format.number(count)).font(.system(size: max(9, min(16, side * 0.28)), weight: .bold).monospacedDigit()).foregroundColor(HeatColor.labelColor(count: count, maximum: maximum)),
+                    Text(Format.number(count)).font(.system(size: fontSize, weight: .bold).monospacedDigit()).foregroundColor(HeatColor.labelColor(count: count, maximum: maximum)),
                     at: center
                 )
             } else if side > 40 {
