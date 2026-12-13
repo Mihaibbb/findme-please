@@ -13,6 +13,7 @@ struct ProfileScreen: View {
     @State private var nameDraft = ""
     @FocusState private var nameFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(DropSyncCenter.self) private var dropCenter: DropSyncCenter?
 
     private static let endAnchor = "profileEnd"
 
@@ -24,6 +25,7 @@ struct ProfileScreen: View {
                     sharingSection
                     mapSection
                     searchSection
+                    dropSyncSection
                     permissionsSection
                     venueSection
                     OrganizerSwitchSection(model: model)
@@ -168,6 +170,31 @@ struct ProfileScreen: View {
             Text(Strings.profileSearchSection)
         } footer: {
             Text(Strings.profileSearchFooter)
+        }
+    }
+
+    // MARK: Drop Sync
+
+    /// The two switches of Drop Sync and the way in for a DJ with a code. Nothing when the build
+    /// has no Drop Sync (no organizer key, or an engine without it). The organizer's own screen
+    /// is under "Mod organizator".
+    @ViewBuilder
+    private var dropSyncSection: some View {
+        if let center = dropCenter, center.isAvailable {
+            Section {
+                DropSyncSettingsRows()
+                if !center.isOrganizer {
+                    Button { center.showsDJ = true } label: {
+                        Label(DropStrings.profileDJCode, systemImage: "qrcode.viewfinder")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                }
+            } header: {
+                Text(DropStrings.profileSection)
+            } footer: {
+                Text(DropStrings.settingsFooter)
+            }
         }
     }
 

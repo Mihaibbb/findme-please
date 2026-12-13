@@ -20,7 +20,7 @@ struct FriendCountBubble: View {
             .frame(width: DiscArrangement.bubbleSize, height: DiscArrangement.bubbleSize)
             .background(.regularMaterial, in: Circle())
             .overlay {
-                Circle().strokeBorder(isSelected ? Color.accentColor : (tint ?? Color.secondary).opacity(tint == nil ? 0.6 : 1), lineWidth: isSelected ? 3 : 2)
+                Circle().strokeBorder(isSelected ? BrandTheme.active.primary : (tint ?? Color.secondary).opacity(tint == nil ? 0.6 : 1), lineWidth: isSelected ? 3 : 2)
             }
             .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
             .dynamicTypeSize(...DynamicTypeSize.large)

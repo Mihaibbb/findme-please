@@ -330,7 +330,11 @@ private struct DropSyncHost: ViewModifier {
             .environment(center)
             .onAppear {
                 guard center == nil else { return }
-                let made = DropSyncCenter(finder: finder)
+                // The demo stand-in has no organizer key to read; it is allowed to show Drop Sync.
+                let made = DropSyncCenter(
+                    finder: finder,
+                    organizerKeyConfigured: Composition.organizerPublicKeyHex() != nil || finder is DemoFriendFinder
+                )
                 made.start()
                 center = made
             }

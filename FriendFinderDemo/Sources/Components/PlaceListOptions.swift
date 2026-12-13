@@ -99,8 +99,8 @@ struct PlaceFilterBar: View {
             .font(.subheadline.weight(.medium))
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .foregroundStyle(isOn ? Color.white : Color.primary)
-            .background(isOn ? Color.accentColor : Color.secondary.opacity(0.15), in: Capsule())
+            .foregroundStyle(isOn ? BrandTheme.active.onPrimary : Color.primary)
+            .background(isOn ? BrandTheme.active.primary : Color.secondary.opacity(0.15), in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Strings.placeFilterChipLabel(title, count: count))

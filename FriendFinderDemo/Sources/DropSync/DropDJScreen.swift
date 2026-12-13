@@ -126,7 +126,7 @@ struct DropDJScreen: View {
                                 .overlay(Circle().strokeBorder(.secondary, lineWidth: 1))
                                 .overlay(
                                     Circle()
-                                        .strokeBorder(Color.accentColor, lineWidth: preset == color ? 4 : 0)
+                                        .strokeBorder(BrandTheme.active.primary, lineWidth: preset == color ? 4 : 0)
                                         .padding(-5)
                                 )
                         }
@@ -223,7 +223,7 @@ struct DropDJScreen: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.ffProminent)
 
             if let feedback {
                 Text(feedback)
@@ -292,7 +292,7 @@ struct DropDJScreen: View {
                 Picker(DropStrings.validity, selection: $passHours) {
                     ForEach(Self.passHourChoices, id: \.self) { Text(DropStrings.hours($0)).tag($0) }
                 }
-                Button(DropStrings.makeCode) {
+                Button {
                     switch center.makePass(artistName: artistName, hours: passHours) {
                     case .success(let code):
                         madeCode = code
@@ -303,7 +303,10 @@ struct DropDJScreen: View {
                         passUntil = nil
                         accessFeedback = DropStrings.error(error)
                     }
+                } label: {
+                    Text(DropStrings.makeCode).frame(maxWidth: .infinity, minHeight: 44)
                 }
+                .buttonStyle(.ffProminent)
                 if let madeCode {
                     QRCodeView(text: madeCode)
                         .frame(width: 240, height: 240)
@@ -327,12 +330,18 @@ struct DropDJScreen: View {
                     Text(DropStrings.accessGranted(center.access.artistName ?? "", until: Self.time(until)))
                     Button(DropStrings.dropAccess, role: .destructive) { center.lockAccess() }
                 } else {
-                    Button(DropStrings.scanCode) { scanning = true }
+                    Button { scanning = true } label: {
+                        Text(DropStrings.scanCode).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.ffProminent)
                     TextField(DropStrings.pasteCode, text: $pastedCode)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button(DropStrings.unlock) { unlock(pastedCode) }
-                        .disabled(pastedCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button { unlock(pastedCode) } label: {
+                        Text(DropStrings.unlock).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.ffGlass)
+                    .disabled(pastedCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if let accessFeedback {
                         Text(accessFeedback).font(.footnote).foregroundStyle(.red)
                     }

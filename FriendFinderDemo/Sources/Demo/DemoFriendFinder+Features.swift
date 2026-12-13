@@ -14,6 +14,9 @@ final class DemoFeatures: @unchecked Sendable {
     var pairing = PairingPhase.idle
     var pairingRehearsal: PairingRehearsal?
     var pairingTask: Task<Void, Never>?
+    /// Drop Sync fakes (`DemoFriendFinder+DropSync.swift`): drops that have not ended, and the pass held.
+    var drops: [Drop] = []
+    var dropAccess = DropAccess()
     private var subscribers: [UUID: @Sendable () -> Void] = [:]
 
     func locked<T>(_ body: (DemoFeatures) -> T) -> T {

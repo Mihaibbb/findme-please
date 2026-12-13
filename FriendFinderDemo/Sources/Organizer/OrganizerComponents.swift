@@ -100,7 +100,7 @@ struct PlaceCategoryIcon: View {
         let size = min(scaledSize, Self.maximumSize)
         Image(systemName: category.symbolName)
             .font(.system(size: size * 0.48))
-            .foregroundStyle(.white)
+            .foregroundStyle(BrandTheme.active.onPrimary)
             .frame(width: size, height: size)
             .background(BrandTheme.active.primary.gradient, in: Circle())
             .accessibilityHidden(true)

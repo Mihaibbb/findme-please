@@ -7,6 +7,9 @@ enum DropStrings {
     static let menu = "Drop – lumini sincronizate"
     static let screenTitle = "Drop"
     static let close = "Închide"
+    /// The Profil page: the section of the two switches, and the way into the DJ screen.
+    static let profileSection = "Drop Sync"
+    static let profileDJCode = "Am un cod de DJ"
 
     // Sending
     static let nowSection = "Live"

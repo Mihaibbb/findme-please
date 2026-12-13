@@ -12,8 +12,9 @@ enum QRMode: Hashable {
 /// A two-segment switch in the manner of a payment app's "receive / pay" switch: one neutral
 /// glass track holding both labels, and a filled capsule that slides under the chosen one.
 ///
-/// Colours are fixed so the text always reads: the chosen label is white on the SOLID accent
-/// colour (4.6:1), the other label is the primary text colour on the neutral track. The capsule
+/// Colours are fixed so the text always reads: the chosen label is `onPrimary` on the SOLID brand
+/// colour (4.5:1 at least, see `BrandTheme`), the other label is the primary text colour on the
+/// neutral track. The capsule
 /// is not tinted glass on purpose: tinted glass takes on what is behind it, and a label in the
 /// accent colour over it came out blue on blue.
 /// With Reduce Motion on the capsule jumps. Each segment is at least 48 pt tall; at accessibility
@@ -40,14 +41,14 @@ struct QRPillSwitch: View {
                         .font(.headline)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        .foregroundStyle(isSelected ? BrandTheme.active.onPrimary : Color.primary)
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .padding(.horizontal, 12)
                         .background {
                             if isSelected {
                                 Capsule()
-                                    .fill(Color.accentColor)
-                                    .shadow(color: Color.accentColor.opacity(0.35), radius: 8, y: 3)
+                                    .fill(BrandTheme.active.primary)
+                                    .shadow(color: BrandTheme.active.primary.opacity(0.35), radius: 8, y: 3)
                                     .matchedGeometryEffect(id: "thumb", in: thumb)
                             }
                         }

@@ -48,7 +48,7 @@ struct PairingTimeRing: View {
                 .overlay {
                     Circle()
                         .trim(from: 0, to: left)
-                        .stroke(Color.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                        .stroke(BrandTheme.active.primary.opacity(0.6), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 }
         }

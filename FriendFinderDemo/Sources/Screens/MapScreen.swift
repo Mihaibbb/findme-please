@@ -286,9 +286,9 @@ struct MapScreen: View {
             } label: {
                 Image(systemName: "qrcode")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(BrandTheme.active.onPrimary)
                     .frame(width: 36, height: 36)
-                    .background(Color.accentColor, in: Circle())
+                    .background(BrandTheme.active.primary, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Strings.qrButtonLabel)

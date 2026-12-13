@@ -762,6 +762,9 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         for subscriber in subscribers { subscriber.yield(event) }
     }
 
+    /// Whether organizer mode is on, for the Drop Sync stand-in in another file.
+    var isOrganizerNow: Bool { current { $0.status.isOrganizer } }
+
     private func current<T>(_ read: (State) -> T) -> T {
         lock.lock()
         defer { lock.unlock() }

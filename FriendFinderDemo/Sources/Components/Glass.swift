@@ -98,10 +98,14 @@ struct FFButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let destructive = configuration.role == .destructive
         let prominent = kind == .prominent
-        let tint: Color? = prominent ? (destructive ? .red : .accentColor) : nil
+        // Prominent: a label on the SOLID brand colour (`onPrimary`: white or near-black, 4.5:1
+        // at least) or white on red. Plain: primary text on neutral glass, never brand-coloured
+        // text on glass, so no theme can leave a label below 4.5:1.
+        let tint: Color? = prominent ? (destructive ? .red : BrandTheme.active.primary) : nil
+        let label: Color = prominent ? (destructive ? .white : BrandTheme.active.onPrimary) : (destructive ? .red : .primary)
         configuration.label
             .font(.headline.weight(.bold))
-            .foregroundStyle(prominent ? Color.white : (destructive ? Color.red : Color.accentColor))
+            .foregroundStyle(label)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 22)
             .frame(minHeight: controlSize == .large ? 56 : 50)

@@ -14,6 +14,7 @@ import SwiftUI
 struct OrganizerSwitchSection: View {
     @Bindable var model: AppModel
     @State private var confirmsOff = false
+    @Environment(DropSyncCenter.self) private var dropCenter: DropSyncCenter?
 
     var body: some View {
         if model.status.announcementsAvailable {
@@ -44,6 +45,13 @@ struct OrganizerSwitchSection: View {
                         Label(Strings.organizerPanel, systemImage: "chart.bar.xaxis")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .contentShape(Rectangle())
+                    }
+                    if let dropCenter, dropCenter.isAvailable {
+                        Button { dropCenter.showsDJ = true } label: {
+                            Label(DropStrings.menu, systemImage: "sparkles")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
                     }
                 }
             } header: {

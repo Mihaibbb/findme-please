@@ -1,6 +1,6 @@
 # Ce e gata și ce a rămas
 
-Stare la 12 dec 2026. Scris pentru cine preia proiectul fără să fi văzut cum s-a ajuns aici.
+Stare la 13 dec 2026. Scris pentru cine preia proiectul fără să fi văzut cum s-a ajuns aici.
 
 Citește întâi [README.md](../README.md) pentru instalare, apoi [DECISIONS.md](DECISIONS.md): intrările 35–46 sunt cerințele cele mai noi ale proprietarului și au întâietate față de DESIGN.md.
 
@@ -38,6 +38,25 @@ Ce poți face imediat, fără să atingi codul la care se lucrează:
 - Pasul 6 e făcut, vezi secțiunea lui mai jos. Cheia API și cheia publică de organizator pentru `Local.xcconfig` nu sunt în depozit: cere-le celui care a instalat backend-ul.
 - Pasul 8: cu două iPhone-uri, testele din `TESTS_DEVICE.md` pentru M1. Cu trei, puntea: un telefon în mod avion cu Bluetooth pornit, al doilea cu semnal lângă el, al treilea departe, cu Bluetooth oprit; al treilea trebuie să-l vadă pe primul cu sursa „prin alt telefon”.
 - Scrie în `TESTS_DEVICE.md` pașii pentru internet, punte și „Vino la mine”, pe modelul celor pentru M1.
+
+## Ce s-a unit în runda de demo (pull request-urile #9–#18)
+
+Ramura de lucru a rundei e `demo/nibiru-sdk`, tăiată din `task/final`: tot ce urmează s-a unit în ea, nu în `main`. Pull request-urile colegului au fost unite cu acordul proprietarului, în forma de mai jos (nu cum au venit; motivele sunt în DECISIONS). Niciunul nu e încercat pe telefon.
+
+| Pull request | Forma în care s-a unit |
+| --- | --- |
+| #9 limita de ritm pe adresă | doar o parte: limita pe adresă urcă la 130 pe secundă (rafală 400), cu găleata pe (adresă, tag) pentru pachete; limitele din pull request (300 pe secundă, găleată pe tag singur) respinse (decizia 72) |
+| #10 pagina Program și vibrația | portat peste navigarea cu patru file: pagina Program e în fila Anunțuri; un singur ajutor pentru haptics |
+| #11 anunțuri gata făcute și compunerea schimbării de program | portat peste aceeași navigare, în „Mod organizator”; schimbarea de program e un anunț semnat (WIRE_FORMAT secțiunea 18) |
+| #12 un pachet o singură dată pe grup | unit cu reparații la backend: cheia de căutare ca text scurt, înlocuirea copiei unei punți, comparația octeților înainte de înlocuire (decizia 73) |
+| #13 Drop Sync (marcat „[necompilat]”) | revizuit și verificat pe `task/drop-sync`, apoi unit cu un merge: trei probleme majore din review reparate (cheile de conținut ale drop-urilor, rundele de ceas mărginite, prioritatea drop-urilor organizatorului), deciziile 70–78 de acolo au devenit **74–82**, secțiunea de format 14 a devenit **19** în WIRE_FORMAT, cadrele `0x31`, `0x32`, `0x33` alături de `0x13`, `0x14`, `0x15`, `0x20`, `0x30`; comutatoarele sunt în „Profil”, ecranul organizatorului sub „Mod organizator”; `DemoFriendFinder` îl simulează pe loc (decizia 85); neprobat pe telefoane (vezi DROP_SYNC.md) |
+| #14 Regie, panoul pentru Mac | merge real, neschimbat |
+| #15 tema de brand (marcat „[necompilat]”) | merge real, apoi completat: `onPrimary` pe temă (contrast WCAG), tema `.nibiru` activă, toate locurile de brand trecute prin `BrandTheme.active` (decizia 83), regula butoanelor (decizia 84); codurile hex rămân aproximative până trimite proprietarul codurile reale |
+| #16 trimitere prin Bluetooth la 6 s în repaus | **nu s-a unit**: așteaptă răspunsul proprietarului (un prieten care stă pe loc s-ar reîmprospăta de două ori mai rar, împotriva țintei „fluid” a demo-ului) |
+| #17 Regie, design nou | merge real, neschimbat |
+| #18 Regie, Liquid Glass pe fiecare control | merge real, neschimbat |
+
+Numerele de pe ramura rundei (nivelul 1, 13 dec 2026): `scripts/test.sh` 1294 de teste în 141 de suite, de două ori din scratch curat, fără avertismente de pachet; `npm test` în `backend/` 95 de teste; `swift build` în `Tools/ffnode` și `Tools/regie`, `swift test` în `Tools/regie`; build iOS fără semnare. Cele de mai sus (1186, 65) sunt numerele mai vechi ale ramurii `task/integ2`.
 
 ## Pe scurt
 

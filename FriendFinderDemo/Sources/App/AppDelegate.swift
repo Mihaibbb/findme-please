@@ -32,6 +32,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let tabFont = UIFont.systemFont(ofSize: 11, weight: .semibold)
         UITabBarItem.appearance().setTitleTextAttributes([.font: tabFont], for: .normal)
         UITabBarItem.appearance().setTitleTextAttributes([.font: tabFont], for: .selected)
+        // The root `.tint` is the brand colour; a switch keeps the system's green, so it reads as
+        // a switch in any theme (DECISIONS 83).
+        UISwitch.appearance().onTintColor = .systemGreen
         model.resumeIfInGroup()
         return true
     }

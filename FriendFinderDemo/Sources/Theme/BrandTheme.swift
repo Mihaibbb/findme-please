@@ -13,23 +13,41 @@ import SwiftUI
 // ╚══════════════════════════════════════════════════════════════════════════════════════════╝
 
 extension BrandTheme {
-    /// Tema folosită acum de aplicație.
-    static let active: BrandTheme = .standard
+    /// Tema folosită acum de aplicație. Demo-ul e modulul Nibiru din aplicația festivalului.
+    /// Tema aleasă aici trebuie să fie și în `Assets.xcassets/AccentColor` (culoarea `primary`
+    /// a ei): `.tint` de pe rădăcină acoperă ecranele, resursa acoperă ce desenează sistemul
+    /// înainte să existe vreo vedere (ecranul de lansare, extensia).
+    static let active: BrandTheme = .nibiru
 
-    /// Nibiru: nuanțe de roz. Codurile sunt aproximative: înlocuiește-le cu cele din logo.
+    // CONTRAST (WCAG 2.x, raportul de luminanță relativă; textul normal cere cel puțin 4,5:1).
+    // Eticheta de pe `primary` e `onPrimary`, nu alb pe orbește. Raporturile se recalculează
+    // la fiecare schimbare de cod hex: aceeași formulă, sRGB liniarizat.
+    //
+    //   temă           alb pe primary   negru pe primary   onPrimary
+    //   nibiru         4,50:1 (4,5008)  4,67:1             alb (4,50:1, la limită)
+    //   beachPlease    3,19:1 (nu trece) 6,57:1            negru-cald #0B0B0B (6,16:1)
+    //   standard       4,57:1           4,59:1             alb (4,57:1)
+    //
+    // Nibiru trece cu o zecime de procent: dacă proprietarul trimite alt roz, se recalculează
+    // raportul și, sub 4,5:1, `onPrimary` devine "#0B0B0B".
+
+    /// Nibiru: nuanțe de roz. Codurile sunt APROXIMATIVE (nu sunt cele din logo): înlocuiește-le
+    /// cu cele reale când le trimite proprietarul.
     static let nibiru = BrandTheme(
         name: "Nibiru",
-        primary: "#E6007E",     // butoane, comutatoare, linkuri, accentele din ecranele organizatorului
-        highlight: "#FF5CB8",   // fundalul rândului selectat, butonul de ping
-        me: "#C2006B"           // punctul „Tu” pe hartă, conul de direcție, cercul de precizie
+        primary: "#E6007E",     // butoane, linkuri, accentele din ecranele organizatorului
+        highlight: "#FF5CB8",   // fundaluri de selecție; alb pe el face doar 2,8:1, deci niciodată sub o etichetă
+        me: "#C2006B",          // punctul „Tu” pe hartă, conul de direcție, cercul de precizie
+        onPrimary: "#FFFFFF"    // alb pe primary: 4,50:1
     )
 
-    /// Beach Please: verdele din logo. Codurile sunt aproximative: înlocuiește-le cu cele din logo.
+    /// Beach Please: verdele din logo. Codurile sunt APROXIMATIVE: înlocuiește-le cu cele din logo.
     static let beachPlease = BrandTheme(
         name: "Beach Please",
         primary: "#00A651",
         highlight: "#5FD38D",
-        me: "#008A44"
+        me: "#008A44",
+        onPrimary: "#0B0B0B"    // alb pe #00A651 face doar 3,19:1; negrul cald face 6,16:1
     )
 
     /// Culorile de dinainte de teme (albastrul aplicației și turcoazul selecției).
@@ -37,7 +55,8 @@ extension BrandTheme {
         name: "Standard",
         primary: "#0073E6",
         highlight: "#30B0C7",
-        me: "#007AFF"
+        me: "#007AFF",
+        onPrimary: "#FFFFFF"    // alb pe primary: 4,57:1
     )
 }
 
@@ -47,16 +66,20 @@ extension BrandTheme {
 /// `BrandTheme.active`.
 struct BrandTheme: Sendable {
     let name: String
-    /// Buttons, toggles, links and the organizer screens' accents; also the app-wide tint.
+    /// Buttons, links, pickers and the organizer screens' accents; also the app-wide tint.
     let primary: Color
-    /// Selection backgrounds and the ping button.
+    /// The colour of a label or glyph drawn ON `primary` (a solid capsule, a round button): white
+    /// or near-black, whichever reaches 4.5:1 on it. Never put another colour on `primary`.
+    let onPrimary: Color
+    /// Selection backgrounds and previews. Never behind a label: white on it is far below 4.5:1.
     let highlight: Color
     /// My own dot, heading cone and accuracy circle on the maps.
     let me: Color
 
-    init(name: String, primary: String, highlight: String, me: String) {
+    init(name: String, primary: String, highlight: String, me: String, onPrimary: String) {
         self.name = name
         self.primary = Self.color(hex: primary)
+        self.onPrimary = Self.color(hex: onPrimary)
         self.highlight = Self.color(hex: highlight)
         self.me = Self.color(hex: me)
     }

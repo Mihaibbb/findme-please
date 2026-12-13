@@ -73,10 +73,10 @@ struct HeadingUpButton: View {
         let available = heading.degrees != nil
         Button { isOn.toggle() } label: {
             Image(systemName: "location.north.line.fill")
-                .foregroundStyle(isOn ? Color.white : Color.primary)
+                .foregroundStyle(isOn ? BrandTheme.active.onPrimary : Color.primary)
                 .frame(width: 22, height: 22)
         }
-        .buttonStyle(.ffFloatingCircle(tint: isOn ? .accentColor : nil))
+        .buttonStyle(.ffFloatingCircle(tint: isOn ? BrandTheme.active.primary : nil))
         .disabled(!available)
         .accessibilityLabel(Strings.headingUpLabel)
         .accessibilityValue(isOn ? Strings.headingUpOn : Strings.headingUpOff)
