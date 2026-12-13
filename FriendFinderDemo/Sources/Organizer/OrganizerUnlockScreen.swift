@@ -37,11 +37,11 @@ struct OrganizerUnlockScreen: View {
     private var codeSection: some View {
         Section {
             // No password content type: AutoFill must not offer to keep the code anywhere.
-            SecureField(OrganizerStrings.codePlaceholder, text: $code)
+            FFTextField(placeholder: OrganizerStrings.codePlaceholder, text: $code, icon: "key.fill", isSecure: true, focus: $fieldFocused)
+                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.go)
-                .focused($fieldFocused)
                 .onSubmit(attempt)
                 .onChange(of: code) { _, newValue in
                     if !newValue.isEmpty { isWrong = false }

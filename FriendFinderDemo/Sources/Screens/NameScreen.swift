@@ -10,8 +10,7 @@ struct NameScreen: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(Strings.nameTitle).font(.largeTitle.bold())
             Text(Strings.nameExplanation).foregroundStyle(.secondary)
-            TextField(Strings.namePlaceholder, text: $name)
-                .textFieldStyle(.roundedBorder)
+            FFTextField(placeholder: Strings.namePlaceholder, text: $name, icon: "person.fill")
                 .textContentType(.givenName)
                 .submitLabel(.continue)
                 .onSubmit(submit)
