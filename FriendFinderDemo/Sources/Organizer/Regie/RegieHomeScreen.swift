@@ -33,6 +33,7 @@ struct RegieHomeScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if section == .live, store.day != nil { RegiePlaybackBar(store: store) }
         }
+        .regieAlerts(model: model, store: store) { tool = .announcements }
         .onChange(of: section) { _, new in if new != .live { store.pause() } }
         #if DEBUG
         .onAppear {

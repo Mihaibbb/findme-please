@@ -11,6 +11,7 @@ struct RegieLiveSection: View {
     var body: some View {
         VStack(spacing: 16) {
             RegieBigNumberCard(store: store, dataset: dataset, day: day)
+            RegieAlertsCard(store: store, dataset: dataset, day: day)
             RegieHeatCard(store: store, dataset: dataset, day: day)
             RegieCurveCard(store: store, day: day)
             RegiePlacesNowCard(store: store, dataset: dataset, day: day)

@@ -913,3 +913,19 @@ Un telefon, aplicația cu datele demonstrative pornite. Verifică ce nu se vede 
 | 7 | „Ieși din coadă” | Biletul dispare; revine linia cu așteptarea; nicio notificare nouă |
 
 Testul trece dacă pașii 3, 5 și 6 trec. Nimic de aici nu a rulat încă pe un telefon. Lansare directă pentru capturi: `-FFDemoData YES -FFDemoQueue bar`.
+## Regia: alerte pe reguli (ACUM)
+
+### Testul 27 · Ce am de făcut acum
+
+Lansezi cu `-FFDemoData YES -FFOrgUnlocked YES -FFOrgShow YES -FFOrgAlertsAt 1350` (sau intri în modul organizator și muți ceasul de redare pe 22:30, ziua a doua). Tot ce e aici e simulare.
+
+| Pas | Faci | Vezi |
+| 1 | LIVE, sub numărul mare | Cardul **ACUM** cu eticheta **DEMO** și două alerte: „Aura Lounge e la 100% din maximul lui: trimite lumea la Glow LED 360 (55%)” și „Food court e la 26% din maximul lui: trimite o ofertă celor din apropiere”. Punct roșu la prima, gri la a doua |
+| 1 | LIVE, sub numărul mare | Cardul **ACUM** cu eticheta **DEMO** și două alerte: „Bar Aura e la 90%: trimite lumea la Bar Nexus (78%)” și „Food court e la 26%: trimite o ofertă celor din apropiere”. Punct portocaliu la prima, gri la a doua |
+| 2 | Apeși **Trimite anunț** | Se deschide ecranul de anunțuri cu textul de redirecționare deja scris; nu a plecat nimic. **Închide** te întoarce în Regie |
+| 3 | Apeși **Trimite ofertă** | Se deschide șablonul de ofertă cu locul și textul completate; nu a plecat nimic până nu apeși tu trimiterea |
+| 4 | Pe bara de redare apeși play și lași ceasul să ruleze | Alertele se schimbă odată cu ora; la 18:00 cardul spune „Nimic de făcut acum”; în a doua zi, la 20:30, apare „Coadă mare la Intrare principală” fără buton |
+| 5 | **UNELTE** → **Reguli** | Lista celor trei reguli cu pragurile, doar de citit; **Închide** te întoarce |
+| 6 | Iei un iPhone SE sau text mărit cu o treaptă | Nimic tăiat, butoanele de cel puțin 44 pt |
+
+Testul trece dacă pașii 1, 2, 3 și 5 trec. Ce îmi trimiți: o captură a cardului la 22:30 și una a listei de reguli.
