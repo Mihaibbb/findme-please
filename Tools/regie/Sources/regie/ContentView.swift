@@ -3,25 +3,20 @@ import AppKit
 import RegieCore
 import SwiftUI
 
-/// The whole window: the start screen, then the status strip, the "Program" section on the
-/// left and the presets, composer and sent list on the right. Sizes are large on purpose: the
-/// window is shown on a projector. The look (mesh background, glass cards, buttons) is in
-/// RegieStyle.swift.
+/// The whole window: the sidebar and the page (Shell.swift). The "Anunțuri" page is the start
+/// screen, then the status strip, the "Program" section on the left and the presets, composer and
+/// sent list on the right. Sizes are large on purpose: the window is shown on a projector. The
+/// look (mesh background, glass cards, buttons) is in RegieStyle.swift.
 struct ContentView: View {
     @ObservedObject var session: Session
+    @ObservedObject var store: AnalyticsStore
+    let initialSection: RegieSection
 
     var body: some View {
         ZStack {
             MeshBackground()
-            Group {
-                switch session.phase {
-                case .start: StartView(session: session)
-                case .running: RunningView(session: session)
-                }
-            }
-            .transition(.opacity)
+            RegieShell(session: session, store: store, initial: initialSection)
         }
-        .animation(.easeInOut(duration: 0.4), value: session.phase == .running)
         .font(.title3)
         .foregroundStyle(.white)
         .tint(Brand.accent)
@@ -53,7 +48,7 @@ private enum Eyebrow {
 
 // MARK: - Start
 
-private struct StartView: View {
+struct StartView: View {
     @ObservedObject var session: Session
     @State private var code = ""
 
@@ -106,7 +101,7 @@ private struct StartView: View {
 
 // MARK: - Running
 
-private struct RunningView: View {
+struct RunningView: View {
     @ObservedObject var session: Session
 
     var body: some View {
@@ -134,9 +129,6 @@ private struct RunningView: View {
                 .scrollIndicators(.never)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 20)
-        .padding(.top, 38)
         .overlay(alignment: .bottomTrailing) { FakeCornerControl(session: session) }
         .sheet(isPresented: $session.isFakePanelShown) { FakePanel(session: session) }
     }
@@ -147,8 +139,6 @@ private struct StatusStrip: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Wordmark()
-                .padding(.trailing, 14)
             StatusPill(label: Strings.bluetoothLabel, value: bluetoothText,
                        color: session.bluetooth == .ready ? Brand.live : Brand.warning,
                        isLive: session.bluetooth == .ready)
