@@ -54,6 +54,8 @@ struct FriendsTab: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle(Strings.tabFriends)
+            // The large title shares the bar row: no empty row under the festival strip.
+            .toolbarTitleDisplayMode(.inlineLarge)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 addPersonButton
             }

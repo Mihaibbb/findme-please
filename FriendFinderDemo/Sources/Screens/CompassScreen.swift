@@ -25,6 +25,8 @@ struct CompassScreen: View {
             .frame(maxWidth: .infinity)
             .padding()
         }
+        // The last row can be scrolled up out from under the floating tab bar.
+        .contentMargins(.bottom, 84, for: .scrollContent)
         .connectionBanner(model)
         .navigationTitle(model.friendName(friendID) ?? Strings.unnamedFriend)
         .navigationBarTitleDisplayMode(.inline)
@@ -313,6 +315,8 @@ struct PlaceCompassScreen: View {
             .frame(maxWidth: .infinity)
             .padding()
         }
+        // The last row can be scrolled up out from under the floating tab bar.
+        .contentMargins(.bottom, 84, for: .scrollContent)
         .connectionBanner(model)
         .navigationTitle(spot?.place.name ?? Strings.placesTitle)
         .navigationBarTitleDisplayMode(.inline)

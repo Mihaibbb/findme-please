@@ -62,6 +62,7 @@ struct RadarView: View {
                         placePin(spot, radius: radius, center: center)
                     }
                     friends(layout(radius: radius, center: center), radius: radius, center: center)
+                    ringLabels(radius: radius, center: center)
                     labels(radius: radius, center: center)
                     // After the discs and the names, so nothing ever hides where I am.
                     MeMarker(heading: heading)
@@ -96,6 +97,24 @@ struct RadarView: View {
 
     // MARK: Drawing
 
+    /// The distance of each ring, drawn above the markers so a pin never covers it. It sits on
+    /// the ring, a little east of south, where it rarely meets a friend.
+    private func ringLabels(radius: CGFloat, center: CGPoint) -> some View {
+        ZStack {
+            ForEach(RadarGeometry.rings(scale: scale), id: \.self) { ring in
+                Text(Strings.ringLabel(meters: ring))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+                    .background(Color(.systemBackground), in: Capsule())
+                    .position(RadarGeometry.point(distance: ring, bearing: 160, scale: scale, radius: radius, center: center).point)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
     private func dial(radius: CGFloat, center: CGPoint) -> some View {
         let rings = RadarGeometry.rings(scale: scale)
         return ZStack {
@@ -109,13 +128,6 @@ struct RadarView: View {
                     .stroke(Color.secondary.opacity(ring == scale ? 0.6 : 0.3), lineWidth: ring == scale ? 2 : 1)
                     .frame(width: r * 2, height: r * 2)
                     .position(center)
-                // The label sits on the ring, a little east of south, where it rarely meets a friend.
-                Text(Strings.ringLabel(meters: ring))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-                    .background(Color(.systemBackground), in: Capsule())
-                    .position(RadarGeometry.point(distance: ring, bearing: 160, scale: scale, radius: radius, center: center).point)
             }
             Text(Strings.northMarker)
                 .font(.headline.weight(.heavy))

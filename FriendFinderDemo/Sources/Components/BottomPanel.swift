@@ -161,6 +161,8 @@ struct BottomPanel: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            // The last row can be scrolled up out from under the floating tab bar.
+            .contentMargins(.bottom, 84, for: .scrollContent)
             .frame(height: expandedHeight)
         } else {
             collapsed(places.prefix(collapsedCount).map { place in
@@ -191,6 +193,7 @@ struct BottomPanel: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .contentMargins(.bottom, 84, for: .scrollContent)
             // The filter bar takes room above the list.
             .frame(height: max(120, expandedHeight - 90))
         } else {

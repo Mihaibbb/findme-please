@@ -169,14 +169,15 @@ private struct HostStrip: View {
             Spacer(minLength: 8)
             Label(ShellStrings.moduleName, systemImage: "mappin.and.ellipse")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ShellPalette.accent)
                 .accessibilityHidden(true)
         }
         .foregroundStyle(ShellPalette.accent)
         .padding(.horizontal, 16)
         .padding(.vertical, 2)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
+        // One solid colour on every screen (the material took the colour of what was behind it).
+        .background { ShellPalette.cardLow.ignoresSafeArea(edges: .top) }
+        .overlay(alignment: .bottom) { ShellPalette.hairline.frame(height: 1) }
     }
 }
 
