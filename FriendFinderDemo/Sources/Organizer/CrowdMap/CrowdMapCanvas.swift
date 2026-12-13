@@ -28,46 +28,46 @@ struct CrowdViewport: Equatable {
 /// The colours of the map: a near-black ground, quiet zones, a fine dust of dots.
 enum CrowdPalette {
     /// The frame of the map, and the ground a little lighter (#0E1311), like the owner's reference.
-    static let background = Color(red: 0, green: 0, blue: 0)
-    static let ground = Color(red: 0.047, green: 0.047, blue: 0.047)
-    static let beach = Color(red: 0.102, green: 0.102, blue: 0.102)
-    static let seaTop = Color(red: 0.067, green: 0.067, blue: 0.067)
-    static let seaBottom = Color(red: 0.035, green: 0.035, blue: 0.035)
-    static let path = Color(red: 0.62, green: 0.62, blue: 0.62)
-    static let bar = Color(red: 0.92, green: 0.92, blue: 0.92)
+    static let background = Color(red: 0.027, green: 0.039, blue: 0.035)
+    static let ground = Color(red: 14 / 255, green: 19 / 255, blue: 17 / 255)
+    static let beach = Color(red: 0.115, green: 0.108, blue: 0.095)
+    static let seaTop = Color(red: 0.040, green: 0.085, blue: 0.150)
+    static let seaBottom = Color(red: 0.028, green: 0.056, blue: 0.104)
+    static let path = Color(red: 0.74, green: 0.80, blue: 0.76)
+    static let bar = Color(red: 0.93, green: 0.90, blue: 0.84)
 
-    /// Crowd density as the brightness of the dust, few to many: a dim grey rising to a light
-    /// grey (never a solid white), and the pink only for the top 5 % of the dots. Each step is
+    /// Crowd density as the brightness of the dust, few to many: a dim blue-grey rising to a light
+    /// grey (never a solid white), and a warm amber only for the top 5 % of the dots. Each step is
     /// (red, green, blue, alpha); no alpha is above 0.75, so that overlapping dots read as density.
     static let dustSteps: [(r: Double, g: Double, b: Double, a: Double)] = [
-        (0.42, 0.42, 0.42, 0.50),
-        (0.50, 0.50, 0.50, 0.55),
-        (0.60, 0.60, 0.60, 0.60),
-        (0.70, 0.70, 0.70, 0.65),
-        (0.80, 0.80, 0.80, 0.68),
-        (0.88, 0.88, 0.88, 0.70),
-        (1.00, 0.627, 0.82, 0.78),
+        (0.36, 0.45, 0.62, 0.50),
+        (0.44, 0.54, 0.72, 0.55),
+        (0.54, 0.64, 0.80, 0.60),
+        (0.64, 0.72, 0.86, 0.65),
+        (0.73, 0.79, 0.89, 0.68),
+        (0.80, 0.84, 0.90, 0.70),
+        (1.00, 0.74, 0.30, 0.75),
     ]
     /// Where each grey step starts, as a share of the busiest cell (to the power 0.8). The last
-    /// step (pink) starts at the 95th percentile of the dots drawn, but never under `amberFloor`.
+    /// step (amber) starts at the 95th percentile of the dots drawn, but never under `amberFloor`.
     static let dustBreaks: [Float] = [0, 0.07, 0.15, 0.26, 0.38, 0.52]
     static let amberFloor: Float = 0.60
     /// The same steps as colours, for the legend.
     static let heat: [Color] = dustSteps.map { Color(red: $0.r, green: $0.g, blue: $0.b).opacity(min(1, $0.a + 0.2)) }
     /// The soft glow behind the dots of a busy cell.
-    static let glow = (r: 0.80, g: 0.80, b: 0.80)
+    static let glow = (r: 0.42, g: 0.55, b: 0.85)
 
     // The search.
-    static let phoneRGB = (r: 0.50, g: 0.50, b: 0.50)
-    static let phone = Color(red: 0.50, green: 0.50, blue: 0.50)
-    /// the phones that have received the request.
-    static let receivedRGB = (r: 0.88, g: 0.88, b: 0.88)
-    static let received = Color(red: 0.88, green: 0.88, blue: 0.88)
-    static let saw = Color(red: 0.70, green: 0.70, blue: 0.70)
-    static let signal = Color.white
+    static let phoneRGB = (r: 0.50, g: 0.56, b: 0.64)
+    static let phone = Color(red: 0.50, green: 0.56, blue: 0.64)
+    /// #4A86E8: the phones that have received the request.
+    static let receivedRGB = (r: 74.0 / 255, g: 134.0 / 255, b: 232.0 / 255)
+    static let received = Color(red: 74.0 / 255, green: 134.0 / 255, blue: 232.0 / 255)
+    static let saw = Color(red: 0.93, green: 0.66, blue: 0.22)
+    static let signal = Color(red: 0.30, green: 0.78, blue: 0.60)
     static let you = Color.white
-    static let friend = Color(red: 1, green: 0.627, blue: 0.82)
-    static let wave = Color(red: 1, green: 0.627, blue: 0.82)
+    static let friend = Color(red: 0.88, green: 0.33, blue: 0.60)
+    static let wave = Color(red: 0.42, green: 0.66, blue: 1)
 }
 
 /// What the dots layer shows.
@@ -424,7 +424,7 @@ struct CrowdLabelsLayer: View, Equatable {
                 label("Plajă", at: vp.screen((layout.beach[0].x + layout.beach[2].x) / 2 - 150, (layout.beach[0].y + layout.beach[2].y) / 2),
                       weight: .regular, color: .white.opacity(0.62))
                 label("Marea Neagră", at: vp.screen((layout.sea[0].x + layout.sea[2].x) / 2, (layout.sea[0].y + layout.sea[2].y) / 2),
-                      weight: .regular, color: Color.white.opacity(0.6))
+                      weight: .regular, color: Color(red: 0.62, green: 0.74, blue: 0.92).opacity(0.85))
             }
         }
         .allowsHitTesting(false)
