@@ -124,12 +124,15 @@ struct FindMeRootView: View {
     var isVisible = true
 
     var body: some View {
-        RootView(model: configuration.model)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if let onExit = configuration.onExit {
-                    HostStrip(hostName: configuration.hostName, onExit: onExit)
-                }
+        // A real stack, not a `safeAreaInset`: the tab view and its navigation bars sit at the
+        // top of the screen whatever the inset says, so the strip drew over the map's pill and
+        // the QR button. In a stack the strip owns its row and FindMe starts below it.
+        VStack(spacing: 0) {
+            if let onExit = configuration.onExit {
+                HostStrip(hostName: configuration.hostName, onExit: onExit)
             }
+            RootView(model: configuration.model)
+        }
             .onChange(of: isVisible, initial: true) { _, visible in
                 configuration.model.hostVisibilityChanged(visible)
             }
