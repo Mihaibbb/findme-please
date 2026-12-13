@@ -1,54 +1,11 @@
 import SwiftUI
 import UIKit
 
-// What leaves the phone when the person shares a card, and the two small screens around it:
-// the brand band every shared image carries, the caption that travels with it, and the sheet
-// the presale button shows while the host has not configured an offer. The person decides to
+// What leaves the phone when the person shares a card, and the small screens around it:
+// the caption that travels with the image (the image itself carries the festival's name and
+// hashtag, see `WrappedCardView`), the system share sheet, and the sheet the presale button shows
+// while the host has not configured an offer. The person decides to
 // share; nothing here sends anything by itself.
-
-/// The festival's brand as a footer band of every shared image, in the manner of a year recap:
-/// the name in white display type, the hashtag in the pink, and a small "Find Me, Please!" mark
-/// in white at 70 percent. Black with a hairline, no gradient. Type only, no logo. Drawn without
-/// a material (it is rendered by `ImageRenderer`).
-struct WrappedBrandBand: View {
-    let brand: FestivalBrand
-    let isDemo: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(brand.festivalName)
-                .font(.system(size: 34, weight: .black, design: .rounded))
-                .tracking(1)
-                .lineLimit(1)
-                .minimumScaleFactor(0.45)
-                .foregroundStyle(ShellPalette.onHero)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(brand.hashtag)
-                    .font(.system(size: 22, weight: .heavy, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .foregroundStyle(ShellPalette.accent)
-                Spacer(minLength: 6)
-                Label(ShellStrings.wrappedMark, systemImage: "mappin.and.ellipse")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .foregroundStyle(.white.opacity(0.7))
-                    .layoutPriority(1)
-            }
-            Text(isDemo ? "\(ShellStrings.wrappedMockNote) · \(ShellStrings.wrappedPrivacyShort)" : ShellStrings.wrappedPrivacyShort)
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.8))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ShellPalette.ground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(ShellPalette.hairline, lineWidth: 1))
-    }
-}
 
 enum WrappedShare {
     /// The text that goes with the image: a line about the card and the hashtag, and, for the

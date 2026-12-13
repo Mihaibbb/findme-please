@@ -44,5 +44,9 @@ FF_ORGANIZER_PUBKEY =
 // demo (Info.plist FFDemoOrganizerCode). Empty: the switch asks for the code. Set it only in
 // Local.xcconfig, never here.
 FF_DEMO_ORGANIZER_CODE =
+// The Meta app id of the host app (Info.plist FFInstagramAppID), for "Pune la story": Instagram
+// asks which app a story comes from. Empty: the bundle identifier is sent instead. A host app
+// registers its own id at developers.facebook.com and sets it here.
+FF_INSTAGRAM_APP_ID =
 
 #include? "Local.xcconfig"

@@ -25,3 +25,7 @@ FF_ORGANIZER_PUBKEY =
 // organizer code: it is compiled into the app's Info.plist, and this file is not in the
 // repository. Leave empty and the switch asks for the code.
 FF_DEMO_ORGANIZER_CODE =
+// Optional: the Meta app id of your app, so "Pune la story" tells Instagram which app the story
+// comes from (Instagram's "Sharing to Stories" asks for it). Leave empty and the bundle
+// identifier is sent instead.
+FF_INSTAGRAM_APP_ID =

@@ -26,8 +26,14 @@
 	<string>$(FF_BACKEND_URL)</string>
 	<key>FFDemoOrganizerCode</key>
 	<string>$(FF_DEMO_ORGANIZER_CODE)</string>
+	<key>FFInstagramAppID</key>
+	<string>$(FF_INSTAGRAM_APP_ID)</string>
 	<key>FFOrganizerPublicKey</key>
 	<string>$(FF_ORGANIZER_PUBKEY)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>instagram-stories</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
