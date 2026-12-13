@@ -24,6 +24,8 @@ struct Run {
     var maxStep = 0.0
     var maxInputStep = 0.0
     var maxTickStep = 0.0
+    /// The display at every 20 Hz tick (the readings' own instants included).
+    var ticks: [Double] = []
 }
 
 func run(_ series: [Sample], config: HeadingFilter.Config = .init(), tail: Double = 0) -> Run {
@@ -36,6 +38,7 @@ func run(_ series: [Sample], config: HeadingFilter.Config = .init(), tail: Doubl
     func note(_ value: Double?) {
         if let value, let previousTick { result.maxTickStep = max(result.maxTickStep, abs(value - previousTick)) }
         previousTick = value
+        if let value { result.ticks.append(value) }
     }
     for sample in series {
         filter.setPosture(sample.posture, at: time)
@@ -199,6 +202,47 @@ do {
     let result = run(turn, tail: 1)
     check("steady turn at 8 deg/s", result.maxTickStep <= 0.8 + 0.35,
           "max step between 20 Hz ticks \(f1(result.maxTickStep)) deg (rate 8 deg/s is 0.4 per tick)")
+}
+
+// 7b. A slow steady turn (3 to 6 deg/s for 20 s) is followed continuously: once the display has
+//     started it never stalls for more than a short bound, and never jumps. Readings carry the
+//     compass's +-2 deg of noise as well as without it.
+func longestStall(_ ticks: [Double]) -> (stall: Double, start: Int) {
+    // From the first tick that moved on (the dead band's lead-in at the start is not a stall).
+    guard let first = (1..<ticks.count).first(where: { abs(ticks[$0] - ticks[$0 - 1]) > 0.001 }) else { return (.infinity, 0) }
+    var longest = 0, current = 0
+    for index in first..<ticks.count {
+        if abs(ticks[index] - ticks[index - 1]) <= 0.001 { current += 1 } else { current = 0 }
+        longest = max(longest, current)
+    }
+    return (Double(longest) * 0.05, first)
+}
+do {
+    var generator = SystemRandomNumberGenerator()
+    for rate in [3.0, 4.5, 6.0] {
+        for noisy in [false, true] {
+            let turn = (0..<200).map { index -> Sample in    // 20 s of readings, one per 0.1 s
+                let jitter = noisy ? Double.random(in: -2...2, using: &generator) : 0
+                return Sample(degrees: HeadingFilter.wrap(30 + Double(index) * 0.1 * rate + jitter), accuracy: 8)
+            }
+            let result = run(turn)
+            let (stall, first) = longestStall(result.ticks)
+            // Moving, the display is at most the input rate plus the give-back (6 deg/s) plus the
+            // smoothing's overshoot of the noise per tick.
+            let bound = (rate + 6) * 0.05 + (noisy ? 0.6 : 0.1)
+            let moved = result.ticks.last! - result.ticks[first]
+            check("slow turn at \(f1(rate)) deg/s\(noisy ? ", noisy" : "")", stall <= 0.25 && result.maxTickStep <= bound && moved > rate * 15,
+                  "longest stall after it started \(f1(stall)) s (must be <= 0.25), max step between ticks \(f1(result.maxTickStep)) deg (<= \(f1(bound))), display moved \(f1(moved)) deg of \(f1(rate * 20))")
+        }
+    }
+    // When the turn stops, the dead band holds again: the display settles and stays still.
+    var samples = (0..<100).map { Sample(degrees: HeadingFilter.wrap(30 + Double($0) * 0.4), accuracy: 8) }   // 4 deg/s for 10 s
+    for _ in 0..<150 { samples.append(Sample(degrees: HeadingFilter.wrap(70 + Double.random(in: -2...2, using: &generator)), accuracy: 8)) }
+    let stopped = run(samples)
+    let late = Array(stopped.ticks.suffix(150))      // the last 7.5 s
+    let spread = (late.max() ?? 0) - (late.min() ?? 0)
+    check("turn stops, then holds", spread == 0 && abs(late.last! - 70) < 5,
+          "display spread in the last 7.5 s: \(f1(spread)) deg (must be 0), at \(f1(late.last!)) (input around 70)")
 }
 
 // 8. Angle helpers.

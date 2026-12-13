@@ -20,9 +20,12 @@ import Foundation
 ///    half turn is followed in well under half a second, while the ±2° of a steady compass is
 ///    smoothed with the full constant. A plain vector low-pass would stall at exactly 180°, where
 ///    the vector passes through zero.
-/// 3. A dead band: `display` stays put until the smoothed direction is `Config.deadBand` away from
-///    it. It then follows from where it is (no jump) and gives back the lag at
-///    `Config.catchUpRate` while the turn lasts.
+/// 3. A dead band that only holds a RESTING heading: `display` stays put until the smoothed
+///    direction is `Config.deadBand` away from it. It then follows from where it is (no jump),
+///    gives back the lag at `Config.catchUpRate`, and from then on follows the smoothed direction
+///    continuously, with no dead band, for as long as the turn lasts. The turn is over (and the dead
+///    band holds again) only when the smoothed direction has stayed within `Config.quietRange`
+///    for `Config.quietTime`: a slow steady turn of 1.5 deg/s or more never stalls once it started.
 struct HeadingFilter {
     struct Config {
         /// Nothing moves below this many degrees of change.
@@ -39,6 +42,10 @@ struct HeadingFilter {
         var frozenGrace = 5.0
         /// Degrees per second at which the dead band's lag is given back while turning.
         var catchUpRate = 6.0
+        /// A turn is over when the smoothed direction has moved less than this many degrees ...
+        var quietRange = 1.2
+        /// ... over this many seconds (hysteresis on leaving the moving state).
+        var quietTime = 0.8
         /// A phone lying face up and flat still gives a good direction (the top edge), and it is
         /// how most people hold it to follow an arrow, so by default only face down is ignored.
         /// True ignores flat too.
@@ -75,6 +82,10 @@ struct HeadingFilter {
     private var moving = false
     /// How far `display` is behind `smooth` while `moving`.
     private var lag = 0.0
+    /// The window in which a turn is judged over: when it began and the smoothed range in it.
+    private var quietStart = 0.0
+    private var quietLow = 0.0
+    private var quietHigh = 0.0
     private var lastTime: TimeInterval?
     private var badReading = false
     private var badSince: TimeInterval?
@@ -129,7 +140,7 @@ struct HeadingFilter {
             target += Self.delta(from: target, to: raw)
         }
         updateState()
-        applyDeadBand()
+        applyDeadBand(at: time)
     }
 
     /// How the phone lies now, which can change with no new reading.
@@ -160,7 +171,7 @@ struct HeadingFilter {
             let tau = config.timeConstant / (1 + abs(error) / config.fastTurn)
             smooth += error * (1 - exp(-step / tau))
         }
-        applyDeadBand(elapsed: time - last)
+        applyDeadBand(at: time, elapsed: time - last)
     }
 
     private var ignoresPosture: Bool {
@@ -185,21 +196,35 @@ struct HeadingFilter {
     }
 
     /// `display` follows `smooth` once it is a dead band away, and while a turn lasts.
-    private mutating func applyDeadBand(elapsed: TimeInterval = 0) {
+    private mutating func applyDeadBand(at time: TimeInterval, elapsed: TimeInterval = 0) {
         guard holding, let shown = display, state != .frozen else { return }
         if !moving {
             guard abs(smooth - shown) >= config.deadBand else { return }
             moving = true
             // A fast turn carries `display` along: the lag it keeps is at most the dead band.
             lag = max(-config.deadBand, min(config.deadBand, smooth - shown))
+            quietStart = time
+            quietLow = smooth
+            quietHigh = smooth
         }
         // `display` is `smooth` less the lag; the lag is given back slowly while the turn lasts, so
         // `display` never jumps.
         let give = config.catchUpRate * elapsed
         lag = lag.magnitude <= give ? 0 : lag - (lag < 0 ? -give : give)
         display = smooth - lag
-        // The turn is over when the smoothing has arrived and the lag is given back.
-        if abs(target - smooth) < 1, lag == 0 { moving = false }
+        // The turn is over when the lag is given back and the smoothed direction has been quiet for
+        // `quietTime` (judged in consecutive windows, so a slow steady turn is never "over").
+        quietLow = min(quietLow, smooth)
+        quietHigh = max(quietHigh, smooth)
+        if time - quietStart >= config.quietTime {
+            if lag == 0, quietHigh - quietLow < config.quietRange {
+                moving = false
+            } else {
+                quietStart = time
+                quietLow = smooth
+                quietHigh = smooth
+            }
+        }
     }
 
     // MARK: Angle maths
