@@ -16,6 +16,7 @@ Toate cele trei fișiere sunt în rădăcina depozitului.
 | Filmul de prezentare (MP4, 3:09, 1080p, 60 de cadre pe secundă) | `FindMePlease-film.mp4` | rădăcina depozitului |
 | Demo live al aplicației (MP4, 1:38, înregistrare din simulatorul iOS, date demonstrative, fără sunet) | `FindMePlease-live-demo.mp4` | rădăcina depozitului |
 | Istoricul conversației cu AI-ul (prompturile) | `AI_CONVERSATION.md` | rădăcina depozitului |
+| Istoricul primei discuții de idee cu Claude (claude.ai, 11 dec 2026: 15 întrebări și răspunsurile) | `AI_CONVERSATION_CLAUDE_AI.md` | rădăcina depozitului |
 
 - Prezentarea urmează aceeași ordine ca filmul.
 - `AI_CONVERSATION.md` e exportul sesiunilor de Claude Code (extensia din VS Code) în care a fost construit proiectul, pe Mac-ul echipei. Conține fiecare mesaj scris de echipă, fiecare răspuns al asistentului și câte un rând pentru fiecare unealtă folosită. Cheile, codul de organizator, adresele de e-mail și identificatorii de dispozitiv au fost scoase cu un script înainte de publicare.
