@@ -28,6 +28,7 @@ struct OrganizerDashboardScreen: View {
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    CrowdMapEntryCard(finder: model.finder)
                     OrganizerNote(text: OrganizerStrings.dashboardRule, systemImage: "eye.slash")
                     if model.status.venueAvailable {
                         stateLine

@@ -16,6 +16,8 @@ struct OrganizerSwitchSection: View {
     @State private var confirmsOff = false
     @Environment(DropSyncCenter.self) private var dropCenter: DropSyncCenter?
 
+    @State private var showsCrowdMap = false
+
     var body: some View {
         if model.status.announcementsAvailable {
             Section {
@@ -36,6 +38,15 @@ struct OrganizerSwitchSection: View {
                     Text(Strings.organizerOffMessage)
                 }
                 if model.status.isOrganizer {
+                    Button { showsCrowdMap = true } label: {
+                        Label(CrowdMapStrings.title, systemImage: "map.fill")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .crowdMapCover(isPresented: $showsCrowdMap, finder: model.finder)
+                    #if DEBUG
+                    .modifier(CrowdMapDebugOpen(shown: $showsCrowdMap))
+                    #endif
                     Button { model.showsOrganizerComposer = true } label: {
                         Label(Strings.organizerSendAnnouncement, systemImage: "megaphone.fill")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
