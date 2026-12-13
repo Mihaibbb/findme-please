@@ -552,6 +552,11 @@ final class AppModel {
 
     // MARK: Covers
 
+    /// FindMe is in front of the host app's own screens. Always true outside a host; the host's
+    /// wrapper (`FindMeRootView`) clears it while another host tab is in front, so an
+    /// announcement then gets its system banner (see `isAnnouncementBannerInFront`).
+    var isHostShowingFindMe = true
+
     /// A sheet is up over the tabs (the group code, diagnostics, the organizer screens). The
     /// consent card waits for it to close: only one sheet can be presented at a time, and a
     /// second one asked for meanwhile is dropped.
@@ -564,7 +569,7 @@ final class AppModel {
     /// a page of the Anunțuri tab, not a sheet: it is no cover and never needs to be counted here.) Then an announcement
     /// needs no system banner too.
     var isAnnouncementBannerInFront: Bool {
-        guard status.group != nil, status.announcementsAvailable, !hasCover, !showsCrowdConsent else { return false }
+        guard isHostShowingFindMe, status.group != nil, status.announcementsAvailable, !hasCover, !showsCrowdConsent else { return false }
         switch selectedTab {
         case .map: return path.isEmpty
         // The programme page shows programme changes only; any other announcement still needs
