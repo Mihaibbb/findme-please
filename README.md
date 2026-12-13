@@ -1,8 +1,25 @@
-# FindMe: găsirea prietenilor fără semnal
+# Find Me, Please!: SDK-ul care aduce oamenii la locul potrivit
 
-Aplicație iOS care îți arată pe hartă unde sunt prietenii din grupul tău, și când rețeaua mobilă e supraîncărcată. Poziția circulă criptat prin Bluetooth, din telefon în telefon, și pe internet când există semnal.
+Find Me, Please! (pe scurt FindMe) e un SDK gândit să stea în aplicația oficială a unui festival. Participanții își găsesc prietenii pe hartă și fără semnal: poziția circulă criptat prin Bluetooth, din telefon în telefon, și pe internet când există semnal. Organizatorul vede festivalul în numere, niciodată persoane: unde e aglomerat, ce oferte ajung la cei care trec pe lângă un stand, ce raport primește sponsorul. La final, fiecare participant primește un recap pe care îl pune la story.
 
-Demo pentru stațiunea-festival Nibiru. Toată logica stă într-un pachet Swift, gândit să fie mutat în aplicația lor oficială.
+În demo, aceleași ecrane apar în două teme: NIBIRU și Beach, Please!. Toată logica stă într-un pachet Swift (`FriendFinderKit`), iar aplicația e doar interfață.
+
+Echipa 5GANG: Barbu Mihai, Petreus David-Mihai, Stanciu Minola, Tudorescu Ioan-Daniel, Zotolea Mihai-Alexandru. Hackstage, București, 12–13 decembrie 2026.
+
+## Ce predăm (Hackstage)
+
+Toate cele trei fișiere sunt în rădăcina depozitului.
+
+| Ce | Fișier | Unde |
+| --- | --- | --- |
+| Prezentarea (PDF, 14 slide-uri) | `FindMePlease-presentation.pdf` | rădăcina depozitului |
+| Filmul de prezentare (MP4, 3:09, 1080p) | `FindMePlease-film.mp4` | rădăcina depozitului |
+| Istoricul conversației cu AI-ul (prompturile) | `AI_CONVERSATION.md` | rădăcina depozitului |
+
+- Prezentarea urmează aceeași ordine ca filmul.
+- `AI_CONVERSATION.md` e exportul sesiunilor de Claude Code (extensia din VS Code) în care a fost construit proiectul, pe Mac-ul echipei. Conține fiecare mesaj scris de echipă, fiecare răspuns al asistentului și câte un rând pentru fiecare unealtă folosită. Cheile, codul de organizator, adresele de e-mail și identificatorii de dispozitiv au fost scoase cu un script înainte de publicare.
+- Cifrele organizatorului din demo sunt simulate și marcate ca atare. Coada virtuală, comanda cu ridicare și alertele pe reguli rulează în aplicație ca fluxuri demonstrative, fără un sistem real de partener în spate.
+- Fotografiile de festival din recap aparțin festivalurilor și nu sunt în depozit; fără ele, cardurile folosesc un model desenat.
 
 ## Ce e în depozit
 
@@ -12,6 +29,7 @@ Demo pentru stațiunea-festival Nibiru. Toată logica stă într-un pachet Swift
 | `FriendFinderDemo/` | Aplicația SwiftUI. Folosește doar interfața publică a pachetului. |
 | `backend/` | Serverul nostru (Node, fără dependențe): releu de pachete criptate și numărare anonimă de aglomerație. |
 | `Tools/ffnode/` | Nod de test pentru Mac: rulează motorul real, ca al doilea „telefon”. |
+| `Tools/regie/` | Regie: panoul organizatorului pe Mac (hartă live, campanii, anunțuri), cu date demonstrative. |
 | `scripts/` | `test.sh` rulează testele pachetului. |
 | `docs/` | Design, plan, decizii, format pe fir, ghid de integrare, ce a rămas de făcut. |
 

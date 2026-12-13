@@ -39,6 +39,34 @@ Ce poți face imediat, fără să atingi codul la care se lucrează:
 - Pasul 8: cu două iPhone-uri, testele din `TESTS_DEVICE.md` pentru M1. Cu trei, puntea: un telefon în mod avion cu Bluetooth pornit, al doilea cu semnal lângă el, al treilea departe, cu Bluetooth oprit; al treilea trebuie să-l vadă pe primul cu sursa „prin alt telefon”.
 - Scrie în `TESTS_DEVICE.md` pașii pentru internet, punte și „Vino la mine”, pe modelul celor pentru M1.
 
+## Ce s-a unit în noaptea de 12 spre 13 dec 2026 (rundele 3a–3d)
+
+Totul e în `main` (commit `51a3863`) și instalat pe telefonul de demo la 05:51. Deciziile sunt 112–135 în [DECISIONS.md](DECISIONS.md); pașii de probă pe telefon sunt testele 26–28 din [TESTS_DEVICE.md](TESTS_DEVICE.md).
+
+| Ce | Unde în cod | Văzut rulând |
+| --- | --- | --- |
+| Două teme: NIBIRU (negru, alb, un roz) și Beach, Please! (negru, verde neon); `-FFTheme nibiru\|beachplease\|standard` | `Sources/Theme/BrandTheme.swift`, `Sources/Shell/` | pe simulator, în capturi |
+| Fonturi și roluri de text (Montserrat) | `Sources/Components/Typography.swift`, `Sources/Fonts/` | pe simulator |
+| Recap în șapte carduri, cu fotografiile festivalului, „Pune la story” (Instagram Stories) și „Alte aplicații”; cardul „Recap-ul tău e gata” pe Acasă; notificare locală | `Sources/Shell/Wrapped/`, `Sources/App/RecapNotice.swift` | cardurile, pe simulator; drumul spre Instagram și notificarea, niciodată |
+| Oferte de sponsor către cei din apropierea standului, cu eticheta „Reclamă · partener” | `Sources/Components/OfferViews.swift`, formularul organizatorului | pe simulator, cu date demonstrative |
+| Coadă virtuală („Ține-mi locul la coadă”) | `Sources/Features/Queue/` | pe simulator; simulată pe telefon, fără sistem de partener |
+| Comandă cu ridicare, cu cod | `Sources/Features/Pickup/` | pe simulator; simulată pe telefon |
+| Alerte pe reguli pentru organizator (cardul „ACUM”) | `Sources/Organizer/Regie/Alerts/` | pe simulator, cu date demonstrative |
+| Regie pe telefon pentru organizator, harta live cu puncte, Trafic, Raport sponsor | `Sources/Organizer/Regie/`, `Sources/Organizer/CrowdMap/`, `Sources/Organizer/Traffic/` | pe simulator; valul de căutare doar la capăt, nu în mișcare |
+| Cardul pentru numele punctului de întâlnire, refăcut | `Sources/Components/FFTextField.swift` și ecranul hărții | pe simulator; atingerile, niciodată |
+| Bara festivalului nu mai acoperă comenzile hărții (butonul QR) | `Sources/Shell/FindMeRootView.swift` | pe simulator, în ambele teme |
+| Regie pe Mac, șlefuită | `Tools/regie/` | construită, 33 de teste; o captură a paginii Live |
+
+Ce nu a fost văzut de nimeni și trebuie probat cu mâna pe telefon:
+
+- „Pune la story” cu Instagram instalat și fără; identificatorul `FF_INSTAGRAM_APP_ID` din `Local.xcconfig` e gol până primești unul de la Meta, iar fără el se deschide foaia de partajare a sistemului.
+- Notificările reale: recap, „e rândul tău” la coadă, „comanda e gata”.
+- Atingerile din cardul punctului de întâlnire (sugestiile, închiderea tastaturii) și butonul QR.
+- Valul de pe harta de rețea a organizatorului, în mișcare, și cât de fluent e cu 28.000 de puncte.
+- Orice pe Bluetooth între două telefoane, cu ecranele noi.
+
+Ce s-a schimbat în motor: fereastra de liniște a filtrului de direcție e 1,0 s (era 0,8 s), iar `scripts/test-heading.sh` folosește zgomot cu sămânță fixă (decizia 134). Fotografiile de festival nu sunt în depozit: stau în `Sources/Shell/Wrapped/FestivalPhotos/`, ignorat de Git; fără ele cardurile desenează un model.
+
 ## Ce s-a unit în runda de demo (pull request-urile #9–#18)
 
 Ramura de lucru a rundei e `demo/nibiru-sdk`, tăiată din `task/final`: tot ce urmează s-a unit în ea, nu în `main`. Pull request-urile colegului au fost unite cu acordul proprietarului, în forma de mai jos (nu cum au venit; motivele sunt în DECISIONS). Niciunul nu e încercat pe telefon.
