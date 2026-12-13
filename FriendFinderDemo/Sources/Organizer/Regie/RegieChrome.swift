@@ -24,7 +24,7 @@ struct RegieHeader: View {
                 Spacer(minLength: 8)
                 Button(OrganizerStrings.close, action: close)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(ShellPalette.accent)
+                    .foregroundStyle(.white)
                     .frame(minWidth: 44, minHeight: 44)
             }
             if showsNumbers {
@@ -82,6 +82,11 @@ struct RegieSectionBar: View {
                     .padding(.horizontal, 4)
             }
             .scrollIndicators(.hidden)
+            .onAppear { proxy.scrollTo(section, anchor: .center) }
+            .mask(HStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 28)
+            })
             .onChange(of: section) { _, new in withAnimation { proxy.scrollTo(new, anchor: .center) } }
         }
         .overlay(alignment: .bottom) { Rectangle().fill(ShellPalette.hairline).frame(height: 1) }
@@ -165,6 +170,7 @@ struct RegiePlaybackBar: View {
                     Text(Format.clock(day.openMinute)).font(.footnote.monospacedDigit()).foregroundStyle(ShellPalette.onHeroSecondary)
                     Slider(value: Binding(get: { store.minute }, set: { store.seek(to: $0) }), in: day.minuteRange, step: 1)
                         .tint(ShellPalette.accent)
+                        .frame(minHeight: 44)
                         .accessibilityLabel(AnalyticsStrings.timeline)
                     Text(Format.clock(day.closeMinute)).font(.footnote.monospacedDigit()).foregroundStyle(ShellPalette.onHeroSecondary)
                 }

@@ -1,9 +1,4 @@
 import SwiftUI
-#if canImport(UIKit)
-import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
 
 /// The crowd cells over the venue's outline, as on the desktop Regie (`HeatMapView`): persons per
 /// cell, never a person; a cell under ten says "sub 10" (decision 42). The colour scale is fixed
@@ -32,6 +27,7 @@ struct RegieHeatMap: View {
             drawVenue(&context, projection)
             drawCells(&context, projection)
             drawHallMarks(&context, projection)
+            // The counts come last, with a dark halo, so no outline or disc lies over a digit.
             drawCounts(&context, projection)
         }
         .aspectRatio(CGFloat(dataset.grid.columns) / CGFloat(max(dataset.grid.rows, 1)), contentMode: .fit)
@@ -74,6 +70,14 @@ struct RegieHeatMap: View {
             let center = projection.point(cell.center)
             let count = counts[index]
             if Privacy.isShown(count) {
+                let size = max(9, min(13, side * 0.3))
+                for d in [CGPoint(x: -1, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: -1), CGPoint(x: 0, y: 1)] {
+                    context.draw(
+                        Text(Format.number(count)).font(.system(size: size, weight: .bold).monospacedDigit())
+                            .foregroundColor(RegieHeatColor.labelColor(count: count, maximum: maximum) == .white ? Color.black.opacity(0.55) : Color.white.opacity(0.45)),
+                        at: CGPoint(x: center.x + d.x, y: center.y + d.y)
+                    )
+                }
                 context.draw(
                     Text(Format.number(count))
                         .font(.system(size: max(9, min(13, side * 0.3)), weight: .bold).monospacedDigit())
@@ -95,15 +99,23 @@ struct RegieHeatMap: View {
         context.fill(path(dataset.venue.outline, projection), with: .color(Color.white.opacity(0.05)))
     }
 
+    /// The centres of the cells that show a number, which the discs keep away from.
+    private func shownCenters(_ projection: RegieProjection) -> [CGPoint] {
+        let used = used
+        return dataset.grid.cells.enumerated().compactMap { index, cell in
+            used[index] && Privacy.isShown(counts[index]) ? projection.point(cell.center) : nil
+        }
+    }
+
     private func drawHallMarks(_ context: inout GraphicsContext, _ projection: RegieProjection) {
         for zone in dataset.venue.zones {
-            context.stroke(path(zone.polygon, projection), with: .color(Color.white.opacity(0.6)),
+            context.stroke(path(zone.polygon, projection), with: .color(Color.white.opacity(0.4)),
                            style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
         }
-        context.stroke(path(dataset.venue.outline, projection), with: .color(Color.white),
+        context.stroke(path(dataset.venue.outline, projection), with: .color(Color.white.opacity(0.6)),
                        style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
         for (index, zone) in dataset.venue.zones.enumerated() {
-            let corner = RegieHallMark.anchor(of: zone, projection)
+            let corner = RegieHallMark.anchor(of: zone, projection, avoiding: shownCenters(projection))
             let disc = CGRect(x: corner.x - 9, y: corner.y - 9, width: 18, height: 18)
             context.fill(Path(ellipseIn: disc), with: .color(.white))
             context.draw(
@@ -117,11 +129,21 @@ struct RegieHeatMap: View {
 enum RegieHallMark {
     /// The corner of the hall's outline nearest the edge of the map, where the cells hold the
     /// least, nudged inside the map so the disc is not cut.
-    static func anchor(of zone: VenueZone, _ projection: RegieProjection) -> CGPoint {
+    static func anchor(of zone: VenueZone, _ projection: RegieProjection, avoiding centers: [CGPoint] = []) -> CGPoint {
         let size = projection.size
+        func clamped(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: min(max(p.x, 11), size.width - 11), y: min(max(p.y, 11), size.height - 11))
+        }
+        // The corner farthest from every number; on a tie the one nearest the edge.
+        func clearance(_ p: CGPoint) -> CGFloat {
+            centers.map { hypot($0.x - p.x, $0.y - p.y) }.min() ?? .greatestFiniteMagnitude
+        }
         func edgeDistance(_ p: CGPoint) -> CGFloat { min(p.x, size.width - p.x, p.y, size.height - p.y) }
-        let corner = zone.polygon.map(projection.point).min { edgeDistance($0) < edgeDistance($1) } ?? .zero
-        return CGPoint(x: min(max(corner.x, 11), size.width - 11), y: min(max(corner.y, 11), size.height - 11))
+        let corners = zone.polygon.map { clamped(projection.point($0)) }
+        return corners.max { a, b in
+            let ca = min(clearance(a), 40), cb = min(clearance(b), 40)
+            return ca != cb ? ca < cb : edgeDistance(a) > edgeDistance(b)
+        } ?? .zero
     }
 }
 
@@ -157,9 +179,9 @@ struct RegieHeatLegend: View {
                 .strokeBorder(Color.white.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 .frame(width: 20, height: 14)
             Text(AnalyticsStrings.belowTen).font(.footnote).foregroundStyle(ShellPalette.onHeroSecondary)
-            Text(AnalyticsStrings.legendLow).font(.footnote.monospacedDigit()).foregroundStyle(ShellPalette.onHeroSecondary)
+            Spacer(minLength: 6)
             RegieHeatColor.gradient.frame(height: 10).clipShape(Capsule()).frame(minWidth: 40, maxWidth: .infinity)
-            Text(Format.number(maximum)).font(.footnote.monospacedDigit()).foregroundStyle(ShellPalette.onHeroSecondary)
+            Text("10 – \(Format.number(maximum))").font(.footnote.monospacedDigit()).foregroundStyle(ShellPalette.onHeroSecondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -199,18 +221,11 @@ struct RegieProjection {
 }
 
 /// The desktop's sequential scale in lightness (`HeatColor`): near-black grey through greys to a
-/// light grey, and only the densest step takes the theme's solid accent. Lightness only rises, so
-/// density reads without colour vision. The greys do not follow the theme.
+/// light grey, and only the densest step is the fixed pink. Lightness only rises, so
+/// density reads without colour vision. Nothing here follows the theme.
 enum RegieHeatColor {
-    private static let accent: (Double, Double, Double) = {
-        var r: CGFloat = 1, g: CGFloat = 1, b: CGFloat = 1, a: CGFloat = 1
-        #if canImport(UIKit)
-        UIColor(ShellPalette.accentFill).getRed(&r, green: &g, blue: &b, alpha: &a)
-        #elseif canImport(AppKit)
-        NSColor(ShellPalette.accentFill).usingColorSpace(.sRGB)?.getRed(&r, green: &g, blue: &b, alpha: &a)
-        #endif
-        return (Double(r), Double(g), Double(b))
-    }()
+    /// Fixed (#FFA0D1), so the peak step means the same in every theme.
+    private static let accent: (Double, Double, Double) = (1.0, 160 / 255, 209 / 255)
 
     private static var stops: [(Double, (Double, Double, Double))] {
         [
