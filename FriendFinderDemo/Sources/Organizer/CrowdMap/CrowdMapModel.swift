@@ -76,7 +76,7 @@ final class CrowdMapModel {
         let counts = zoneCounts
         let total = max(1, counts.reduce(0, +))
         return counts.enumerated()
-            .filter { Double($0.element) / Double(total) >= 0.10 }
+            .filter { Double($0.element) / Double(total) >= 0.08 }
             .sorted { $0.element > $1.element }
             .prefix(3)
             .map { CrowdHotspot(zone: $0.offset, count: $0.element) }

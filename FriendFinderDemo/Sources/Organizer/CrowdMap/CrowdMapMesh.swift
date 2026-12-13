@@ -44,6 +44,8 @@ enum CrowdMapMesh {
     static let highDegree = 6
     /// A friend counts as "seen recently" for phones within the range plus this many metres.
     static let seenMarginMetres: Float = 40
+    /// Inside a building people have moved less far in ten minutes (an assumption).
+    static let seenMarginBuildingMetres: Float = 10
     /// Share of those phones that really saw the friend.
     static let seenShare: Float = 0.45
     /// Share of the phones with a mobile signal.
@@ -90,7 +92,7 @@ enum CrowdMapMesh {
             if rng.unit() < exact - Float(n) { n += 1 }
             for _ in 0..<n {
                 if xs.count >= maxPhones { cap = true; break outer }
-                let p = CrowdField.samplePoint(cell: cell, zones: zones, ground: ground, rng: &rng)
+                guard let p = CrowdField.samplePoint(cell: cell, size: field.cellSize, zones: zones, ground: ground, rng: &rng) else { continue }
                 xs.append(p.x); ys.append(p.y)
             }
         }
@@ -98,7 +100,7 @@ enum CrowdMapMesh {
         result.x = xs; result.y = ys; result.capped = cap
 
         // Kinds: orange near the friend, a few green.
-        let seen = Float(settings.rangeMetres) + seenMarginMetres
+        let seen = Float(settings.rangeMetres) + (field.layout.isDemoLayout ? seenMarginMetres : seenMarginBuildingMetres)
         var kind = [UInt8](repeating: 0, count: count)
         for i in 2..<count {
             let dx = xs[i] - settings.friend.x, dy = ys[i] - settings.friend.y

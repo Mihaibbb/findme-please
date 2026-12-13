@@ -110,8 +110,8 @@ struct CrowdBackdropLayer: View, Equatable {
             context.stroke(ground, with: .color(.white.opacity(0.14)), lineWidth: 1)
             for hall in layout.halls where hall.count >= 3 {
                 let p = path(hall)
-                context.fill(p, with: .color(.white.opacity(0.035)))
-                context.stroke(p, with: .color(.white.opacity(0.30)), lineWidth: 1.2)
+                context.fill(p, with: .color(.white.opacity(0.07)))
+                context.stroke(p, with: .color(.white.opacity(0.45)), lineWidth: 1.3)
             }
             for line in layout.paths where line.count >= 2 {
                 var p = Path()
@@ -158,7 +158,7 @@ struct CrowdDotsLayer: View, Equatable {
     var body: some View {
         Canvas { context, size in
             let vp = viewport
-            let side = max(1.5, min(5, 1.9 * pow(vp.zoom, 0.55) * max(0.8, min(1.6, vp.baseScale * 2))))
+            let side = max(1.5, min(5, 2.3 * pow(vp.zoom, 0.55) * max(0.8, min(1.6, vp.baseScale * 2))))
             let half = side / 2
             let visible = CGRect(origin: .zero, size: size).insetBy(dx: -6, dy: -6)
             switch mode {
@@ -174,11 +174,13 @@ struct CrowdDotsLayer: View, Equatable {
                     let start = Int(field.poolStart[i]), pool = Int(field.poolStart[i + 1]) - start
                     let dots = min(pool, (Int(count) + value / 2) / value)
                     if dots == 0 { continue }
-                    let t = (Float(count) / scale).squareRoot()
-                    let bucket = min(paths.count - 1, Int(t * Float(paths.count) * 0.92))
                     for k in start..<(start + dots) {
                         let p = vp.screen(field.poolX[k], field.poolY[k])
-                        if visible.contains(p) { paths[bucket].addRect(CGRect(x: p.x - half, y: p.y - half, width: side, height: side)) }
+                        guard visible.contains(p) else { continue }
+                        let local = field.smoothCount(minute: minute, x: field.poolX[k], y: field.poolY[k])
+                        let t = (max(local, 0) / scale).squareRoot()
+                        let bucket = min(paths.count - 1, Int(t * Float(paths.count) * 0.95))
+                        paths[bucket].addRect(CGRect(x: p.x - half, y: p.y - half, width: side, height: side))
                     }
                 }
                 for (i, p) in paths.enumerated() { context.fill(p, with: .color(CrowdPalette.heat[i])) }
@@ -249,11 +251,22 @@ struct CrowdOverlayLayer: View, Equatable {
             let layout = field.layout
             let fontSize = min(15, 12 + (vp.zoom - 1) * 0.8)
 
-            func label(_ text: String, at point: CGPoint, size: CGFloat = fontSize, weight: Font.Weight = .semibold,
+            // Labels keep clear of each other: one that would overlap a placed label moves down or up.
+            var placed: [CGRect] = []
+            func label(_ text: String, at start: CGPoint, size: CGFloat = fontSize, weight: Font.Weight = .semibold,
                        color: Color = .white, pill: Bool = false) {
                 let resolved = context.resolve(Text(text).font(.system(size: size, weight: weight, design: .rounded)).foregroundStyle(color))
+                let s = resolved.measure(in: CGSize(width: 400, height: 40))
+                let pad: CGFloat = pill ? 7 : 2
+                var point = start
+                for step in [0, 1, -1, 2, -2, 3] as [CGFloat] {
+                    let candidate = CGPoint(x: start.x, y: start.y + step * (s.height + 6))
+                    let box = CGRect(x: candidate.x - s.width / 2 - pad, y: candidate.y - s.height / 2 - 3, width: s.width + 2 * pad, height: s.height + 6)
+                    point = candidate
+                    if !placed.contains(where: { $0.intersects(box) }) { break }
+                }
+                placed.append(CGRect(x: point.x - s.width / 2 - pad, y: point.y - s.height / 2 - 3, width: s.width + 2 * pad, height: s.height + 6))
                 if pill {
-                    let s = resolved.measure(in: CGSize(width: 400, height: 40))
                     let r = CGRect(x: point.x - s.width / 2 - 7, y: point.y - s.height / 2 - 3, width: s.width + 14, height: s.height + 6)
                     context.fill(Path(roundedRect: r, cornerRadius: r.height / 2), with: .color(.black.opacity(0.62)))
                     context.stroke(Path(roundedRect: r, cornerRadius: r.height / 2), with: .color(.white.opacity(0.18)), lineWidth: 1)
@@ -295,11 +308,15 @@ struct CrowdOverlayLayer: View, Equatable {
             for marker in layout.markers {
                 let p = vp.screen(marker.point)
                 context.fill(Path(ellipseIn: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7)), with: .color(.white.opacity(0.8)))
-                label(marker.name, at: CGPoint(x: p.x, y: p.y + 14), size: fontSize - 2, weight: .medium, color: .white.opacity(0.8))
+                if !marker.name.isEmpty {
+                    label(marker.name, at: CGPoint(x: p.x, y: p.y + 14), size: fontSize - 2, weight: .medium, color: .white.opacity(0.8))
+                }
             }
-            if layout.isDemoLayout {
-                label("Plajă", at: vp.screen(555, 14), size: fontSize, weight: .semibold, color: .white.opacity(0.85))
-                label("Marea Neagră", at: vp.screen(640, 395), size: fontSize, weight: .semibold, color: Color(red: 0.7, green: 0.82, blue: 1))
+            if layout.isDemoLayout, layout.beach.count == 4, layout.sea.count == 4 {
+                label("Plajă", at: vp.screen((layout.beach[0].x + layout.beach[2].x) / 2 - 150, (layout.beach[0].y + layout.beach[2].y) / 2),
+                      size: fontSize, weight: .semibold, color: .white.opacity(0.85))
+                label("Marea Neagră", at: vp.screen((layout.sea[0].x + layout.sea[2].x) / 2, (layout.sea[0].y + layout.sea[2].y) / 2),
+                      size: fontSize, weight: .semibold, color: Color(red: 0.7, green: 0.82, blue: 1))
             }
 
             guard mode == .mesh else { return }

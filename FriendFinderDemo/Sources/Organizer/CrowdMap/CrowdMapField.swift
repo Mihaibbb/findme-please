@@ -28,7 +28,8 @@ struct CrowdRandom: Sendable {
 /// The field is a DEMO: counts follow the layout's zones and their evening profiles. It is built
 /// once per layout and peak; nothing here allocates while the map is drawn.
 final class CrowdField: @unchecked Sendable {
-    static let cellSize: Float = 50
+    /// The backend's crowd cells are 50 m (`CrowdCell.sizeMeters`).
+    static let defaultCellSize: Float = 50
     /// 16:00 to 02:00, one value per simulated minute.
     static let minuteCount = 601
     static let firstHour: Float = 16
@@ -45,6 +46,8 @@ final class CrowdField: @unchecked Sendable {
 
     let layout: CrowdLayout
     let peak: Int
+    /// 50 m, except in a building smaller than three such cells (HALO): see `CrowdLayout.cellSize`.
+    let cellSize: Float
     let cells: [Cell]
     /// People per dot: shown in the legend.
     let dotValue: Int
@@ -60,6 +63,11 @@ final class CrowdField: @unchecked Sendable {
     let busiestMinute: Int
     let peakTotal: Int
     let seed: UInt64
+    /// The grid of candidate cells: cell index at [row * gridCols + col], -1 where none.
+    private let grid: [Int32]
+    private let gridCols: Int
+    private let gridRows: Int
+    private let gridOrigin: CrowdPoint
 
     static func hour(ofMinute m: Int) -> Float { firstHour + Float(m) / 60 }
 
@@ -73,7 +81,8 @@ final class CrowdField: @unchecked Sendable {
         self.layout = layout
         self.peak = peak
         self.seed = seed
-        let size = CrowdField.cellSize
+        let size = layout.cellSize
+        cellSize = size
         let lo = CrowdPoint(Float(layout.bounds.minX), Float(layout.bounds.minY))
         let hi = CrowdPoint(Float(layout.bounds.maxX), Float(layout.bounds.maxY))
         let cols = Int(((hi.x - lo.x) / size).rounded(.up)), rows = Int(((hi.y - lo.y) / size).rounded(.up))
@@ -84,6 +93,7 @@ final class CrowdField: @unchecked Sendable {
         var cellsOut: [Cell] = []
         var zoneWeights: [[Float]] = []       // [cell][zone]
         var ambient: [Float] = []
+        var gridOut = [Int32](repeating: -1, count: cols * rows)
         for r in 0..<rows {
             for c in 0..<cols {
                 let x0 = lo.x + Float(c) * size, y0 = lo.y + Float(r) * size
@@ -101,12 +111,14 @@ final class CrowdField: @unchecked Sendable {
                 var best = -1
                 var bestValue = amb * 0.05
                 for i in zones.indices where zw[i] > bestValue { best = i; bestValue = zw[i] }
+                gridOut[r * cols + c] = Int32(cellsOut.count)
                 cellsOut.append(Cell(centre: CrowdPoint(x0 + size / 2, y0 + size / 2), zone: best))
                 zoneWeights.append(zw)
                 ambient.append(amb)
             }
         }
         cells = cellsOut
+        grid = gridOut; gridCols = cols; gridRows = rows; gridOrigin = lo
         let n = cellsOut.count
 
         // Counts per cell per minute.
@@ -152,7 +164,8 @@ final class CrowdField: @unchecked Sendable {
             let need = (Int(cellMax[i]) + value - 1) / value
             var rng = CrowdRandom(seed: seed ^ UInt64(i + 1) &* 0x2545_F491_4F6C_DD1D)
             for _ in 0..<need {
-                let p = CrowdField.samplePoint(cell: cellsOut[i], zones: zones, ground: ground, rng: &rng)
+                // A cell that barely touches its zone may find no place for a dot: it draws fewer.
+                guard let p = CrowdField.samplePoint(cell: cellsOut[i], size: size, zones: zones, ground: ground, rng: &rng) else { continue }
                 xs.append(p.x); ys.append(p.y)
             }
             starts[i + 1] = Int32(xs.count)
@@ -162,23 +175,37 @@ final class CrowdField: @unchecked Sendable {
 
     /// A seeded point inside `cell`, thinned by the shape of the cell's zone so that blobs have
     /// soft ellipse edges instead of square ones.
-    static func samplePoint(cell: Cell, zones: [CrowdZone], ground: [CrowdPoint], rng: inout CrowdRandom) -> CrowdPoint {
-        let half = cellSize / 2
-        var point = cell.centre
-        for _ in 0..<10 {
+    static func samplePoint(cell: Cell, size cellSize: Float, zones: [CrowdZone], ground: [CrowdPoint], rng: inout CrowdRandom) -> CrowdPoint? {
+        for _ in 0..<24 {
             let x = cell.centre.x + (rng.unit() - 0.5) * cellSize * 1.15
             let y = cell.centre.y + (rng.unit() - 0.5) * cellSize * 1.15
-            point = CrowdPoint(x, y)
-            _ = half
             let w: Float = cell.zone >= 0
                 ? zones[cell.zone].shape.weight(x, y)
                 : (CrowdShape.contains(ground, x, y) ? 1 : 0)
-            if rng.unit() < w { return point }
+            if rng.unit() < w { return CrowdPoint(x, y) }
         }
-        return point
+        return nil
     }
 
     // MARK: Reading the counts
+
+    /// The count at a point, blended between the four nearest cell centres, so that colours
+    /// fade across cell borders instead of showing 50 m squares.
+    func smoothCount(minute: Int, x: Float, y: Float) -> Float {
+        let size = cellSize
+        let fx = (x - gridOrigin.x) / size - 0.5, fy = (y - gridOrigin.y) / size - 0.5
+        let c0 = Int(fx.rounded(.down)), r0 = Int(fy.rounded(.down))
+        let tx = fx - Float(c0), ty = fy - Float(r0)
+        let base = min(max(minute, 0), CrowdField.minuteCount - 1) * cells.count
+        var sum: Float = 0
+        for (dr, dc, w) in [(0, 0, (1 - tx) * (1 - ty)), (0, 1, tx * (1 - ty)), (1, 0, (1 - tx) * ty), (1, 1, tx * ty)] {
+            let r = r0 + dr, c = c0 + dc
+            guard r >= 0, r < gridRows, c >= 0, c < gridCols else { continue }
+            let index = Int(grid[r * gridCols + c])
+            if index >= 0 { sum += w * Float(counts[base + index]) }
+        }
+        return sum
+    }
 
     func count(minute: Int, cell: Int) -> Int32 { counts[min(max(minute, 0), CrowdField.minuteCount - 1) * cells.count + cell] }
 

@@ -1,6 +1,7 @@
 import CoreGraphics
 import FriendFinderKit
 import Foundation
+import simd
 
 extension CrowdLayout {
     /// The HALO layout, read from the venue file (outline, halls, points) and projected to metres
@@ -34,7 +35,7 @@ extension CrowdLayout {
         let outline = plan.outline.map(point)
         var lo = outline.first ?? .zero, hi = lo
         for p in outline { lo = pointwiseMin(lo, p); hi = pointwiseMax(hi, p) }
-        let margin: Float = 45
+        let margin: Float = 28
         let bounds = CGRect(x: Double(lo.x - margin), y: Double(lo.y - margin),
                             width: Double(hi.x - lo.x + 2 * margin), height: Double(hi.y - lo.y + 2 * margin))
         // Markers of the file that fall inside the drawing (the car access is far away).
@@ -45,7 +46,11 @@ extension CrowdLayout {
         }
         let capacity = plan.zones.reduce(0) { $0 + $1.capacity }
         let peak = Int((Double(capacity) * 0.85).rounded())
-        let centres = zones.map { $0.shape.centre }
+        // "Tu" and "Prieten" start at the two ends of the building, 14 m inside.
+        var far = (outline[0], outline[0], Float(0))
+        for a in outline { for b in outline where simd_distance(a, b) > far.2 { far = (a, b, simd_distance(a, b)) } }
+        let middle = outline.reduce(CrowdPoint.zero, +) / Float(outline.count)
+        func inside(_ p: CrowdPoint) -> CrowdPoint { p + simd_normalize(middle - p) * 14 }
         return CrowdLayout(
             id: plan.id, name: plan.name, pickerName: "HALO · live",
             provenance: "conturul e real (OpenStreetMap); halele sunt o estimare",
@@ -55,7 +60,7 @@ extension CrowdLayout {
                 return []
             },
             defaultPeak: peak, peakRange: peak...peak, peakIsEstimate: false,
-            defaultYou: centres.first ?? .zero, defaultFriend: centres.last ?? .zero
+            defaultYou: inside(far.0), defaultFriend: inside(far.1)
         )
     }
 }
