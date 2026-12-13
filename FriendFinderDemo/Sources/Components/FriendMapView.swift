@@ -372,6 +372,9 @@ private struct HeadingUpDriver: View {
     private static let tolerance = 2.0
     /// The shortest time between two camera updates: the length of one turn's animation.
     private static let interval: TimeInterval = 0.25
+    /// The fastest the map turns after the phone: a calm 100 degrees a second, so a swung phone
+    /// never whips the map (the heading is already filtered, `HeadingFilter`).
+    private static let maxTurnPerSecond = 100.0
 
     @State private var lastTurn = Date.distantPast
     @State private var pending: Task<Void, Never>?
@@ -401,6 +404,10 @@ private struct HeadingUpDriver: View {
         if difference > 180 { difference -= 360 }
         if difference < -180 { difference += 360 }
         guard abs(difference) >= Self.tolerance else { return }
+        // Following the phone, a turn is at most one interval's share of the calm rate; the next
+        // one (the camera's heading changes) carries on.
+        let reach = Self.maxTurnPerSecond * Self.interval
+        if isOn { difference = max(-reach, min(reach, difference)) }
         let wait = Self.interval - Date().timeIntervalSince(lastTurn)
         if wait > 0 {
             guard pending == nil else { return }
@@ -414,7 +421,8 @@ private struct HeadingUpDriver: View {
         }
         lastTurn = Date()
         withAnimation(.linear(duration: Self.interval)) {
-            apply(MapCamera(centerCoordinate: current.centerCoordinate, distance: current.distance, heading: target, pitch: current.pitch))
+            let heading = isOn ? HeadingFilter.wrap(current.heading + difference) : target
+            apply(MapCamera(centerCoordinate: current.centerCoordinate, distance: current.distance, heading: heading, pitch: current.pitch))
         }
     }
 }

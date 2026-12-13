@@ -62,7 +62,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// - `-FFDemoNeverOnline YES`: the internet is never reported, as on a phone started with none; the
 ///   app starts on the map and goes to the radar after 30 s.
 /// - `-FFDemoNoVenue YES`: no backend: no crowd layer, places or announcements.
-/// - `-FFDemoHeading none`: the phone gives no heading, as with an uncalibrated compass.
+/// - `-FFDemoHeading none`: the phone gives no heading, as with an uncalibrated compass. Without it
+///   the demo heading is the phone's real compass, or a fixed direction where there is none
+///   (the simulator); it never turns by itself.
 /// - `-FFDemoHeadingUp YES`: the map starts in heading-up mode (with `-FFDemoData YES`).
 /// - `-FFDemoNear YES`: Ana stands 6 m away, inside the GPS limit.
 /// - `-FFDemoCompass <n>`: opens the compass toward the n-th friend of the panel.

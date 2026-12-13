@@ -801,3 +801,30 @@ Regia (`Tools/regie`, vezi `Tools/regie/README.md`) e o fereastră pe Mac care t
 Testul trece dacă pașii 2, 5, 6, 7 și 8 trec. Pe B, totul trebuie să ajungă doar prin A: dacă în Regie **Telefoane legate acum** ajunge la 2, B aude Mac-ul direct; mută-l mai departe.
 
 Ce îmi trimiți: timpii de la pașii 2 și 5 (pe A și pe B), capturi ale paginii **Program** de pe B după pasul 6 și ale listei **Anunțuri** după pasul 8. Fără coduri sau chei.
+
+## Busola: rotire calmă
+
+Testul arată că tot ce se rotește cu telefonul (cadranul și săgeata din busolă, săgeata mică de pe carduri, conul de pe punctul „Tu”, harta cu „în sus = direcția telefonului”) merge pe drumul scurt, stă pe loc când telefonul stă, îngheață când busola nu e de încredere și nu sare la nord (decizia 107).
+
+### Testul 25 · Rotire calmă
+
+**Dispozitive:** 1 iPhone legat prin cablu la Mac, cu o aplicație de **depanare** (Debug) pornită din Xcode (nu din magazin), în aer liber sau lângă o fereastră (GPS), cu un prieten din grup care apare pe hartă. Un iPhone fără busolă nu poate face testul.
+
+**Demonstrația (`-FFDemoData YES`).** Direcția din demonstrație e cea reală a telefonului (pe simulator, o direcție fixă): cu telefonul nemișcat nimic nu se rotește singur. Dacă vezi cadranul, săgeata sau conul învârtindu-se cu telefonul pe masă, testul a picat.
+
+**Jurnalul.** În Xcode: **Product → Scheme → Edit Scheme… → Run → Arguments → Arguments Passed On Launch**, adaugi `-FFLogHeading` și, pe rândul următor, `YES`; rulezi aplicația (Run). Fiecare citire a busolei scrie în consola Xcode (sau în **Console.app**, telefonul ales în stânga, filtru: `category:heading`) o linie de forma:
+
+`heading raw=212.4 accuracy=10.0 shown=212.4 continuous=212.4 state=good`
+
+Doar numere: `raw` e direcția citită de iPhone (0–360), `accuracy` precizia busolei în grade (`-` dacă n-o dă), `shown` direcția filtrată (0–360), `continuous` unghiul după care se rotește ecranul (nu se întoarce la 0 la 360), `state` e `good`, `frozen` (citiri rele sau ecran în jos) sau `none`.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Deschizi busola spre un prieten (atingi prietenul pe hartă → **Busola**). Ții telefonul nemișcat 10 secunde | Săgeata și cadranul stau pe loc, nu tremură. În jurnal `raw` se schimbă cu 1–2° din când în când, `shown` rămâne **neschimbat** |
+| 2 | Te întorci încet pe loc, o tură completă spre dreapta, apoi una spre stânga, trecând prin nord (N) | Cadranul se rotește lin, fără opriri și porniri (o întoarcere lentă, de câteva grade pe secundă, nu merge în salturi), fără să se răsucească înapoi când N trece prin sus. În jurnal, la trecerea prin nord, `raw` merge 359 → 0 → 1, `continuous` merge 359 → 360 → 361 (sau invers, 1 → 0 → −1), niciodată un salt de aproape 360 |
+| 3 | Întoarce-te brusc cu 180° | Săgeata ajunge în cel mult o jumătate de secundă și nu face ocolul invers. În jurnal `continuous` crește (sau scade) cu aproape 180 în câteva linii |
+| 4 | Mișcă telefonul în opt (cum cere iOS calibrarea), apoi ține-l lângă un magnet sau un difuzor mare, 6–8 secunde | Cât timp `accuracy` e negativ sau peste 30, `state=frozen`, iar săgeata **stă** pe ultima direcție bună (nu sare la nord). După 5 secunde de citiri rele busola spune „busola nu e disponibilă” (`state=none`); când `accuracy` revine sub 25 și iOS dă direcție, săgeata revine fără salt |
+| 5 | Pune telefonul cu ecranul în jos pe masă 5 secunde, apoi ridică-l | În jurnal `state=frozen` cât e cu ecranul în jos; săgeata nu se mișcă; la ridicare revine la `good`, fără salt. Cu ecranul în sus, culcat, săgeata merge normal |
+| 6 | Pe hartă apeși butonul „în sus = direcția telefonului” (săgeata cu linie) și te întorci repede de două ori (întâi spre stânga, apoi spre dreapta, trecând prin nord) | Harta se rotește după tine, dar cel mult cam un sfert de tură pe secundă (nu se zbate) și fără răsucire de 360° la nord. Conul de pe punctul „Tu” stă aproape drept în sus, fiindcă harta se aliniază cu telefonul. Apeși din nou butonul: harta se întoarce la nord |
+
+Testul trece dacă pașii 1, 2, 4 și 6 trec. Ce îmi trimiți: 20–30 de linii de jurnal din jurul unui pas 2 prin nord și din pasul 4, și dacă vreo linie a avut `accuracy` mare cu `state=good`. Fără coordonate: jurnalul nu are.
