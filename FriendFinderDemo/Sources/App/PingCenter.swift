@@ -63,6 +63,17 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     /// Set by the model: opens the announcements list. This class is the one notification
     /// delegate of the app, so it routes the taps on announcement notifications too.
     @ObservationIgnored var openAnnouncements: () -> Void = {}
+    /// Set by the host's shell: opens the recap. A tap on the recap notification calls it; one
+    /// that arrives before the shell is up waits for it. Observed: the Profil row shows only
+    /// while there is a recap to open.
+    var openRecap: (() -> Void)? {
+        didSet {
+            guard let openRecap, recapTapWaiting else { return }
+            recapTapWaiting = false
+            openRecap()
+        }
+    }
+    @ObservationIgnored private var recapTapWaiting = false
     /// Set by the model: a tap on a seek notification tells the seeker the notice was seen.
     @ObservationIgnored var acknowledgeSeek: (FriendID) -> Void = { _ in }
 
@@ -287,7 +298,11 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     ) {
         let info = response.notification.request.content.userInfo
         let text = info[Self.friendIDKey] as? String
-        if info[AnnouncementCenter.announcementIDKey] != nil {
+        if info[RecapNotice.userInfoKey] != nil {
+            Task { @MainActor in
+                if let open = self.openRecap { open() } else { self.recapTapWaiting = true }
+            }
+        } else if info[AnnouncementCenter.announcementIDKey] != nil {
             Task { @MainActor in self.openAnnouncements() }
         } else if let text, let raw = UInt64(text, radix: 16) {
             let friend = FriendID(rawValue: raw)

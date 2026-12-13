@@ -1148,3 +1148,8 @@ Pagina de start a modului organizator (`FriendFinderDemo/Sources/Organizer/Regie
 - **UNELTE:** cele trei ecrane de dinainte, neschimbate, într-o fereastră: „Anunțuri, tipare și oferte” (compunere, tipare, oferte, schimbarea de program), „Editorul de locuri”, „Panoul serverului” (numerele serverului, Bluetooth, blocarea modului). Drop Sync a rămas unde era, în Profil, lângă comutatorul de organizator.
 - **Date:** copii ale codului din `Tools/regie/Sources/RegieCore/Analytics` și ale setului `demo-nibiru-3-zile.json` în `Organizer/Regie/Data`; `scripts/check-regie-copy.sh` verifică că nu diferă de original. `-FFOrgTab places|announcements` deschide direct ecranul vechi; `dashboard` nu mai are o filă de arătat.
 - **Limite:** doar un set de date (Nibiru, 3 zile), simulat; fără export CSV pe telefon; paginile au fost randate pe Mac, nu pe telefon.
+
+
+## ID-ul Meta pentru „Pune la story” (aplicație gazdă)
+
+Instagram cere, la `instagram-stories://share`, ID-ul Meta al aplicației care trimite (`source_application`). Aplicația gazdă îl înregistrează la developers.facebook.com și îl pune în `FF_INSTAGRAM_APP_ID` (xcconfig; ajunge în Info.plist `FFInstagramAppID`). Gol, se trimite bundle identifier-ul. Gazda își pune și pozele proprii (nume în `FestivalBrand.photos`, credit în `photoCredit`, ediția în `edition`); fără ele cărțile desenează modelul geometric.

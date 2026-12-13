@@ -1,9 +1,9 @@
 import Foundation
 
-// The five cards of the Wrapped story, computed from a `FestivalDiary`, the venue and
-// `FestivalAggregates`: the nights, the sets, the group, where the person has been (a map) and
-// the presale of next season. Pure values and functions: the texts are decided here, the
-// drawing is in `WrappedCardView`.
+// The seven cards of the recap story, computed from a `FestivalDiary`, the venue and
+// `FestivalAggregates`: the cover, the one big number, the top places, the favourite place with a
+// photo, where the person has been (a map), the group and the presale of next season. Pure values
+// and functions: the texts are decided here, the drawing is in `WrappedCardView`.
 
 /// How a card's big number is written.
 enum WrappedValueStyle: Equatable, Sendable {
@@ -31,7 +31,7 @@ struct WrappedTie: Equatable, Sendable {
 
 /// One card of the story.
 struct WrappedCard: Equatable, Sendable, Identifiable {
-    enum Kind: Int, Sendable { case nights, sets, group, map, presale }
+    enum Kind: Int, Sendable { case cover, number, top, photo, map, group, presale }
 
     let kind: Kind
     /// The small line above the big number.
@@ -50,12 +50,8 @@ struct WrappedCard: Equatable, Sendable, Identifiable {
     let shareDetail: String?
     /// A second, smaller sentence (the comparison with the festival).
     let footnote: String
-    /// Bars of the sets and place cards: name and minutes.
+    /// The ranked places of the top card (and the bars when the map has no venue): name and minutes.
     let bars: [(name: String, minutes: Int)]
-    /// Bars of the nights card: people by hour, the first hour, and the index of the peak.
-    let hourly: [Int]
-    let firstHour: Int
-    let peakIndex: Int
     /// The group card: the friends by time near, closest first.
     let ties: [WrappedTie]
     /// The map card: `nil` when the venue or the places are missing (the card shows bars then).
@@ -68,7 +64,7 @@ struct WrappedCard: Equatable, Sendable, Identifiable {
 
     static func == (lhs: WrappedCard, rhs: WrappedCard) -> Bool {
         lhs.kind == rhs.kind && lhs.value == rhs.value && lhs.title == rhs.title && lhs.detail == rhs.detail
-            && lhs.footnote == rhs.footnote && lhs.hourly == rhs.hourly && lhs.ties == rhs.ties && lhs.map == rhs.map
+            && lhs.footnote == rhs.footnote && lhs.ties == rhs.ties && lhs.map == rhs.map
             && lhs.isDemo == rhs.isDemo
     }
 }
@@ -104,44 +100,55 @@ struct WrappedStory: Equatable, Sendable {
         func card(
             _ kind: WrappedCard.Kind, kicker: String, value: Double = 0, style: WrappedValueStyle = .count,
             unit: String = "", title: String = "", detail: String = "", shareDetail: String? = nil, footnote: String = "",
-            symbol: String, bars: [(name: String, minutes: Int)] = [], hourly: [Int] = [], firstHour: Int = 0,
-            peakIndex: Int = 0, ties: [WrappedTie] = [], map: WrappedMap? = nil, isDemo: Bool
+            symbol: String, bars: [(name: String, minutes: Int)] = [],
+            ties: [WrappedTie] = [], map: WrappedMap? = nil, isDemo: Bool
         ) {
             cards.append(WrappedCard(
                 kind: kind, kicker: kicker, value: value, style: style, unit: unit, title: title, detail: detail,
-                shareDetail: shareDetail, footnote: footnote, bars: bars, hourly: hourly, firstHour: firstHour,
-                peakIndex: peakIndex, ties: ties, map: map, isDemo: isDemo, symbol: symbol
+                shareDetail: shareDetail, footnote: footnote, bars: bars,
+                ties: ties, map: map, isDemo: isDemo, symbol: symbol
             ))
         }
         let km = diary.metersWalked / 1000
 
-        // 1. The nights: how many, the time at the festival, and the festival's busiest hour.
+        let visits = diary.visits.sorted { ($0.minutes, $1.place) > ($1.minutes, $0.place) }
+        let minutes = diary.minutesAtVenue
         let nights = max(1, diary.nights)
-        let peak = aggregates.peak
-        let wasThere = peak.map { diary.hoursPresent.contains($0.hour) } ?? false
-        card(.nights, kicker: "Nopțile tale", value: Double(nights), unit: nights == 1 ? "noapte" : "nopți",
-             detail: "\(duration(diary.minutesAtVenue)) la festival și cam \(decimal(km)) km pe jos.",
-             footnote: peak.map { "Vârf la \(clock($0.hour)), \(grouped($0.people)) de persoane. \(wasThere ? "Tu erai acolo." : "Tu nu erai încă acolo.")" } ?? "",
-             symbol: "moon.stars.fill",
-             hourly: aggregates.peopleByHour, firstHour: aggregates.firstHour,
-             peakIndex: (peak?.hour ?? aggregates.firstHour) - aggregates.firstHour,
-             isDemo: true)   // the hours of the festival are the organizer's numbers, mock for now
 
-        // 2. The music: the sets and the drops.
-        let sets = diary.sets.sorted { ($0.minutes, $1.artist) > ($1.minutes, $0.artist) }
-        let dropsText = diary.drops > 0
-            ? "Ai prins \(diary.drops) \(diary.drops == 1 ? "drop" : "drop-uri")." : ""
-        if let top = sets.first {
-            card(.sets, kicker: "Ai fost la", value: Double(sets.count), unit: sets.count == 1 ? "set" : "seturi",
-                 detail: "Cel mai mult ai stat la \(top.artist), \(duration(top.minutes)).",
-                 footnote: dropsText, symbol: "music.note",
-                 bars: sets.prefix(4).map { ($0.artist, $0.minutes) }, isDemo: diaryIsDemo)
+        // 1. The cover. The edition and the photo come from the brand; the card has no figure.
+        card(.cover, kicker: ShellStrings.wrappedCoverKicker, style: .text, title: ShellStrings.wrappedCoverTitle,
+             detail: "", symbol: "sparkles", isDemo: diaryIsDemo)
+
+        // 2. The one big number: the minutes the phone spent at the festival.
+        card(.number, kicker: ShellStrings.wrappedNumberKicker, value: Double(minutes), unit: minutes == 1 ? "minut" : "de minute",
+             detail: "Ai stat \(minutes) \(minutes == 1 ? "minut" : "de minute") la festival, adică \(duration(minutes)), în \(nights) \(nights == 1 ? "noapte" : "nopți"). Cam \(decimal(km)) km pe jos.",
+             symbol: "clock.fill", isDemo: diaryIsDemo)
+
+        // 3. The top places, one to five, by the time the phone stayed.
+        card(.top, kicker: ShellStrings.wrappedTopKicker, value: Double(min(5, visits.count)), unit: "locuri",
+             title: ShellStrings.wrappedTopTitle,
+             detail: visits.first.map { "Pe primul loc: \($0.place), \(duration($0.minutes))." } ?? "Telefonul nu a notat niciun loc.",
+             symbol: "list.number", bars: visits.prefix(5).map { ($0.place, $0.minutes) }, isDemo: diaryIsDemo)
+
+        // 4. The favourite place, with a photo of the festival.
+        card(.photo, kicker: ShellStrings.wrappedPhotoKicker, style: .text, title: visits.first?.place ?? "—",
+             detail: visits.first.map { "Ai stat aici \(duration($0.minutes)), \(percent($0.minutes, of: max(1, minutes))) din timpul tău la festival." }
+                 ?? "Telefonul nu a notat niciun loc.",
+             symbol: "heart.fill", isDemo: diaryIsDemo)
+
+        // 5. Where the person has been: the map of the venue (or bars when the venue is missing).
+        if let map = WrappedMap.make(diary: diary, plan: venue), let top = map.top {
+            card(.map, kicker: "Pe unde ai fost", value: Double(map.stops.count), unit: map.stops.count == 1 ? "loc" : "locuri",
+                 detail: "Cel mai mult la \(top.name), \(duration(top.minutes)).",
+                 footnote: map.route.count > 1 ? "Numerotate în ordinea în care ai ajuns acolo." : "",
+                 symbol: "map.fill", map: map, isDemo: diaryIsDemo)
         } else {
-            card(.sets, kicker: "Ai fost la", value: 0, unit: "seturi",
-                 detail: "Telefonul nu a notat niciun set.", footnote: dropsText, symbol: "music.note", isDemo: diaryIsDemo)
+            card(.map, kicker: "Pe unde ai fost", value: Double(visits.count), unit: visits.count == 1 ? "loc" : "locuri",
+                 detail: visits.first.map { "Cel mai mult la \($0.place), \(duration($0.minutes))." } ?? "Telefonul nu a notat niciun loc.",
+                 symbol: "map.fill", bars: visits.prefix(4).map { ($0.place, $0.minutes) }, isDemo: diaryIsDemo)
         }
 
-        // 3. The group: its size and the friend the person was near most.
+        // 6. The group: its size and the friend the person was near most.
         let friends = diary.friends.sorted { ($0.minutesNear, $1.name) > ($1.minutesNear, $0.name) }
         let ties = friends.enumerated().map {
             WrappedTie(name: $1.name, initials: $1.initials, colorIndex: $1.colorIndex, minutes: $1.minutesNear, isClosest: $0 == 0)
@@ -155,20 +162,7 @@ struct WrappedStory: Equatable, Sendable {
                  ? "V-ați găsit de \(diary.meetings) ori. Grupul mediu al festivalului: \(decimal(aggregates.averageGroupSize)) persoane." : "",
              symbol: "person.3.fill", ties: Array(ties.prefix(4)), isDemo: true)   // the average group is mock
 
-        // 4. Where the person has been: the map of the venue (or bars when the venue is missing).
-        let visits = diary.visits.sorted { ($0.minutes, $1.place) > ($1.minutes, $0.place) }
-        if let map = WrappedMap.make(diary: diary, plan: venue), let top = map.top {
-            card(.map, kicker: "Pe unde ai fost", value: Double(map.stops.count), unit: map.stops.count == 1 ? "loc" : "locuri",
-                 detail: "Cel mai mult la \(top.name), \(duration(top.minutes)).",
-                 footnote: map.route.count > 1 ? "Numerotate în ordinea în care ai ajuns acolo." : "",
-                 symbol: "map.fill", map: map, isDemo: diaryIsDemo)
-        } else {
-            card(.map, kicker: "Pe unde ai fost", value: Double(visits.count), unit: visits.count == 1 ? "loc" : "locuri",
-                 detail: visits.first.map { "Cel mai mult la \($0.place), \(duration($0.minutes))." } ?? "Telefonul nu a notat niciun loc.",
-                 symbol: "map.fill", bars: visits.prefix(4).map { ($0.place, $0.minutes) }, isDemo: diaryIsDemo)
-        }
-
-        // 5. The presale of next season. The offer is the organizer's; without its URL it is a demo.
+        // 7. The presale of next season. The offer is the organizer's; without its URL it is a demo.
         card(.presale, kicker: "Sezonul următor", style: .text, title: "Biletele de anul viitor",
              detail: "Cumperi acum, înaintea tuturor. Oferta vine de la organizator.",
              symbol: "ticket.fill", isDemo: presaleIsDemo)

@@ -1,12 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// "<Festival> Wrapped": the story of the person's festival as five full-screen cards (the
-/// nights, the sets, the group, the map of where the person has been, the presale of next
-/// season), in the manner of a year-in-review story. Tap the right side for the next card and the left for the one before;
-/// hold to pause; the bars at the top show where you are; a swipe down closes. Each card can be
-/// shared as an image with the festival's brand band and a caption with its hashtag (see
-/// `WrappedShare`). All of it is computed on the phone (see `FestivalDiary`).
+/// "<Festival> Recap": the story of the person's festival as seven full-screen cards (the cover,
+/// one big number, the top places, the favourite place, the map, the group, the presale of next
+/// season), in the manner of a year-in-review story. Tap the right side for the next card and the
+/// left for the one before; hold to pause; the bars at the top show where you are; a swipe down
+/// closes. Every card has "Pune la story" (the card as an Instagram story, see `InstagramStory`)
+/// and "Alte aplicații" (the system share sheet with a caption and the hashtag). All of it is
+/// computed on the phone (see `FestivalDiary`).
 struct WrappedStoryView: View {
     let story: WrappedStory
     var brand: FestivalBrand = .active
@@ -18,6 +19,7 @@ struct WrappedStoryView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
+    @State private var storyInFlight = false
     /// Seconds the current card has been in front, while the clock runs.
     @State private var elapsed = 0.0
     @State private var isHolding = false
@@ -36,23 +38,28 @@ struct WrappedStoryView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let safe = proxy.safeAreaInsets
             ZStack {
                 if cards.indices.contains(index) {
-                    WrappedCardView(card: cards[index], position: index, count: cards.count, brand: brand)
-                        .id(index)
-                        .transition(reduceMotion ? .opacity : .asymmetric(
-                            insertion: .opacity.combined(with: .scale(scale: 0.96)),
-                            removal: .opacity
-                        ))
+                    WrappedCardView(
+                        card: cards[index], position: index, count: cards.count, brand: brand, mode: .live,
+                        topInset: safe.top + 100, bottomReserve: Self.buttonsHeight + 30 + safe.bottom
+                    )
+                    .id(index)
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.97)),
+                        removal: .opacity
+                    ))
                 }
                 Color.clear
                     .contentShape(Rectangle())
                     .gesture(pressGesture(width: proxy.size.width))
                     .accessibilityHidden(true)
-                chrome
-                if cards.indices.contains(index), cards[index].kind == .presale { presaleButton }
+                chrome(safeTop: safe.top)
+                buttons(safeBottom: safe.bottom)
             }
         }
+        .ignoresSafeArea()
         .background(Color.black)
         .task(id: ClockKey(index: index, running: isRunning)) { await runClock() }
         .sheet(item: $sharing) { item in
@@ -70,70 +77,85 @@ struct WrappedStoryView: View {
         #endif
     }
 
+    /// The height of the two buttons and the space under them, without the safe area.
+    private static let buttonsHeight: CGFloat = 54 + 6 + 38 + 12
+
+    /// The card on screen is light (the top places): the bars and the close button turn black.
+    private var chromeInk: Color { cards.indices.contains(index) && cards[index].kind == .top ? .black : .white }
+
     // MARK: Chrome
 
-    private var chrome: some View {
+    private func chrome(safeTop: CGFloat) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 4) {
                 ForEach(cards.indices, id: \.self) { bar in
-                    ProgressBar(fraction: bar < index ? 1 : (bar == index ? min(1, elapsed / Self.cardSeconds) : 0))
+                    ProgressBar(fraction: bar < index ? 1 : (bar == index ? min(1, elapsed / Self.cardSeconds) : 0), ink: chromeInk)
                 }
             }
             .accessibilityHidden(true)
             HStack(spacing: 10) {
-                Text(ShellStrings.wrappedTitle(brand.festivalName))
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
                 if isHolding {
                     Label(ShellStrings.wrappedPaused, systemImage: "pause.fill")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(chromeInk)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.white.opacity(0.22), in: Capsule())
+                        .background(chromeInk.opacity(0.18), in: Capsule())
                         .transition(.opacity)
                 }
                 Spacer()
-                Button(action: share) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 40, height: 40)
-                        .background(.white.opacity(0.14), in: Circle())
-                }
-                .accessibilityLabel(ShellStrings.wrappedShare)
-                .accessibilityHint(ShellStrings.wrappedShareHint)
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.system(size: 17, weight: .semibold))
                         .frame(width: 40, height: 40)
-                        .background(.white.opacity(0.14), in: Circle())
+                        .background(chromeInk.opacity(0.16), in: Circle())
                 }
                 .accessibilityLabel(ShellStrings.wrappedClose)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(chromeInk)
             .animation(.smooth(duration: 0.2), value: isHolding)
             Spacer()
         }
         .padding(.horizontal, 14)
-        .padding(.top, 8)
+        .padding(.top, safeTop + 8)
     }
 
-    /// The last screen's button: the organizer's presale page, or a labelled demo sheet when the
-    /// host gave no URL. It sits above the tap layer so a tap on it does not turn the page.
-    private var presaleButton: some View {
-        VStack {
+    /// On every card: the one primary button, the card as an Instagram story, and under it the
+    /// system share sheet. On the last card, a small link to the presale above them. They sit
+    /// above the tap layer so a tap on them does not turn the page.
+    private func buttons(safeBottom: CGFloat) -> some View {
+        VStack(spacing: 6) {
             Spacer()
-            Button {
-                if let presaleURL { openURL(presaleURL) } else { showsPresaleDemo = true }
-            } label: {
-                Label(ShellStrings.wrappedPresaleButton, systemImage: "ticket.fill")
+            if cards.indices.contains(index), cards[index].kind == .presale {
+                Button {
+                    if let presaleURL { openURL(presaleURL) } else { showsPresaleDemo = true }
+                } label: {
+                    Label(ShellStrings.wrappedPresaleButton, systemImage: "ticket.fill")
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.6), lineWidth: 1))
+                }
+                .accessibilityHint(ShellStrings.wrappedPresaleHint)
+                .padding(.bottom, 6)
+            }
+            Button(action: putOnStory) {
+                Text(ShellStrings.wrappedStoryButton)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.ffProminent)
-            .accessibilityHint(ShellStrings.wrappedPresaleHint)
-            .padding(.horizontal, 28)
-            .padding(.bottom, 78)
+            .disabled(storyInFlight)
+            .accessibilityLabel(ShellStrings.wrappedStoryLabel)
+            .accessibilityHint(ShellStrings.wrappedStoryHint)
+            Button(action: share) {
+                Text(ShellStrings.wrappedOthersButton)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundStyle(chromeInk)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+            }
+            .accessibilityHint(ShellStrings.wrappedOthersHint)
         }
-        .transition(.opacity)
+        .padding(.horizontal, 24)
+        .padding(.bottom, safeBottom + 12)
     }
 
     // MARK: Gestures and clock
@@ -196,18 +218,36 @@ struct WrappedStoryView: View {
 
     // MARK: Sharing
 
+    /// The system share sheet with the card's image and its caption.
     private func share() {
-        guard cards.indices.contains(index) else { return }
+        guard let item = sharedItem() else { return }
+        sharing = item
+    }
+
+    /// The card as an Instagram story. When Instagram does not open (not installed, or it
+    /// refused), the system share sheet opens with the same image and caption, so the button never
+    /// does nothing.
+    private func putOnStory() {
+        guard !storyInFlight, let item = sharedItem() else { return }
+        storyInFlight = true
+        InstagramStory.share(image: item.image) { opened in
+            storyInFlight = false
+            if !opened { sharing = item }
+        }
+    }
+
+    private func sharedItem() -> SharedCardImage? {
+        guard cards.indices.contains(index) else { return nil }
         let card = cards[index]
-        sharing = SharedCardImage(
+        return SharedCardImage(
             image: Self.render(card, position: index, count: cards.count, brand: brand),
             caption: WrappedShare.caption(for: card, brand: brand, presaleURL: presaleURL)
         )
     }
 
     /// The card as a 1080 × 1920 image: the same view as on screen (laid out at 390 pt, the width
-    /// of a phone), in its final state, with the festival's brand band, on a fixed dark appearance
-    /// so it reads the same wherever it is sent.
+    /// of a phone), in its final state, with the festival's name at the top and its hashtag above
+    /// the bottom 252 px that Instagram covers.
     @MainActor
     static func render(_ card: WrappedCard, position: Int, count: Int, brand: FestivalBrand) -> UIImage {
         let content = WrappedCardView(card: card, position: position, count: count, brand: brand, mode: .share)
@@ -248,14 +288,15 @@ struct WrappedStoryView: View {
 
 private struct ProgressBar: View {
     let fraction: Double
+    let ink: Color
 
     var body: some View {
         Capsule()
-            .fill(.white.opacity(0.3))
+            .fill(ink.opacity(0.3))
             .frame(height: 3.5)
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in
-                    Capsule().fill(.white).frame(width: proxy.size.width * fraction)
+                    Capsule().fill(ink).frame(width: proxy.size.width * fraction)
                 }
             }
             .clipShape(Capsule())

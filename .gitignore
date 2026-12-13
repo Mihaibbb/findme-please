@@ -11,3 +11,6 @@ Local.xcconfig
 .swiftpm/
 .worktrees/
 DerivedData-*/
+
+# Festival photos used for the recap cards: they belong to the festivals, never committed.
+FriendFinderDemo/Sources/Shell/Wrapped/FestivalPhotos/

@@ -76,7 +76,13 @@ struct FindMeConfiguration {
     }
 
     /// The name and hashtag as one value, for the screens that draw the brand.
-    var brand: FestivalBrand { FestivalBrand(festivalName: festivalName, shareHashtag: shareHashtag) }
+    /// The photos, edition and credit are those of the preset with this name (else of the theme's).
+    var brand: FestivalBrand {
+        var brand = [FestivalBrand.nibiru, .beachPlease].first { $0.festivalName == festivalName } ?? .active
+        brand.festivalName = festivalName
+        brand.shareHashtag = shareHashtag
+        return brand
+    }
 
     /// Takes a preset's name and hashtag (`.nibiru`, `.beachPlease`).
     mutating func use(_ brand: FestivalBrand) {

@@ -117,6 +117,24 @@ extension OrganizerModel {
         sendResult = nil
     }
 
+    /// "Ofertă sponsor": the offer form with the example of a partner's advert for the people who
+    /// pass its stand: the place "Food court" (the venue's own place when the venue file lists
+    /// one with that name, so the nearness rule and the notification apply; else the words),
+    /// 15 minutes, the text with the partner convention. The organizer can change all of it.
+    func openSponsorOffer() {
+        var draft = OfferDraft()
+        if let place = places.places.first(where: { $0.name.caseInsensitiveCompare(OrganizerOfferStrings.sponsorPlace) == .orderedSame }) {
+            draft.placeChoice = .venue(place.id)
+        } else {
+            draft.placeChoice = .custom
+            draft.customPlace = OrganizerOfferStrings.sponsorPlace
+        }
+        draft.text = OfferText.partnerPrefix + OrganizerOfferStrings.sponsorExampleText
+        draft.minutes = 15
+        offerDraft = draft
+        sendResult = nil
+    }
+
     func leaveOffer() {
         offerDraft = nil
         sendResult = nil
@@ -167,6 +185,12 @@ struct OrganizerOfferSection: View {
                     OrganizerOfferStrings.groupMinimum(draft.wrappedValue.groupMinimum),
                     value: draft.groupMinimum, in: Offer.groupMinimumRange
                 )
+            }
+            if draft.wrappedValue.text.hasPrefix(OfferText.partnerPrefix) {
+                Label(OrganizerOfferStrings.sponsorNote, systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             capNote
             Button(OrganizerOfferStrings.leaveOffer, role: .destructive) { model.leaveOffer() }

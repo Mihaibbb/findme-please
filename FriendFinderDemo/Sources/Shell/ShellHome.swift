@@ -12,6 +12,7 @@ struct ShellHomeScreen: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    recapReadyCard
                     banner
                     HStack(spacing: 12) {
                         tile(ShellStrings.homeTicketTile, value: ShellStrings.homeTicketValue, symbol: "qrcode", target: .ticket)
@@ -19,7 +20,6 @@ struct ShellHomeScreen: View {
                     }
                     tile(ShellStrings.homeLineupTile, value: ShellStrings.homeLineupValue, symbol: "music.note.list", target: .lineup)
                     findMeTile
-                    wrappedTile
                     newsSection
                 }
                 .padding(.horizontal)
@@ -54,7 +54,6 @@ struct ShellHomeScreen: View {
         }
         .frame(height: 190)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.top, 8)
         .accessibilityElement(children: .combine)
     }
 
@@ -133,33 +132,9 @@ struct ShellHomeScreen: View {
         return unread > 0 ? "\(friends) · \(ShellStrings.findMeUnread(unread))" : friends
     }
 
-    private var wrappedTile: some View {
-        Button {
-            showsWrapped = true
-        } label: {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(ShellStrings.wrappedTile).ffHeading(18, relativeTo: .title3)
-                    Text(ShellStrings.wrappedTileText)
-                        .font(.subheadline)
-                        .foregroundStyle(ShellPalette.onHeroSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Label(ShellStrings.wrappedOpen, systemImage: "play.fill")
-                        .ffHeading(12, relativeTo: .footnote)
-                        .foregroundStyle(ShellPalette.accent)
-                        .padding(.top, 2)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "sparkles")
-                    .font(.system(size: 40))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Color.white.opacity(0.6))
-            }
-            .foregroundStyle(.white)
-            .padding(16)
-            .shellCard(radius: 22)
-        }
-        .buttonStyle(.plain)
+    private var recapReadyCard: some View {
+        RecapReadyCard(brand: configuration.brand) { showsWrapped = true }
+            .padding(.top, 8)
     }
 
     // MARK: News

@@ -60,6 +60,20 @@ struct OffersSection: View {
 /// One offer: the place, the text, who it is for, and the time left, on a #1A1A1A card with a
 /// hairline: white text, the place and the hint in muted white, and at most one pink element (the
 /// group line when the group fits). A card whose place is on the map is a button that shows it there.
+/// The convention for a partner's advert, with no change to the wire format: the offer's human
+/// text starts with "Partener: ". The card then shows the tag "Reclamă · partener" and the text
+/// without the prefix. A text that does not start with it is an ordinary offer.
+enum OfferText {
+    static let partnerPrefix = "Partener: "
+
+    /// The text as shown, and whether it came from a partner.
+    static func split(_ text: String) -> (body: String, isPartner: Bool) {
+        guard text.hasPrefix(partnerPrefix) else { return (text, false) }
+        let body = String(text.dropFirst(partnerPrefix.count)).trimmingCharacters(in: .whitespaces)
+        return body.isEmpty ? (text, false) : (body, true)
+    }
+}
+
 struct OfferCard: View {
     let offer: Offer
     let placeName: String?
@@ -85,6 +99,8 @@ struct OfferCard: View {
         .onAppear(perform: onShown)
     }
 
+    private var shownText: (body: String, isPartner: Bool) { OfferText.split(offer.text) }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let placeName {
@@ -96,7 +112,15 @@ struct OfferCard: View {
                 }
                 .foregroundStyle(ShellPalette.onHeroSecondary)
             }
-            Text(offer.text)
+            if shownText.isPartner {
+                Text(OrganizerOfferStrings.partnerTag.uppercased())
+                    .font(FFFont.label())
+                    .tracking(1)
+                    .foregroundStyle(ShellPalette.onHero)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .overlay(Capsule().strokeBorder(ShellPalette.onHeroSecondary, lineWidth: 1))
+            }
+            Text(shownText.body)
                 .ffHeading(16, relativeTo: .headline, uppercase: false)
                 .foregroundStyle(ShellPalette.onHero)
                 .fixedSize(horizontal: false, vertical: true)
@@ -147,7 +171,8 @@ struct OfferCard: View {
     private var spokenLabel: String {
         var parts: [String] = []
         if let placeName { parts.append(placeName) }
-        parts.append(offer.text)
+        if shownText.isPartner { parts.append(OrganizerOfferStrings.partnerTag) }
+        parts.append(shownText.body)
         switch fit {
         case .anyone: break
         case let .fits(minimum): parts.append(Strings.offerGroupFits(minimum))

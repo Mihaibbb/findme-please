@@ -142,8 +142,9 @@ struct MockDiarySource: FestivalDiarySource {
                 .init(place: "Nexus Hall", minutes: 160),
                 .init(place: "Glow LED 360", minutes: 95),
                 .init(place: "Aura Lounge", minutes: 50),
+                .init(place: "Food court", minutes: 35),
             ],
-            route: ["Parcare", "Nexus Hall", "Glow LED 360", "Nexus Hall", "Aura Lounge"],
+            route: ["Parcare", "Nexus Hall", "Glow LED 360", "Nexus Hall", "Aura Lounge", "Food court"],
             metersWalked: 7400,
             hoursPresent: [20, 21, 22, 23, 24, 25, 26]
         )

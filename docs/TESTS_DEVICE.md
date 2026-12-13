@@ -882,3 +882,19 @@ Verifică ce nu se poate vedea din randările pe Mac: atingerile, derularea, red
 | 11 | Pe un iPhone SE sau cu text mărit cu o treaptă: repeți pașii 1 și 6 | Nimic tăiat, nimic suprapus, atingerile cad pe butoane de cel puțin 44 pt |
 
 Testul trece dacă pașii 2, 3, 4, 8 și 10 trec. Ce îmi trimiți: capturi ale paginilor LIVE și CAMPANII, și ora la care ai comparat cu Regia. Fără coduri sau chei.
+
+
+## Recap pe story Instagram (telefon cu Instagram instalat)
+
+Netestat până acum cu aplicația Instagram reală. Telefonul are Instagram, autentificat.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pornești aplicația cu `-FFRecapNotify YES`, sau în Profil atingi „Trimite notificarea de recap” (doar build de debug). Aștepți câteva secunde | Vine notificarea „Recap-ul tău <festival> e gata”. Atingerea ei deschide recap-ul |
+| 2 | Pe Acasă, sus, e cardul „Recap-ul tău e gata”; atingi „Vezi recap-ul” | Se deschid cele șapte cărți, cu poze, pe negru, alb și un accent |
+| 3 | Pe orice carte atingi „Pune la story” | Se deschide Instagram în editorul de story, cu cartea ca fundal; sus numele festivalului, jos hashtagul tipărit pe imagine |
+| 4 | Publici sau închizi story-ul și te întorci în aplicație | Recap-ul e unde l-ai lăsat |
+| 5 | Atingi „Alte aplicații” | Foaia de distribuire a sistemului, cu imaginea și legenda cu hashtag (Mesaje, salvare imagine, Instagram) |
+| 6 | Fără Instagram (sau cu schema blocată): atingi „Pune la story” | Se deschide pe loc foaia de distribuire de la pasul 5; butonul nu rămâne fără efect |
+
+Hashtagul nu se pune automat în story: Instagram nu primește legendă. Doar ce e tipărit pe imagine apare.

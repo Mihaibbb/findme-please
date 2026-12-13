@@ -22,6 +22,7 @@ struct ProfileScreen: View {
             ScrollViewReader { proxy in
                 Form {
                     nameSection
+                    recapSection
                     sharingSection
                     mapSection
                     searchSection
@@ -83,6 +84,43 @@ struct ProfileScreen: View {
         } else if trimmed != model.status.displayName {
             model.setName(trimmed)
             nameDraft = trimmed
+        }
+    }
+
+    // MARK: Recap
+
+    /// The festival's recap, in the host's shell: one row that opens it (nothing when FindMe runs
+    /// without a shell, because there is no recap to open). In debug builds a second row sends
+    /// the "recap is ready" notification a few seconds later, for a live demo.
+    @ViewBuilder
+    private var recapSection: some View {
+        if let openRecap = model.pings.openRecap {
+            Section {
+                Button(action: openRecap) {
+                    HStack {
+                        Label(ShellStrings.recapProfileRow, systemImage: "sparkles")
+                        Spacer()
+                        Text(ShellStrings.recapProfileRowDetail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                #if DEBUG
+                Button {
+                    Task { await RecapNotice.schedule(festival: FestivalBrand.active.displayName, in: 6, pings: model.pings) }
+                } label: {
+                    Label(ShellStrings.recapSendNotification, systemImage: "bell.badge")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                #endif
+            } footer: {
+                #if DEBUG
+                Text(ShellStrings.recapSendNotificationFooter)
+                #endif
+            }
         }
     }
 

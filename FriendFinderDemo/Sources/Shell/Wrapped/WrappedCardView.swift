@@ -7,276 +7,578 @@ enum WrappedMode: Equatable {
     case share
 }
 
-/// One Wrapped card. The same view draws the card on screen and the image that is shared, so
-/// what is shared is what the person saw. The shared image is 390 x 693 points rendered at 2.77x
-/// (1080 x 1920), with the festival's brand band at the bottom; it keeps clear of the top and
-/// the bottom of the frame, where a story app lays its own controls.
+/// The type of the recap: Montserrat Black for the giant numbers and words, ExtraBold for the
+/// labels on blocks, the system mono for the small meta lines. Fixed sizes (a shared image must
+/// not change with the reader's Dynamic Type); the system font at the same weight when Montserrat
+/// is not registered.
+enum WrappedType {
+    static func black(_ size: CGFloat) -> Font {
+        FFTypography.isAvailable ? .custom(FFTypography.blackName, fixedSize: size) : .system(size: size, weight: .black)
+    }
+
+    static func extraBold(_ size: CGFloat) -> Font {
+        FFTypography.isAvailable ? .custom(FFTypography.extraBoldName, fixedSize: size) : .system(size: size, weight: .heavy)
+    }
+
+    static func mono(_ size: CGFloat) -> Font { .system(size: size, weight: .medium, design: .monospaced) }
+}
+
+/// One recap card, drawn flat in the theme's colours: black, off-white, ONE accent (pink or green,
+/// always with black type on it) and a rare yellow, with geometric decoration and the festival's
+/// photo on some cards. The same view draws the card on screen and the image that is shared
+/// (1080 x 1920, a 390 x 693 pt layout at 2.77x): the festival's name is the wordmark at the top,
+/// the hashtag is printed above the bottom 252 px that Instagram covers, and nothing important
+/// sits in them. On screen the story view puts its buttons in the bottom zone.
 struct WrappedCardView: View {
     let card: WrappedCard
     let position: Int
     let count: Int
     var brand: FestivalBrand = .active
     var mode: WrappedMode = .live
+    /// Where the card's content starts, from the top of the card (it reserves the wordmark above).
+    var topInset: CGFloat = Self.shareTopInset
+    /// The height kept free at the bottom: the hashtag line when shared, the buttons on screen.
+    var bottomReserve: CGFloat = Self.shareBottomReserve
+    /// Draw the live card in its final state at once (previews and screenshots; Reduce Motion does it too).
+    var settled = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// 0 while nothing is shown; one more for each line that has appeared.
+    /// 0 while nothing is shown; one more for each group of lines that has appeared.
     @State private var step = 0
-    /// The number as it counts up toward `card.value`.
     @State private var shown = 0.0
-    @State private var popped = false
     @State private var barsGrown = false
     @State private var chartStart = Date.distantFuture
 
-    private var isStatic: Bool { mode == .share || reduceMotion }
+    /// The shared layout: the wordmark at 64 pt, content from 100 pt, and the bottom 252 px of
+    /// the 1920 (91 pt) plus the hashtag line (57 pt) kept for the footer.
+    static let shareTopInset: CGFloat = 100
+    static let shareBottomReserve: CGFloat = 148
+
+    private var isShare: Bool { mode == .share }
+    private var isStatic: Bool { isShare || reduceMotion || settled }
     private func revealed(_ n: Int) -> Bool { isStatic || step >= n }
     private var shownValue: Double { isStatic ? card.value : shown }
-    private var highlight: Color { ShellPalette.wrappedHighlight[position % ShellPalette.wrappedHighlight.count] }
-    private var isShare: Bool { mode == .share }
-    /// The sentence under the number: the shared image never carries a friend's name.
     private var detailText: String { isShare ? (card.shareDetail ?? card.detail) : card.detail }
 
-    var body: some View {
-        ZStack {
-            WrappedBackground()
-            VStack(alignment: .leading, spacing: isShare ? 12 : 14) {
-                Spacer(minLength: isShare ? 48 : 96)
-                if isShare {
-                    Label(card.kicker, systemImage: card.symbol)
-                        .font(.system(size: 19, weight: .medium, design: .monospaced)).tracking(1.9).textCase(.uppercase)
-                        .foregroundStyle(ShellPalette.onHero)
-                        .labelStyle(KickerLabelStyle(color: ShellPalette.onHero))
-                } else {
-                    symbol
-                    Text(card.kicker)
-                        .font(.system(size: 19, weight: .medium, design: .monospaced)).tracking(1.9).textCase(.uppercase)
-                        .foregroundStyle(ShellPalette.onHeroSecondary)
-                        .modifier(Appear(shown: revealed(1), offset: 14))
-                }
-                bigValue
-                    .modifier(Appear(shown: revealed(2), offset: 22))
-                if !detailText.isEmpty {
-                    Text(detailText)
-                        .font(.system(size: isShare ? 20 : 21, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .modifier(Appear(shown: revealed(3), offset: 16))
-                }
-                extras
-                    .modifier(Appear(shown: revealed(4), offset: 18))
-                    .layoutPriority(card.kind == .map ? 1 : 0)
-                if !card.footnote.isEmpty && !(isShare && (card.kind == .group || card.kind == .map)) {
-                    Text(card.footnote)
-                        .font(.system(size: isShare ? 16 : 17, weight: .medium, design: .rounded))
-                        .foregroundStyle(ShellPalette.onHeroSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .modifier(Appear(shown: revealed(5), offset: 12))
-                }
-                Spacer(minLength: isShare ? 6 : 12)
-                if isShare {
-                    WrappedBrandBand(brand: brand, isDemo: card.isDemo)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    footer
-                }
-            }
-            .padding(.horizontal, 28)
-            .padding(.bottom, isShare ? Self.shareBottomInset : 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    // The theme, as the card reads it.
+    private var accent: Color { ShellPalette.accentFill }
+    private var onAccent: Color { ShellPalette.onAccent }
+    private var isLight: Bool { card.kind == .top }
+    private var ground: Color { isLight ? ShellPalette.paper : ShellPalette.ground }
+    private var ink: Color { isLight ? Color.black : ShellPalette.onHero }
+    private var inkSecondary: Color { isLight ? Color.black.opacity(0.62) : ShellPalette.onHeroSecondary }
+    private var photoName: String {
+        switch card.kind {
+        case .cover: brand.photos.cover
+        case .number: brand.photos.number
+        case .photo: brand.photos.place
+        case .group: brand.photos.group
+        case .presale: brand.photos.presale
+        default: ""
         }
-        .environment(\.colorScheme, .dark)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            let u = size.width / 390
+            ZStack(alignment: .topLeading) {
+                ground
+                content(size: size, u: u)
+                    .padding(.top, topInset)
+                    .padding(.bottom, bottomReserve)
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                wordmark(u: u)
+                    .position(x: size.width / 2, y: topInset - 36 * u)
+                footer(u: u)
+                    .frame(width: size.width, height: size.height, alignment: .bottomLeading)
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+        }
+        .environment(\.colorScheme, isLight ? .light : .dark)
         .task { await play() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
 
-    // MARK: Parts
+    // MARK: Furniture
 
-    /// Instagram keeps its own controls in the bottom 252 px of a 1920 px story; the brand band
-    /// sits above that: 252 px at the 390 pt layout (1080 px) is 91 pt.
-    static let shareBottomInset: CGFloat = 91
+    /// The festival's name where the reference has its mark: centred at the top of every card.
+    private func wordmark(u: CGFloat) -> some View {
+        Text(brand.festivalName.uppercased())
+            .font(WrappedType.black(21 * u))
+            .tracking(3 * u)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .foregroundStyle(card.kind == .cover ? ShellPalette.onHero : ink)
+            .padding(.horizontal, 8 * u)
+            .padding(.vertical, 3 * u)
+            .background(card.kind == .cover ? Color.black : Color.clear)
+            .frame(maxWidth: 300 * u)
+    }
 
-    /// ONE accent element per card, and it is the data (a bar, the chart's peak, the route), so the
-    /// symbol is white.
+    /// The honest demo line on screen and in the image; in the image also the hashtag, so it
+    /// travels with a story that cannot carry a caption.
     @ViewBuilder
-    private var symbol: some View {
-        let image = Image(systemName: card.symbol)
-            .font(.system(size: 60, weight: .semibold))
-            .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(ShellPalette.onHero)
-        if isStatic {
-            image
-        } else {
-            image.keyframeAnimator(initialValue: Pop(), trigger: popped) { content, value in
-                content
-                    .scaleEffect(value.scale)
-                    .rotationEffect(.degrees(value.rotation))
-                    .opacity(value.opacity)
-            } keyframes: { _ in
-                KeyframeTrack(\.scale) { SpringKeyframe(1, duration: 0.7, spring: .bouncy(duration: 0.7, extraBounce: 0.25)) }
-                KeyframeTrack(\.rotation) { SpringKeyframe(0, duration: 0.8, spring: .bouncy(duration: 0.8, extraBounce: 0.2)) }
-                KeyframeTrack(\.opacity) { LinearKeyframe(1, duration: 0.25) }
+    private func footer(u: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 4 * u) {
+            Spacer(minLength: 0)
+            if card.isDemo {
+                Text(ShellStrings.wrappedMockNote.uppercased())
+                    .font(WrappedType.mono(10 * u))
+                    .tracking(1.2 * u)
+                    .foregroundStyle(inkSecondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
-        }
-    }
-
-    @ViewBuilder
-    private var bigValue: some View {
-        bigValueContent.foregroundStyle(ShellPalette.onHero)
-    }
-
-    @ViewBuilder
-    private var bigValueContent: some View {
-        switch card.style {
-        case .text:
-            Text(card.title)
-                .font(FFFont.display(isShare ? 40 : 42)).tracking(-1.2).textCase(.uppercase).minimumScaleFactor(0.6)
-                .minimumScaleFactor(0.6)
-                .fixedSize(horizontal: false, vertical: true)
-        default:
-            VStack(alignment: .leading, spacing: 4) {
-                if !card.title.isEmpty {
-                    Text(card.title)
-                        .font(FFFont.display(34)).tracking(-1).textCase(.uppercase).minimumScaleFactor(0.6)
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(2)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(WrappedStory.text(shownValue, style: card.style))
-                        .font(FFFont.numeric(card.title.isEmpty ? (isShare ? 64 : 80) : (isShare ? 48 : 52)))
-                        .monospacedDigit()
-                        .contentTransition(.numericText(value: shownValue))
+            if isShare {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(brand.hashtag)
+                        .font(WrappedType.black(24 * u))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
-                    if !card.unit.isEmpty {
-                        Text(card.unit)
-                            .font(FFFont.heading(24))
-                            .foregroundStyle(ShellPalette.onHero)
-                    }
+                        .foregroundStyle(isLight ? Color.black : accent)
+                    Spacer(minLength: 8 * u)
+                    Text(ShellStrings.wrappedMark.uppercased())
+                        .font(WrappedType.mono(10 * u))
+                        .tracking(1 * u)
+                        .lineLimit(1)
+                        .foregroundStyle(inkSecondary)
                 }
             }
         }
+        .padding(.horizontal, 24 * u)
+        .padding(.bottom, isShare ? 91 * u + 6 * u : bottomReserve - 18 * u)
+        .frame(height: isShare ? bottomReserve + 10 * u : bottomReserve, alignment: .bottom)
+        .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
+    // MARK: Cards
+
     @ViewBuilder
-    private var extras: some View {
+    private func content(size: CGSize, u: CGFloat) -> some View {
         switch card.kind {
-        case .nights: peakChart
-        case .sets: placeBars
-        case .group: groupRows
-        case .map: mapExtras
-        case .presale: if !isShare { Color.clear.frame(height: 72) }
+        case .cover: cover(size: size, u: u)
+        case .number: number(size: size, u: u)
+        case .top: top(size: size, u: u)
+        case .photo: photoCard(size: size, u: u)
+        case .map: mapCard(size: size, u: u)
+        case .group: groupCard(size: size, u: u)
+        case .presale: presale(size: size, u: u)
         }
     }
 
-    private var placeBars: some View {
-        let shownBars = Array(card.bars.prefix(isShare ? 3 : 4))
-        let top = Double(shownBars.map(\.minutes).max() ?? 1)
-        return VStack(alignment: .leading, spacing: isShare ? 8 : 10) {
-            ForEach(Array(shownBars.enumerated()), id: \.offset) { index, bar in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(bar.name).font(.system(size: 17, weight: .semibold, design: .rounded))
-                        Spacer()
-                        Text(WrappedStory.duration(bar.minutes))
-                            .font(.system(size: 17, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                    }
-                    BarFill(fraction: Double(bar.minutes) / top, color: index == 0 ? highlight : ShellPalette.onHeroSecondary, grown: isStatic || barsGrown, delay: Double(index) * 0.12)
+    /// The photo, filling `size`, or the card's pattern when the file is not there. The credit
+    /// sits in a corner as a small mono line on a black chip.
+    private func photoBlock(width: CGFloat, height: CGFloat, u: CGFloat, credit: Bool = true) -> some View {
+        ZStack(alignment: .bottomTrailing) {
+            if let image = FestivalPhoto.image(named: photoName) {
+                image
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: width, height: height)
+                    .clipped()
+                if credit && !brand.photoCredit.isEmpty {
+                    Text(brand.photoCredit.uppercased())
+                        .font(WrappedType.mono(9 * u))
+                        .tracking(0.8 * u)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6 * u).padding(.vertical, 3 * u)
+                        .background(Color.black)
+                        .padding(8 * u)
                 }
-            }
-        }
-        .foregroundStyle(.white)
-    }
-
-    /// The friends by time near, closest first: the friend's disc (initials on the colour the app
-    /// shows) and a bar. The discs pop in one after the other with the bars.
-    private var groupRows: some View {
-        let ties = Array(card.ties.prefix(isShare ? 3 : 4))
-        let top = Double(max(1, ties.map(\.minutes).max() ?? 1))
-        let discSize: CGFloat = isShare ? 34 : 38
-        return VStack(alignment: .leading, spacing: isShare ? 8 : 10) {
-            ForEach(Array(ties.enumerated()), id: \.offset) { index, tie in
-                let isIn = isStatic || barsGrown
-                HStack(spacing: 10) {
-                    AvatarDisc(initials: tie.initials, color: FriendSearchPalette.color(at: tie.colorIndex), isOld: false, size: discSize)
-                        .scaleEffect(isIn ? 1 : 0.2)
-                        .opacity(isIn ? 1 : 0)
-                        .animation(.bouncy(duration: 0.6).delay(Double(index) * 0.14), value: barsGrown)
-                    BarFill(fraction: Double(tie.minutes) / top, color: index == 0 ? highlight : ShellPalette.onHeroSecondary, grown: isIn, delay: Double(index) * 0.14 + 0.05)
-                    Text(WrappedStory.duration(tie.minutes))
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .frame(minWidth: 78, alignment: .trailing)
-                }
-            }
-        }
-        .foregroundStyle(.white)
-    }
-
-    /// The venue with the places joined in the order of the visit, in a `Canvas`; without a venue
-    /// or places it falls back to the bars of the places.
-    @ViewBuilder
-    private var mapExtras: some View {
-        if let map = card.map {
-            VStack(alignment: .leading, spacing: 8) {
-                Group {
-                    if isStatic {
-                        WrappedMapView(map: map, highlight: highlight, elapsed: 99, large: isShare)
-                    } else {
-                        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-                            WrappedMapView(map: map, highlight: highlight, elapsed: context.date.timeIntervalSince(chartStart), large: false)
-                        }
-                    }
-                }
-                .frame(minHeight: isShare ? 170 : 230, maxHeight: isShare ? 220 : 230)
-                Text(map.stops.map { "\($0.number) \($0.name)" }.joined(separator: "  ·  "))
-                    .font(.system(size: isShare ? 14 : 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(ShellPalette.onHero)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        } else {
-            placeBars
-        }
-    }
-
-    /// The festival's people hour by hour, drawn in a `Canvas`: the bars grow one after the
-    /// other and the peak glows. Static: the final picture at once.
-    private var peakChart: some View {
-        Group {
-            if isStatic {
-                PeakChart(card: card, highlight: highlight, elapsed: 99, large: isShare)
             } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-                    PeakChart(card: card, highlight: highlight, elapsed: context.date.timeIntervalSince(chartStart), large: false)
+                ZStack {
+                    Color(white: 0.1)
+                    CheckerField(columns: 10, first: ShellPalette.card, second: nil)
+                    ArcField(corner: PatternCorner(rawValue: position % 4) ?? .topLeading, rings: 5, ring: 14 * u, color: ShellPalette.hairline)
                 }
+                .frame(width: width, height: height)
             }
         }
-        .frame(height: isShare ? 110 : 170)
+        .frame(width: width, height: height)
         .accessibilityHidden(true)
     }
 
-    private var footer: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(ShellStrings.wrappedFooter(brand.festivalName).uppercased())
-                .font(.system(size: 13, weight: .medium, design: .monospaced)).tracking(1.3)
-                .tracking(2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Spacer()
-            Text("\(ShellStrings.wrappedPrivacy)")
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: 190, alignment: .trailing)
+    // 1. The cover: a checker and arc field, the photo, the edition as a giant numeral.
+    private func cover(size: CGSize, u: CGFloat) -> some View {
+        let fieldHeight = topInset + 150 * u
+        let photoTop = fieldHeight
+        let photoHeight = size.height - topInset - bottomReserve - photoTop + topInset - 0
+        return ZStack(alignment: .topLeading) {
+            // The pattern field behind the numeral: white checkers, rings from the corner.
+            ZStack {
+                CheckerField(columns: 13, first: Color.white.opacity(0.92), second: Color.black)
+                    .frame(height: 130 * u)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                ArcField(corner: .topTrailing, rings: 3, ring: 10 * u, color: Color.white.opacity(0.9))
+                    .frame(width: 60 * u, height: 60 * u)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, topInset + 44 * u)
+                DotGrid(columns: 6, rows: 3, color: Color.white, radius: 3 * u)
+                    .frame(width: 96 * u, height: 44 * u)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(.leading, 16 * u).padding(.top, 2 * u)
+            }
+            .frame(width: size.width, height: fieldHeight)
+            .offset(y: -topInset)
+            photoBlock(width: size.width, height: max(0, photoHeight), u: u)
+                .offset(y: photoTop - topInset)
+            // The edition: a giant numeral with a flat black shadow, straddling the seam.
+            ZStack {
+                Text(brand.edition).foregroundStyle(Color.black).offset(x: 6 * u, y: 6 * u)
+                Text(brand.edition).foregroundStyle(ShellPalette.onHero)
+            }
+            .font(WrappedType.black(138 * u))
+            .tracking(-5 * u)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .frame(width: size.width, alignment: .center)
+            .offset(y: photoTop - topInset - 78 * u)
+            .modifier(Appear(shown: revealed(1), offset: 24))
+            // The title on one accent block.
+            VStack(alignment: .leading, spacing: 8 * u) {
+                Text(card.title)
+                    .font(WrappedType.black(34 * u))
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 14 * u).padding(.vertical, 8 * u)
+                    .background(Color.white)
+                    .modifier(Appear(shown: revealed(2), offset: 18))
+                Text(ShellStrings.wrappedCoverSubtitle(brand.edition).uppercased())
+                    .font(WrappedType.mono(11 * u))
+                    .tracking(1 * u)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8 * u).padding(.vertical, 4 * u)
+                    .background(Color.black)
+                    .modifier(Appear(shown: revealed(3), offset: 12))
+            }
+            .padding(.leading, 20 * u)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .padding(.bottom, 22 * u)
         }
-        .foregroundStyle(ShellPalette.onHeroSecondary)
-        .overlay(alignment: .top) {
-            if card.isDemo {
-                Text(ShellStrings.wrappedMockNote)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .offset(y: -20)
+    }
+
+    // 2. The one giant number.
+    private func number(size: CGSize, u: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(card.kicker.uppercased())
+                .font(WrappedType.mono(12 * u))
+                .tracking(1.6 * u)
+                .foregroundStyle(inkSecondary)
+                .modifier(Appear(shown: revealed(1), offset: 12))
+            Text(WrappedStory.text(shownValue, style: card.style))
+                .font(WrappedType.black(200 * u))
+                .tracking(-10 * u)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+                .foregroundStyle(accent)
+                .contentTransition(.numericText(value: shownValue))
+                .padding(.top, 4 * u)
+                .modifier(Appear(shown: revealed(2), offset: 26))
+            Text(card.unit.uppercased())
+                .font(WrappedType.black(30 * u))
+                .tracking(1 * u)
+                .foregroundStyle(ink)
+                .padding(.top, -4 * u)
+                .modifier(Appear(shown: revealed(2), offset: 20))
+            Text(detailText)
+                .font(.system(size: 19 * u, weight: .semibold, design: .rounded))
+                .foregroundStyle(ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 14 * u)
+                .modifier(Appear(shown: revealed(3), offset: 16))
+            Spacer(minLength: 14 * u)
+            ZStack(alignment: .topTrailing) {
+                photoBlock(width: size.width - 48 * u, height: 170 * u, u: u)
+                DotGrid(columns: 5, rows: 3, color: ShellPalette.yellow, radius: 3 * u)
+                    .frame(width: 70 * u, height: 40 * u)
+                    .offset(x: -10 * u, y: -22 * u)
+            }
+            .modifier(Appear(shown: revealed(4), offset: 18))
+        }
+        .padding(.horizontal, 24 * u)
+        .background(alignment: .bottomTrailing) {
+            ArcField(corner: .bottomTrailing, rings: 4, ring: 11 * u, color: ShellPalette.hairline)
+                .frame(width: 120 * u, height: 84 * u)
+                .offset(x: 24 * u, y: bottomReserve)
+        }
+    }
+
+    // 3. The ranked places, each name on its own solid block.
+    private func top(size: CGSize, u: CGFloat) -> some View {
+        let places = Array(card.bars.prefix(5))
+        let best = Double(max(1, places.map(\.minutes).max() ?? 1))
+        let width = size.width - 48 * u - 34 * u
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                Text(card.title.uppercased())
+                    .font(WrappedType.black(44 * u))
+                    .tracking(-1.5 * u)
+                    .foregroundStyle(Color.black)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Spacer(minLength: 8 * u)
+                DotGrid(columns: 4, rows: 3, color: Color.black, radius: 2.4 * u)
+                    .frame(width: 52 * u, height: 36 * u)
+                    .padding(.top, 8 * u)
+            }
+            .modifier(Appear(shown: revealed(1), offset: 14))
+            Text(card.kicker.uppercased())
+                .font(WrappedType.mono(11 * u))
+                .tracking(1.4 * u)
+                .foregroundStyle(inkSecondary)
+                .padding(.top, 2 * u)
+                .modifier(Appear(shown: revealed(1), offset: 10))
+            VStack(alignment: .leading, spacing: 12 * u) {
+                ForEach(Array(places.enumerated()), id: \.offset) { index, place in
+                    let fraction = 0.52 + 0.48 * Double(place.minutes) / best
+                    let isInk = index % 2 == 0
+                    let blockWidth = width * CGFloat(fraction)
+                    HStack(alignment: .center, spacing: 8 * u) {
+                        Text("\(index + 1)")
+                            .font(WrappedType.black(30 * u))
+                            .foregroundStyle(Color.black)
+                            .frame(width: 26 * u, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 3 * u) {
+                            Text(place.name.uppercased())
+                                .font(WrappedType.black(25 * u))
+                                .tracking(-0.5 * u)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.45)
+                                .foregroundStyle(isInk ? Color.white : onAccent)
+                                .padding(.horizontal, 11 * u).padding(.vertical, 8 * u)
+                                .frame(width: blockWidth, alignment: .leading)
+                                .background(isInk ? Color.black : accent)
+                            HStack(spacing: 8 * u) {
+                                Text(WrappedStory.duration(place.minutes).uppercased())
+                                    .font(WrappedType.mono(10.5 * u))
+                                    .tracking(1 * u)
+                                    .foregroundStyle(Color.black)
+                                if width - blockWidth - 90 * u > 24 * u {
+                                    Squiggle(waves: 2 + index)
+                                        .stroke(Color.black, style: StrokeStyle(lineWidth: 1.6 * u, lineCap: .round))
+                                        .frame(width: width - blockWidth - 90 * u, height: 7 * u)
+                                }
+                            }
+                        }
+                    }
+                    .modifier(Appear(shown: revealed(2 + min(index, 2)), offset: 16))
+                }
+            }
+            .padding(.top, 14 * u)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 24 * u)
+        .background(alignment: .bottomTrailing) {
+            ArcField(corner: .bottomTrailing, rings: 4, ring: 11 * u, color: Color.black)
+                .frame(width: 120 * u, height: 84 * u)
+                .offset(x: 24 * u, y: bottomReserve)
+        }
+    }
+
+    // 4. The favourite place: a photo, the title, one sentence with a number.
+    private func photoCard(size: CGSize, u: CGFloat) -> some View {
+        let photoHeight = min(size.height * 0.56, size.height - topInset - bottomReserve - 150 * u)
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                photoBlock(width: size.width, height: photoHeight, u: u)
+                ArcField(corner: .topLeading, rings: 4, ring: 14 * u, color: Color.white.opacity(0.9))
+                    .frame(width: 130 * u, height: 130 * u)
+            }
+            .frame(width: size.width, height: photoHeight)
+            .modifier(Appear(shown: revealed(1), offset: 0))
+            VStack(alignment: .leading, spacing: 6 * u) {
+                Text(card.kicker.uppercased())
+                    .font(WrappedType.mono(12 * u))
+                    .tracking(1.6 * u)
+                    .foregroundStyle(inkSecondary)
+                    .modifier(Appear(shown: revealed(2), offset: 12))
+                Text(card.title.uppercased())
+                    .font(WrappedType.black(40 * u))
+                    .tracking(-1.2 * u)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.5)
+                    .foregroundStyle(accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(Appear(shown: revealed(2), offset: 20))
+                Text(detailText)
+                    .font(.system(size: 19 * u, weight: .semibold, design: .rounded))
+                    .foregroundStyle(ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(Appear(shown: revealed(3), offset: 14))
+            }
+            .padding(.horizontal, 24 * u)
+            .padding(.top, 16 * u)
+            Spacer(minLength: 0)
+        }
+        .frame(width: size.width, alignment: .leading)
+    }
+
+    // 5. Where the person has been: the existing map.
+    private func mapCard(size: CGSize, u: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 10 * u) {
+            HStack(alignment: .firstTextBaseline, spacing: 8 * u) {
+                Text(WrappedStory.text(shownValue, style: card.style))
+                    .font(WrappedType.black(40 * u))
+                    .monospacedDigit()
+                    .foregroundStyle(accent)
+                Text(card.unit.uppercased())
+                    .font(WrappedType.mono(12 * u)).tracking(1.4 * u)
+                    .foregroundStyle(inkSecondary)
+                Spacer(minLength: 6 * u)
+                DotGrid(columns: 4, rows: 2, color: ShellPalette.hairline, radius: 3 * u)
+                    .frame(width: 44 * u, height: 22 * u)
+            }
+            .modifier(Appear(shown: revealed(1), offset: 14))
+            Text(ShellStrings.wrappedMapTitle.uppercased())
+                .font(WrappedType.black(36 * u))
+                .tracking(-1.2 * u)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .foregroundStyle(ink)
+                .padding(.top, -6 * u)
+                .modifier(Appear(shown: revealed(1), offset: 14))
+            Text(detailText)
+                .font(.system(size: 18 * u, weight: .semibold, design: .rounded))
+                .foregroundStyle(ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .modifier(Appear(shown: revealed(2), offset: 14))
+            if let map = card.map {
+                Group {
+                    if isStatic {
+                        WrappedMapView(map: map, highlight: accent, elapsed: 99, large: true)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                            WrappedMapView(map: map, highlight: accent, elapsed: context.date.timeIntervalSince(chartStart), large: false)
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                .modifier(Appear(shown: revealed(3), offset: 18))
+                Text(map.stops.map { "\($0.number) \($0.name)" }.joined(separator: "  ·  "))
+                    .font(.system(size: 14 * u, weight: .semibold, design: .rounded))
+                    .foregroundStyle(ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(Appear(shown: revealed(4), offset: 12))
+            } else {
+                placeBars(u: u)
+                Spacer(minLength: 0)
             }
         }
+        .padding(.horizontal, 24 * u)
+    }
+
+    private func placeBars(u: CGFloat) -> some View {
+        let shownBars = Array(card.bars.prefix(4))
+        let best = Double(shownBars.map(\.minutes).max() ?? 1)
+        return VStack(alignment: .leading, spacing: 10 * u) {
+            ForEach(Array(shownBars.enumerated()), id: \.offset) { index, bar in
+                VStack(alignment: .leading, spacing: 4 * u) {
+                    HStack {
+                        Text(bar.name).font(.system(size: 17 * u, weight: .semibold, design: .rounded))
+                        Spacer()
+                        Text(WrappedStory.duration(bar.minutes)).font(.system(size: 17 * u, weight: .semibold, design: .rounded)).monospacedDigit()
+                    }
+                    BarFill(fraction: Double(bar.minutes) / best, color: index == 0 ? accent : ShellPalette.onHeroSecondary, grown: isStatic || barsGrown, delay: Double(index) * 0.12)
+                }
+            }
+        }
+        .foregroundStyle(ink)
+    }
+
+    // 6. The group: a photo band, the size of the group, the friends by time near.
+    private func groupCard(size: CGSize, u: CGFloat) -> some View {
+        let ties = Array(card.ties.prefix(isShare ? 3 : 4))
+        let best = Double(max(1, ties.map(\.minutes).max() ?? 1))
+        let bandHeight = min(size.height * 0.17, 118 * u)
+        return VStack(alignment: .leading, spacing: 0) {
+            photoBlock(width: size.width, height: bandHeight, u: u)
+                .modifier(Appear(shown: revealed(1), offset: 0))
+            VStack(alignment: .leading, spacing: 8 * u) {
+                Text(ShellStrings.wrappedGroupTitle.uppercased())
+                    .font(WrappedType.mono(12 * u)).tracking(1.6 * u)
+                    .foregroundStyle(inkSecondary)
+                    .modifier(Appear(shown: revealed(2), offset: 12))
+                HStack(alignment: .firstTextBaseline, spacing: 10 * u) {
+                    Text(WrappedStory.text(shownValue, style: card.style))
+                        .font(WrappedType.black(80 * u))
+                        .tracking(-3 * u)
+                        .monospacedDigit()
+                        .foregroundStyle(accent)
+                    Text(card.unit.uppercased())
+                        .font(WrappedType.black(26 * u))
+                        .foregroundStyle(ink)
+                }
+                .modifier(Appear(shown: revealed(2), offset: 20))
+                Text(detailText)
+                    .font(.system(size: 18 * u, weight: .semibold, design: .rounded))
+                    .foregroundStyle(ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(Appear(shown: revealed(3), offset: 14))
+                VStack(alignment: .leading, spacing: 7 * u) {
+                    ForEach(Array(ties.enumerated()), id: \.offset) { index, tie in
+                        let isIn = isStatic || barsGrown
+                        HStack(spacing: 10 * u) {
+                            AvatarDisc(initials: tie.initials, color: FriendSearchPalette.color(at: tie.colorIndex), isOld: false, size: 30 * u)
+                                .scaleEffect(isIn ? 1 : 0.2)
+                                .opacity(isIn ? 1 : 0)
+                                .animation(.bouncy(duration: 0.6).delay(Double(index) * 0.14), value: barsGrown)
+                            BarFill(fraction: Double(tie.minutes) / best, color: index == 0 ? accent : ShellPalette.onHeroSecondary, grown: isIn, delay: Double(index) * 0.14 + 0.05)
+                            Text(WrappedStory.duration(tie.minutes))
+                                .font(WrappedType.mono(13 * u))
+                                .monospacedDigit()
+                                .foregroundStyle(ink)
+                                .frame(minWidth: 72 * u, alignment: .trailing)
+                        }
+                    }
+                }
+                .padding(.top, 4 * u)
+                .modifier(Appear(shown: revealed(4), offset: 14))
+            }
+            .padding(.horizontal, 24 * u)
+            .padding(.top, 10 * u)
+            Spacer(minLength: 0)
+        }
+        .frame(width: size.width, alignment: .leading)
+    }
+
+    // 7. The presale of next season.
+    private func presale(size: CGSize, u: CGFloat) -> some View {
+        let photoHeight = min(size.height * 0.42, size.height - topInset - bottomReserve - 230 * u)
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                photoBlock(width: size.width, height: photoHeight, u: u)
+                StripeField(count: 3, color: accent)
+                    .frame(width: 70 * u, height: 40 * u)
+                    .padding(.leading, 24 * u).padding(.bottom, -10 * u)
+            }
+            .frame(width: size.width, height: photoHeight)
+            .modifier(Appear(shown: revealed(1), offset: 0))
+            VStack(alignment: .leading, spacing: 8 * u) {
+                Text(card.kicker.uppercased())
+                    .font(WrappedType.mono(12 * u)).tracking(1.6 * u)
+                    .foregroundStyle(inkSecondary)
+                    .modifier(Appear(shown: revealed(2), offset: 12))
+                Text(card.title.uppercased())
+                    .font(WrappedType.black(40 * u))
+                    .tracking(-1.2 * u)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.5)
+                    .foregroundStyle(ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(Appear(shown: revealed(2), offset: 20))
+                Text(detailText)
+                    .font(.system(size: 19 * u, weight: .semibold, design: .rounded))
+                    .foregroundStyle(ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(Appear(shown: revealed(3), offset: 14))
+            }
+            .padding(.horizontal, 24 * u)
+            .padding(.top, 22 * u)
+            Spacer(minLength: 0)
+        }
+        .frame(width: size.width, alignment: .leading)
     }
 
     private var accessibilityText: String {
@@ -287,6 +589,7 @@ struct WrappedCardView: View {
         }
         parts.append(detailText)
         parts.append(card.footnote)
+        parts.append(contentsOf: card.bars.prefix(5).enumerated().map { "\($0 + 1). \($1.name), \(WrappedStory.duration($1.minutes))" })
         parts.append(contentsOf: card.ties.map { "\(isShare ? $0.initials : $0.name): \(WrappedStory.duration($0.minutes))" })
         if let map = card.map {
             parts.append("\(ShellStrings.wrappedMapLegend): " + map.stops.map { "\($0.number) \($0.name)" }.joined(separator: ", "))
@@ -297,27 +600,20 @@ struct WrappedCardView: View {
 
     // MARK: Entrance
 
-    private struct Pop {
-        var scale = 0.2
-        var rotation = -24.0
-        var opacity = 0.0
-    }
-
-    /// The entrance: the symbol pops, the lines come one after the other, the number counts up,
-    /// the bars grow. With Reduce Motion, or when shared, everything is there from the start.
+    /// The entrance: the lines come one after the other, the number counts up, the bars grow.
+    /// With Reduce Motion, or when shared, everything is there from the start.
     private func play() async {
         guard !isStatic else { shown = card.value; return }
-        popped = true
-        try? await Task.sleep(for: .milliseconds(180))
+        try? await Task.sleep(for: .milliseconds(150))
         for next in 1...5 {
             guard !Task.isCancelled else { return }
             withAnimation(.smooth(duration: 0.45)) { step = next }
             if next == 2 { Task { await countUp() } }
-            if next == 4 {
+            if next == 3 {
                 chartStart = Date()
                 withAnimation(.smooth(duration: 0.6)) { barsGrown = true }
             }
-            try? await Task.sleep(for: .milliseconds(next == 2 ? 520 : 260))
+            try? await Task.sleep(for: .milliseconds(next == 2 ? 420 : 240))
         }
     }
 
@@ -345,7 +641,6 @@ private struct Appear: ViewModifier {
         content
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : offset)
-            .blur(radius: shown ? 0 : 4)
     }
 }
 
@@ -365,66 +660,5 @@ private struct BarFill: View {
                 .animation(.smooth(duration: 0.7).delay(delay), value: grown)
         }
         .frame(height: 10)
-    }
-}
-
-/// The background: black, nothing else (no gradient, no glow).
-private struct WrappedBackground: View {
-    var body: some View {
-        ShellPalette.ground.ignoresSafeArea()
-    }
-}
-
-/// The people at the venue hour by hour. `elapsed` is the time since the chart appeared: bars
-/// grow one after the other; the peak bar pulses once it is full.
-private struct PeakChart: View {
-    let card: WrappedCard
-    let highlight: Color
-    let elapsed: Double
-    let large: Bool
-
-    var body: some View {
-        Canvas { context, size in
-            let values = card.hourly
-            guard let top = values.max(), top > 0 else { return }
-            let labelHeight: CGFloat = large ? 28 : 22
-            let chartHeight = size.height - labelHeight
-            let gap: CGFloat = 6
-            let barWidth = (size.width - gap * CGFloat(values.count - 1)) / CGFloat(values.count)
-            for (index, value) in values.enumerated() {
-                let progress = min(1, max(0, (elapsed - 0.08 * Double(index)) / 0.6))
-                let eased = 1 - pow(1 - progress, 3)
-                let height = max(4, chartHeight * CGFloat(value) / CGFloat(top)) * CGFloat(eased)
-                let x = CGFloat(index) * (barWidth + gap)
-                let rect = CGRect(x: x, y: chartHeight - height, width: barWidth, height: height)
-                let isPeak = index == card.peakIndex
-                var fill = isPeak ? highlight : Color.white.opacity(0.3)
-                if isPeak, progress >= 1 {
-                    // The peak pulses once the bars are in (frozen at full when static).
-                    let pulse = elapsed >= 90 ? 1 : 0.75 + 0.25 * sin((elapsed - 1.2) * 4)
-                    fill = highlight.opacity(pulse)
-                }
-                context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(fill))
-                let hour = (card.firstHour + index) % 24
-                if index % 2 == 0 || isPeak {
-                    let label = Text(String(format: "%02d", hour))
-                        .font(.system(size: large ? 17 : 13, weight: .semibold, design: .rounded))
-                        .foregroundColor(isPeak ? highlight : ShellPalette.onHeroSecondary)
-                    context.draw(label, at: CGPoint(x: rect.midX, y: chartHeight + labelHeight / 2 + 2), anchor: .center)
-                }
-            }
-        }
-    }
-}
-
-/// The icon and the kicker on one line, for the shared image (which has no big symbol).
-private struct KickerLabelStyle: LabelStyle {
-    let color: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
-            configuration.icon.foregroundStyle(color)
-            configuration.title
-        }
     }
 }
