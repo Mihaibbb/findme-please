@@ -74,6 +74,7 @@ struct WrappedCardView: View {
                 Spacer(minLength: isShare ? 6 : 12)
                 if isShare {
                     WrappedBrandBand(brand: brand, isDemo: card.isDemo)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     footer
                 }
@@ -120,6 +121,11 @@ struct WrappedCardView: View {
 
     @ViewBuilder
     private var bigValue: some View {
+        bigValueContent.foregroundStyle(ShellPalette.onHero)
+    }
+
+    @ViewBuilder
+    private var bigValueContent: some View {
         switch card.style {
         case .text:
             Text(card.title)
@@ -222,7 +228,7 @@ struct WrappedCardView: View {
                         }
                     }
                 }
-                .frame(height: isShare ? 220 : 230)
+                .frame(minHeight: isShare ? 170 : 230, maxHeight: isShare ? 220 : 230)
                 Text(map.stops.map { "\($0.number) \($0.name)" }.joined(separator: "  ·  "))
                     .font(.system(size: isShare ? 14 : 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(ShellPalette.onHero)

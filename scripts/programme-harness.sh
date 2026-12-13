@@ -23,6 +23,8 @@ copy() { # copy FILE: without the package import, which the harness compiles in 
 }
 
 copy "$root/FriendFinderKit/Sources/FriendFinderKit/API/Announcements.swift"
+# `AnnouncementText.shown` reads an offer (`Offer.parse`, WIRE_FORMAT 20), so the offer type is compiled in too.
+copy "$root/FriendFinderKit/Sources/FriendFinderKit/Announce/Offer.swift"
 copy "$app/App/Programme.swift"
 copy "$app/App/Strings+Programme.swift"
 copy "$app/Debug/ProgrammeSelfCheck.swift"
