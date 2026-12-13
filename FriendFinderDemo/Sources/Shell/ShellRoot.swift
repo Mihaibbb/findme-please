@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The tabs of the Nibiru shell. FindMe is the last one: a module, not a screen of the shell.
+/// The tabs of the Nibiru shell. FindMe is the second one, next to home: a module, not a screen
+/// of the shell, but one tap away as soon as the festival app opens.
 enum ShellTab: String, CaseIterable, Hashable {
-    case home, ticket, card, lineup, findMe
+    case home, findMe, ticket, card, lineup
 }
 
 /// Where a push from the home screen goes.
@@ -12,8 +13,8 @@ enum ShellRoute: Hashable {
 
 /// The demo app's root: a stand-in for the Nibiru festival app, with FindMe as one tab.
 ///
-/// NAVIGATION PATTERN (docs/DECISIONS.md, 95): the shell has its own tab bar (Acasă, Bilet, Card,
-/// Line-up, FindMe). FindMe is the last tab and is a module with its OWN four tabs, so while it
+/// NAVIGATION PATTERN (docs/DECISIONS.md, 95 and 136): the shell has its own tab bar (Acasă,
+/// FindMe, Bilet, Card, Line-up). FindMe is the second tab and is a module with its OWN four tabs, so while it
 /// is in front the shell's bar is hidden: never two bars. The way back is a thin strip at the
 /// top of the module ("‹ Nibiru"), which is also the clearest sign that FindMe is a part of the
 /// Nibiru app and not another app.
@@ -60,6 +61,11 @@ struct ShellRoot: View {
             ShellHomeScreen(configuration: findMe, tab: $tab, path: $homePath, showsWrapped: $showsWrapped)
                 .tabItem { Label(ShellStrings.tabHome, systemImage: "house") }
                 .tag(ShellTab.home)
+            FindMeRootView(configuration: findMe, isVisible: tab == .findMe)
+                .toolbar(tab == .findMe ? .hidden : .automatic, for: .tabBar)
+                .tabItem { Label(ShellStrings.tabFindMe, systemImage: "mappin.and.ellipse") }
+                .badge(findMe.unreadAnnouncements)
+                .tag(ShellTab.findMe)
             ShellTicketScreen()
                 .tabItem { Label(ShellStrings.tabTicket, systemImage: "qrcode") }
                 .tag(ShellTab.ticket)
@@ -69,11 +75,6 @@ struct ShellRoot: View {
             ShellLineupScreen(configuration: findMe)
                 .tabItem { Label(ShellStrings.tabLineup, systemImage: "music.note.list") }
                 .tag(ShellTab.lineup)
-            FindMeRootView(configuration: findMe, isVisible: tab == .findMe)
-                .toolbar(tab == .findMe ? .hidden : .automatic, for: .tabBar)
-                .tabItem { Label(ShellStrings.tabFindMe, systemImage: "mappin.and.ellipse") }
-                .badge(findMe.unreadAnnouncements)
-                .tag(ShellTab.findMe)
         }
         .fullScreenCover(isPresented: $showsWrapped) {
             WrappedStoryView(
