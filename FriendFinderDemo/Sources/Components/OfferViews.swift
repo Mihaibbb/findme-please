@@ -37,6 +37,7 @@ struct OffersSection: View {
                     placeName: center.placeName(of: offer),
                     fit: center.groupFit(of: offer),
                     canShowOnMap: center.place(of: offer) != nil,
+                    foodPlaceID: center.place(of: offer).flatMap { $0.category == .restaurant ? $0.id : nil },
                     onOpen: {
                         guard let place = center.place(of: offer) else { return }
                         center.noteOpened(offer)
@@ -65,18 +66,23 @@ struct OfferCard: View {
     let placeName: String?
     let fit: Offer.GroupFit
     let canShowOnMap: Bool
+    /// The place's id when the offer is at a food stand: adds the pickup button.
+    var foodPlaceID: String?
     let onOpen: () -> Void
     let onShown: () -> Void
 
     var body: some View {
-        Group {
-            if canShowOnMap {
-                Button(action: onOpen) { content }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(Strings.offerShowOnMapHint)
-            } else {
-                content
+        VStack(alignment: .leading, spacing: 10) {
+            Group {
+                if canShowOnMap {
+                    Button(action: onOpen) { content }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Strings.offerShowOnMapHint)
+                } else {
+                    content
+                }
             }
+            if let foodPlaceID { PickupEntry(placeID: foodPlaceID, title: Strings.pickupOrderAndPickUp) }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
