@@ -82,12 +82,10 @@ enum ShellStrings {
     static let newsScreenTitle = "Știri"
 
     // Wrapped
-    static func wrappedTitle(_ festival: String) -> String { "\(festival) Recap" }
     static let wrappedClose = "Închide"
     static let wrappedPaused = "Pauză"
     static let wrappedPrivacy = "Calculat pe telefonul tău. Nimic nu pleacă de aici."
     static let wrappedPrivacyShort = "Calculat pe telefon"
-    static func wrappedFooter(_ festival: String) -> String { "\(festival) Recap" }
     static let wrappedMockNote = "Date demonstrative"
     static let wrappedMark = "Find Me, Please!"
     static let wrappedMapLegend = "Locuri, în ordinea vizitei"

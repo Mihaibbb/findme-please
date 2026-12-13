@@ -19,6 +19,7 @@ struct WrappedStoryView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
+    @State private var storyInFlight = false
     /// Seconds the current card has been in front, while the clock runs.
     @State private var elapsed = 0.0
     @State private var isHolding = false
@@ -142,6 +143,7 @@ struct WrappedStoryView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.ffProminent)
+            .disabled(storyInFlight)
             .accessibilityLabel(ShellStrings.wrappedStoryLabel)
             .accessibilityHint(ShellStrings.wrappedStoryHint)
             Button(action: share) {
@@ -226,8 +228,10 @@ struct WrappedStoryView: View {
     /// refused), the system share sheet opens with the same image and caption, so the button never
     /// does nothing.
     private func putOnStory() {
-        guard let item = sharedItem() else { return }
+        guard !storyInFlight, let item = sharedItem() else { return }
+        storyInFlight = true
         InstagramStory.share(image: item.image) { opened in
+            storyInFlight = false
             if !opened { sharing = item }
         }
     }
