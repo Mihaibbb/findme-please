@@ -3,7 +3,11 @@ import Foundation
 /// Romanian text for the meeting point ("Ne vedem aici").
 extension Strings {
     static let meetingTitle = "Punct de întâlnire"
-    static let meetingNamePlaceholder = "Nume (opțional)"
+    static let meetingNamePlaceholder = "De exemplu: La intrare"
+    static let meetingNameFieldLabel = "Numele punctului de întâlnire, opțional"
+    static let meetingNameLong = "Numele e destul de lung."
+    static let meetingSuggestions = ["La intrare", "La bar", "La scenă", "La toalete", "La mașină"]
+    static func meetingSuggestionLabel(_ name: String) -> String { "Sugestie: \(name)" }
     static let meetingMenuRow = "Pune punct de întâlnire aici"
     static let meetingNoPosition = "Încă nu îți știm poziția, așa că nu putem pune punctul aici."
 

@@ -142,11 +142,12 @@ struct MeetingPlusButton: View {
 
 // MARK: Bar
 
-/// The bar that replaces the bottom panel while placing: the name, the distance from me, "Pune
-/// punctul aici" and "Renunță".
+/// The card that replaces the bottom panel while placing: a title, one helper line, the name
+/// field with quick suggestions, "Ne vedem aici" and "Renunță". The 32-byte limit of the wire
+/// format is kept silently: the field takes no more text and one quiet line says so.
 struct MeetingPlacingBar: View {
     let model: AppModel
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Counts the times the field refused text at the limit, for a light haptic.
     @State private var limitHits = 0
@@ -156,82 +157,142 @@ struct MeetingPlacingBar: View {
     private var isMap: Bool { model.mapView == .map }
     /// Where the point would go now.
     private var target: Coordinate? { isMap ? placer.center : model.me.coordinate }
-    private var distance: Double? {
-        guard isMap, let me = model.me.coordinate, let center = placer.center else { return nil }
-        return Geo.distanceMeters(from: me, to: center)
-    }
+    private var atLimit: Bool { placer.name.utf8.count >= MeetingLabel.maxBytes }
 
     var body: some View {
         @Bindable var placer = placer
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(Strings.meetingPlacingTitle)
-                    .font(.title3.bold())
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Strings.meetingTitle)
+                    .font(FFFont.heading(20, relativeTo: .title3))
+                    .foregroundStyle(ShellPalette.onHero)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                if let distance {
-                    Text(Strings.meetingFromMe(meters: distance))
-                        .font(.headline)
-                        .monospacedDigit()
-                } else {
-                    Text(isMap ? Strings.meetingPlacingHintMap : Strings.meetingPlacingHintRadar)
+                // The same line gives way to the limit note. While the keyboard is up the helper line
+                // is dropped (the flag needs the room); the limit note still shows.
+                if !nameFocused || atLimit {
+                    Text(atLimit ? Strings.meetingNameLong : (isMap ? Strings.meetingPlacingHintMap : Strings.meetingPlacingHintRadar))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ShellPalette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .animation(reduceMotion ? nil : Motion.state, value: atLimit)
                 }
             }
-            // The limit is kept silently: the field stops taking text, with a light tap.
-            FFTextField(placeholder: Strings.meetingNamePlaceholder, text: $placer.name, icon: "flag.fill", focus: $nameFocused)
-                .submitLabel(.done)
-                .onChange(of: placer.name) { _, new in
-                    let clamped = MeetingLabel.clamped(new)
-                    if clamped != new {
-                        placer.name = clamped
-                        limitHits += 1
+            VStack(alignment: .leading, spacing: 12) {
+                FFTextField(placeholder: Strings.meetingNamePlaceholder, text: $placer.name, icon: "flag.fill", accessibilityName: Strings.meetingNameFieldLabel, focus: $nameFocused)
+                    .submitLabel(.done)
+                    .onChange(of: placer.name) { _, new in
+                        let clamped = MeetingLabel.clamped(new)
+                        if clamped != new {
+                            placer.name = clamped
+                            limitHits += 1
+                        }
+                    }
+                    .sensoryFeedback(.impact(weight: .light), trigger: limitHits)
+                    #if DEBUG
+                    .task {
+                        // Screenshots: `-FFDemoPlacingFocus YES` puts the cursor in the name field;
+                        // `-FFDemoPlacingType <text>` then types that text one letter at a time,
+                        // so the limit is met the way a person meets it.
+                        guard UserDefaults.standard.bool(forKey: "FFDemoPlacingFocus") else { return }
+                        try? await Task.sleep(for: .milliseconds(900))
+                        nameFocused = true
+                        guard let typed = UserDefaults.standard.string(forKey: "FFDemoPlacingType") else { return }
+                        try? await Task.sleep(for: .milliseconds(600))
+                        for letter in typed {
+                            placer.name.append(letter)
+                            try? await Task.sleep(for: .milliseconds(40))
+                        }
+                    }
+                    #endif
+                suggestions
+            }
+            // With the keyboard up the two buttons share a row, so the card is short enough to leave
+            // the flag on the map in view; at large type sizes they stack again.
+            ViewThatFits(in: .horizontal) {
+                if nameFocused {
+                    HStack(spacing: 8) {
+                        cancelButton.fixedSize(horizontal: true, vertical: false).padding(.horizontal, 8)
+                        placeButton
                     }
                 }
-                .sensoryFeedback(.impact(weight: .light), trigger: limitHits)
-                #if DEBUG
-                .task {
-                    // Screenshots: `-FFDemoPlacingFocus YES` puts the cursor in the name field.
-                    guard UserDefaults.standard.bool(forKey: "FFDemoPlacingFocus") else { return }
-                    try? await Task.sleep(for: .milliseconds(900))
-                    nameFocused = true
+                VStack(spacing: 4) {
+                    placeButton
+                    cancelButton
                 }
-                #endif
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { cancelButton; placeButton }
-                VStack(spacing: 10) { placeButton; cancelButton }
             }
         }
-        .padding(typeSize.isAccessibilitySize ? 12 : 16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .padding(.horizontal, 20)
+        .padding(.vertical, nameFocused ? 16 : 20)
+        // The card is dark in every theme, so the field and the keyboard follow the card, not the
+        // theme's colour scheme (Beach, Please! runs the light one).
+        .environment(\.colorScheme, .dark)
+        .animation(reduceMotion ? nil : Motion.state, value: nameFocused)
+        .shellCard(radius: 24)
+        .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .accessibilityElement(children: .contain)
     }
 
+    /// Quick names, scrolling sideways: a tap fills the field.
+    private var suggestions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Strings.meetingSuggestions, id: \.self) { suggestion in
+                    Button {
+                        placer.name = MeetingLabel.clamped(suggestion)
+                    } label: {
+                        Text(suggestion)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(ShellPalette.onHero)
+                            .lineLimit(1)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 44)
+                            .overlay(Capsule().strokeBorder(ShellPalette.hairline, lineWidth: 1))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.ffPress)
+                    .accessibilityLabel(Strings.meetingSuggestionLabel(suggestion))
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        // The chips scroll to the card's edges, not only to its padding.
+        .padding(.horizontal, -20)
+    }
+
     private var cancelButton: some View {
         Button(action: { placer.cancel() }) {
-            Text(Strings.meetingPlacingCancel).lineLimit(1).fixedSize()
+            Text(Strings.meetingPlacingCancel)
+                .font(FFFont.heading(15, relativeTo: .subheadline))
+                .foregroundStyle(ShellPalette.onHero)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.ffGlass)
+        .buttonStyle(.ffPress)
     }
 
     private var placeButton: some View {
         Button(action: confirm) {
-            Text(Strings.meetingPlaceHere)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
+            Label(Strings.meetingPlaceHere, systemImage: "flag.fill")
+                .font(FFFont.heading(17, relativeTo: .headline))
+                .foregroundStyle(BrandTheme.active.onPrimary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .padding(.horizontal, 16)
+                .background(BrandTheme.active.primary, in: Capsule())
+                .contentShape(Capsule())
         }
-        .buttonStyle(.ffProminent)
+        .buttonStyle(.ffPress)
         .disabled(target == nil)
+        .opacity(target == nil ? 0.45 : 1)
     }
 
     /// Sets the point at the map's centre (at my position on the radar) and selects it, so its
-    /// card shows. The button's own light haptic is the confirmation.
+    /// card shows.
     private func confirm() {
         guard let target else { return }
         let label = MeetingLabel.normalized(placer.name)
@@ -246,11 +307,9 @@ extension Strings {
     static let meetingPlusLabel = "Pune punct de întâlnire"
     static let meetingPlusHint = "Pornește alegerea locului pe hartă."
     static let meetingOpenLabel = "Deschide punctul de întâlnire"
-    static let meetingPlacingTitle = "Unde ne vedem?"
-    static let meetingPlacingHintMap = "Mută harta până când pinul e la locul potrivit."
+    static let meetingPlacingHintMap = "Mută harta sub steag și dă-i un nume."
     static let meetingPlacingHintRadar = "Punctul se pune acolo unde ești acum."
-    static func meetingFromMe(meters: Double) -> String { "la \(distance(meters: meters)) de tine" }
-    static let meetingPlaceHere = "Pune punctul aici"
+    static let meetingPlaceHere = "Ne vedem aici"
     static let meetingPlacingCancel = "Renunță"
 }
 

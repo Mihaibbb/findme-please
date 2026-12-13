@@ -116,6 +116,12 @@ struct MapScreen: View {
                 ).padding(12)
             }
         }
+        // A tap on the map closes the keyboard of the meeting point name; the map keeps the tap.
+        .simultaneousGesture(TapGesture().onEnded {
+            if placer.isPlacing {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
+        })
         // The insets go on the map itself, so MapKit keeps its legal notice, scale and framing
         // in the part of the map that is not covered.
         .safeAreaInset(edge: .top, spacing: 0) { topBanners }
