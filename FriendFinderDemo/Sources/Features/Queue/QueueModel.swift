@@ -86,8 +86,13 @@ final class QueueCenter {
     /// A time-interval trigger, so it also arrives while the app is in the background.
     private func scheduleTurnNotification(name: String, after seconds: Double) {
         let center = UNUserNotificationCenter.current()
+        let placeID = ticket?.placeID
         Task {
             _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            // The prompt may have taken a while: the ticket may be gone, and the turn time is fixed.
+            guard let ticket = QueueCenter.shared.ticket, ticket.placeID == placeID else { return }
+            let seconds = max(1, Double(max(1, ticket.startPosition - 1)) * QueueModel.secondsPerStep
+                - Date().timeIntervalSince(ticket.started))
             let content = UNMutableNotificationContent()
             content.title = QueueStrings.notificationTitle
             content.body = QueueStrings.turnAt(name)

@@ -890,11 +890,11 @@ Un telefon, aplicația cu datele demonstrative pornite. Verifică ce nu se vede 
 | Pas | Ce faci | Ce trebuie să vezi |
 | --- | --- | --- |
 | 1 | Pe hartă alegi un bar (de ex. Bar Universitate) | Sub cardul locului: „Așteptare: cam N min”, o bară, **DEMO** și butonul roz „Ține-mi locul la coadă” |
-| 2 | Alegi o scenă | Fără linie de coadă |
+| 2 | Alegi o scenă | Fără linie de coadă; dacă ai bilet, pastila „Coadă la <loc> · locul N” rămâne |
 | 3 | Apeși „Ține-mi locul la coadă” (acceptă notificările) | Bilet: „Ești al N-lea”, „Cam N minute”; poziția scade cam o dată la 2 secunde, bara avansează |
-| 4 | Alegi alt loc cu coadă cât biletul e activ | Pastila „Coadă la <loc> · N” |
+| 4 | Alegi alt loc cu coadă cât biletul e activ | Pastila „Coadă la <loc> · locul N” |
 | 5 | Ieși din aplicație și aștepți | Notificarea „E rândul tău la <loc>” când poziția ajunge la 1 |
-| 6 | Deschizi locul | „E rândul tău” în roz și butonul „Arată drumul” (deschide busola spre loc) |
+| 6 | Deschizi locul | „E rândul tău” în alb și butonul „Arată drumul” în roz (deschide busola spre loc, verifică că se deschide și pentru un loc fără prieten) |
 | 7 | „Ieși din coadă” | Biletul dispare; revine linia cu așteptarea; nicio notificare nouă |
 
 Testul trece dacă pașii 3, 5 și 6 trec. Nimic de aici nu a rulat încă pe un telefon. Lansare directă pentru capturi: `-FFDemoData YES -FFDemoQueue bar`.

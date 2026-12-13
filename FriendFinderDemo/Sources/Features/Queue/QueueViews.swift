@@ -9,9 +9,18 @@ struct QueueRow: View {
     private let center = QueueCenter.shared
 
     var body: some View {
+        // A place without a queue still shows the pill, so the position is visible on every card.
         if QueueModel.hasQueue(place.category) {
             content
                 .environment(\.colorScheme, .dark)
+        } else if let ticket = center.ticket {
+            pill(ticket).environment(\.colorScheme, .dark)
+        }
+    }
+
+    private func pill(_ ticket: QueueTicket) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            QueuePill(text: QueueStrings.pillElsewhere(name: ticket.placeName, position: ticket.position(at: timeline.date)))
         }
     }
 
@@ -20,9 +29,7 @@ struct QueueRow: View {
             if ticket.placeID == place.id {
                 QueueTicketCard(ticket: ticket, onShowRoute: onShowRoute, onLeave: center.leave)
             } else {
-                TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                    QueuePill(text: QueueStrings.pillElsewhere(name: ticket.placeName, position: ticket.position(at: timeline.date)))
-                }
+                pill(ticket)
             }
         } else {
             QueueWaitLine(place: place) { center.join(place) }
@@ -78,7 +85,7 @@ struct QueueTicketCard: View {
                 }
                 if turn {
                     Text(QueueStrings.yourTurn)
-                        .font(FFFont.display(30)).foregroundStyle(ShellPalette.accent)
+                        .font(FFFont.display(30)).foregroundStyle(.white)
                     QueueBar(value: 1, tint: .white)
                     Button(action: onShowRoute) {
                         Text(QueueStrings.showRoute).font(FFFont.heading(15)).frame(maxWidth: .infinity)
@@ -119,6 +126,7 @@ struct QueuePill: View {
             .font(.footnote.weight(.bold))
             .foregroundStyle(.white)
             .lineLimit(1)
+            .minimumScaleFactor(0.8)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .shellCard(radius: 14, fill: ShellPalette.cardLow)
