@@ -175,7 +175,7 @@ struct OrganizerOfferSection: View {
                 if dynamicTypeSize.isAccessibilitySize {
                     validityPicker.pickerStyle(.menu)
                 } else {
-                    validityPicker.pickerStyle(.segmented)
+                    validityPills
                 }
             }
             Toggle(OrganizerOfferStrings.groupToggle, isOn: draft.isGroup)
@@ -231,7 +231,7 @@ struct OrganizerOfferSection: View {
     private var textField: some View {
         VStack(alignment: .trailing, spacing: 6) {
             TextField(OrganizerOfferStrings.textPlaceholder, text: draft.text, axis: .vertical)
-                .lineLimit(3...8)
+                .lineLimit(1...8)
                 .focused($focused, equals: .text)
                 .accessibilityLabel(OrganizerOfferStrings.textLabel)
                 .accessibilityHint(OrganizerStrings.remaining(model.draftRemaining))
@@ -240,6 +240,25 @@ struct OrganizerOfferSection: View {
                 .multilineTextAlignment(.trailing)
                 .foregroundStyle(model.draftRemaining < 0 ? Color.red : (model.draftRemaining < 30 ? Color.orange : Color.secondary))
                 .accessibilityAddTraits(.updatesFrequently)
+        }
+    }
+
+    /// Duration as pills: the chosen one is filled with the theme accent and carries black text.
+    private var validityPills: some View {
+        HStack(spacing: 8) {
+            ForEach(OfferDraft.minutesChoices, id: \.self) { minutes in
+                let chosen = draft.wrappedValue.minutes == minutes
+                Button { draft.wrappedValue.minutes = minutes } label: {
+                    Text(OrganizerStrings.validity(minutes: minutes))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(chosen ? Color.black : Color.white)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(chosen ? ShellPalette.accentFill : Color.white.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(OrganizerStrings.validityAccessibility(minutes: minutes))
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
         }
     }
 

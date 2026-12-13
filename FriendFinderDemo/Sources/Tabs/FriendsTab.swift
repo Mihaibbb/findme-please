@@ -2,8 +2,8 @@ import FriendFinderKit
 import SwiftUI
 
 /// "Prieteni": the group as a list, nearest first, each with distance and freshness. A tap shows
-/// the friend on the map; a swipe sends "Vino la mine". "Adaugă pe cineva" stays above the tab
-/// bar, where the thumb is, and leaving the group is the last row, behind a question.
+/// the friend on the map; a swipe sends "Vino la mine". "Adaugă pe cineva" sits after the list,
+/// and leaving the group is the last row, behind a question.
 ///
 /// Built so a scroll position survives the updates that arrive every second: the rows have the
 /// friend's id as identity, the list's structure does not change with the status, and nothing
@@ -16,6 +16,7 @@ struct FriendsTab: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     if places.isEmpty {
@@ -42,6 +43,11 @@ struct FriendsTab: View {
                     header
                 }
                 Section {
+                    addPersonButtons
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                }
+                Section {
                     MeetingPointRow(model: model)
                 }
                 Section {
@@ -50,14 +56,24 @@ struct FriendsTab: View {
                             .frame(minHeight: 44, alignment: .leading)
                     }
                     .accessibilityHint(Strings.leaveGroupRowHint)
+                    .id("friendsEnd")
                 }
             }
+            #if DEBUG
+            .task {
+                // `-FFDemoFriendsScroll end` (with `-FFDemoData YES`): scrolls to "Părăsește grupul".
+                let d = UserDefaults.standard
+                guard d.bool(forKey: "FFDemoData"), d.string(forKey: "FFDemoFriendsScroll") == "end" else { return }
+                try? await Task.sleep(for: .milliseconds(1500))
+                proxy.scrollTo("friendsEnd", anchor: .bottom)
+            }
+            #endif
             .listStyle(.insetGrouped)
             .navigationTitle(Strings.tabFriends.uppercased())
             // The large title shares the bar row: no empty row under the festival strip.
             .toolbarTitleDisplayMode(.inlineLarge)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                addPersonButton
+            // Room for the floating tab bar, so the last row is fully visible at the end.
+            .contentMargins(.bottom, 100, for: .scrollContent)
             }
             .confirmationDialog(Strings.leaveGroupConfirmTitle, isPresented: $confirmLeave, titleVisibility: .visible) {
                 Button(Strings.leaveGroup, role: .destructive) { model.leaveGroup() }
@@ -84,7 +100,7 @@ struct FriendsTab: View {
     }
 
     /// The two ways in, above the tab bar: the code, and bringing two phones together.
-    private var addPersonButton: some View {
+    private var addPersonButtons: some View {
         GlassContainer(spacing: 10) {
             VStack(spacing: 10) {
                 Button {
@@ -108,8 +124,6 @@ struct FriendsTab: View {
             }
         }
         .controlSize(.large)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
     }
 }
 

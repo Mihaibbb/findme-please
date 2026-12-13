@@ -25,7 +25,7 @@ struct FriendRow: View {
                     if let words = freshnessWords(freshness) {
                         Text(words)
                             .ffLabel()
-                            .foregroundStyle(freshness == .old ? Color.red : .secondary)
+                            .foregroundStyle(freshness == .old ? Color.white.opacity(0.85) : .secondary)
                     }
                 }
                 Spacer(minLength: 0)

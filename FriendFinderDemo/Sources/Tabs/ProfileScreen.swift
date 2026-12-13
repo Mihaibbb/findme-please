@@ -113,7 +113,11 @@ struct ProfileScreen: View {
                 Button {
                     Task { await RecapNotice.schedule(festival: FestivalBrand.active.displayName, in: 6, pings: model.pings) }
                 } label: {
-                    Label(ShellStrings.recapSendNotification, systemImage: "bell.badge")
+                    Label {
+                        Text(ShellStrings.recapSendNotification)
+                    } icon: {
+                        Image(systemName: "bell.badge").foregroundStyle(Color.white)
+                    }
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
@@ -337,7 +341,7 @@ private struct ProfileRowLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 12) {
             configuration.icon.frame(width: 32, alignment: .center)
-            configuration.title
+            configuration.title.foregroundStyle(Color.white)
         }
     }
 }

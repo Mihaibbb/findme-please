@@ -29,22 +29,36 @@ struct PickupEntry: View {
 struct PickupSheet: View {
     let placeID: String?
     @Environment(\.dismiss) private var dismiss
+    @State private var counts: [String: Int] = [:]
     private let center = PickupCenter.shared
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                // A quiet control, top right.
+                HStack {
+                    Spacer()
+                    Button(Strings.pickupClose) { dismiss() }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ShellPalette.onHeroSecondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                }
+                .padding(.bottom, -18)
                 PickupHeader()
                 if let order = center.order {
                     PickupCard(order: order, onShowWay: showWay, onNewOrder: center.clear)
                 } else {
-                    PickupMenuView { center.place(placeID: placeID) }
+                    PickupMenuView(counts: $counts)
                 }
-                Button(Strings.pickupClose) { dismiss() }
-                    .buttonStyle(.ffGlass)
-                    .frame(maxWidth: .infinity)
             }
             .padding(20)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if center.order == nil {
+                PickupOrderBar(enabled: counts.values.reduce(0, +) > 0) { center.place(placeID: placeID) }
+            }
         }
         .background(ShellPalette.ground)
         .environment(\.colorScheme, .dark)
@@ -83,16 +97,35 @@ struct PickupHeader: View {
 }
 
 /// The demo menu: a stepper per item and the one primary button.
-struct PickupMenuView: View {
+/// The order button, pinned to the bottom of the sheet above the safe area.
+struct PickupOrderBar: View {
+    let enabled: Bool
     let onOrder: () -> Void
-    @State private var counts: [String: Int]
 
-    init(counts: [String: Int] = [:], onOrder: @escaping () -> Void) {
-        _counts = State(initialValue: counts)
-        self.onOrder = onOrder
+    var body: some View {
+        VStack(spacing: 8) {
+            Button(action: onOrder) {
+                Text(Strings.pickupOrderButton).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.ffProminent)
+            .controlSize(.large)
+            .disabled(!enabled)
+            if !enabled {
+                Text(Strings.pickupItemsEmpty)
+                    .font(.footnote)
+                    .foregroundStyle(ShellPalette.onHeroSecondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(ShellPalette.ground)
     }
+}
 
-    private var total: Int { counts.values.reduce(0, +) }
+struct PickupMenuView: View {
+    @Binding var counts: [String: Int]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -110,18 +143,6 @@ struct PickupMenuView: View {
             Text(Strings.pickupDemoNote)
                 .font(.footnote)
                 .foregroundStyle(ShellPalette.onHeroSecondary)
-            Button(action: onOrder) {
-                Text(Strings.pickupOrderButton).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.ffProminent)
-            .controlSize(.large)
-            .disabled(total == 0)
-            if total == 0 {
-                Text(Strings.pickupItemsEmpty)
-                    .font(.footnote)
-                    .foregroundStyle(ShellPalette.onHeroSecondary)
-                    .frame(maxWidth: .infinity)
-            }
         }
     }
 

@@ -102,18 +102,19 @@ struct FFButtonStyle: ButtonStyle {
         // at least) or white on red. Plain: primary text on neutral glass, never brand-coloured
         // text on glass, so no theme can leave a label below 4.5:1.
         let fill = configuration.isPressed ? BrandTheme.active.pressed : BrandTheme.active.primary
-        let tint: Color? = prominent ? (destructive ? .red : fill) : nil
+        let greyed = prominent && !isEnabled
+        let tint: Color? = prominent ? (destructive ? .red : (greyed ? Color(white: 0.17) : fill)) : nil
         let label: Color = prominent ? (destructive ? .white : BrandTheme.active.onPrimary) : (destructive ? .red : (kind == .outlined ? .white : .primary))
         configuration.label
             .font(FFFont.heading(15, relativeTo: .headline))
             .minimumScaleFactor(0.8)
-            .foregroundStyle(label)
+            .foregroundStyle(greyed ? Color.white.opacity(0.4) : label)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 22)
             .frame(minHeight: controlSize == .large ? 56 : 50)
             .modifier(OutlinedOrGlass(outlined: kind == .outlined, tint: tint))
             .contentShape(Capsule())
-            .opacity(isEnabled ? 1 : 0.45)
+            .opacity(isEnabled || prominent ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }

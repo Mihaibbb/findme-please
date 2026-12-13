@@ -89,7 +89,8 @@ struct WrappedCardView: View {
                     .padding(.bottom, bottomReserve)
                     .frame(width: size.width, height: size.height, alignment: .topLeading)
                 wordmark(u: u)
-                    .position(x: size.width / 2, y: topInset - 36 * u)
+                    // Cards without a photo at the top: 12 pt lower, clear of the Dynamic Island.
+                    .position(x: size.width / 2, y: topInset - 36 * u + (card.kind == .top || card.kind == .group ? 12 : 0))
                 footer(u: u)
                     .frame(width: size.width, height: size.height, alignment: .bottomLeading)
             }
@@ -215,8 +216,10 @@ struct WrappedCardView: View {
                     .frame(width: 60 * u, height: 60 * u)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.top, topInset + 44 * u)
-                DotGrid(columns: 6, rows: 3, color: Color.white, radius: 3 * u)
-                    .frame(width: 96 * u, height: 36 * u)
+                // A long wordmark (Beach, Please!) starts at about 73 pt: a narrower column keeps clear of it.
+                let wideMark = brand.festivalName.count > 8
+                DotGrid(columns: wideMark ? 3 : 6, rows: 3, color: Color.white, radius: 3 * u)
+                    .frame(width: (wideMark ? 48 : 96) * u, height: 36 * u)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(.leading, 16 * u).padding(.top, max(36 * u, topInset - 100 * u))
             }
@@ -330,7 +333,7 @@ struct WrappedCardView: View {
                 .foregroundStyle(inkSecondary)
                 .padding(.top, 2 * u)
                 .modifier(Appear(shown: revealed(1), offset: 10))
-            VStack(alignment: .leading, spacing: 12 * u) {
+            VStack(alignment: .leading, spacing: 34 * u) {
                 ForEach(Array(places.enumerated()), id: \.offset) { index, place in
                     let fraction = 0.52 + 0.48 * Double(place.minutes) / best
                     let isInk = index % 2 == 0
@@ -347,7 +350,7 @@ struct WrappedCardView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.45)
                                 .foregroundStyle(isInk ? Color.white : onAccent)
-                                .padding(.horizontal, 11 * u).padding(.vertical, 8 * u)
+                                .padding(.horizontal, 11 * u).padding(.vertical, 12 * u)
                                 .frame(width: blockWidth, alignment: .leading)
                                 .background(isInk ? Color.black : accent)
                             HStack(spacing: 8 * u) {
@@ -516,14 +519,14 @@ struct WrappedCardView: View {
                     .foregroundStyle(ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .modifier(Appear(shown: revealed(3), offset: 14))
-                VStack(alignment: .leading, spacing: 7 * u) {
+                VStack(alignment: .leading, spacing: 20 * u) {
                     ForEach(Array(ties.enumerated()), id: \.offset) { index, tie in
                         let isIn = isStatic || barsGrown
                         HStack(spacing: 10 * u) {
                             Text(tie.initials)
                                 .font(.system(size: 12 * u, weight: .bold, design: .rounded))
                                 .foregroundStyle(Color.black)
-                                .frame(width: 30 * u, height: 30 * u)
+                                .frame(width: 38 * u, height: 38 * u)
                                 .background(accent, in: Circle())
                                 .scaleEffect(isIn ? 1 : 0.2)
                                 .opacity(isIn ? 1 : 0)

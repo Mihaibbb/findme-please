@@ -20,7 +20,7 @@ enum TrafficStrings {
     // Trafic
     static let trafficDemoNote = "Simulare din aceleași numere ca pe Hartă, nu măsurători. Cifrele reale vor veni din raportarea telefoanelor, care nu există încă."
     static let statNow = "În festival acum"
-    static let statBusiest = "Cel mai aglomerat loc"
+    static let statBusiest = "Cel mai plin"
     static let statVisited = "Cel mai vizitat azi"
     static let peopleSimulated = "oameni, simulare"
     static let nobody = "încă nimeni"
