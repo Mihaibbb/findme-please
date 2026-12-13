@@ -10,6 +10,8 @@ import SwiftUI
 /// - `-FFOrgSheet addPlace|editPlace`: opens the place editor, new or on the busiest place.
 /// - `-FFOrgDraft <text>`, `-FFOrgKind information|scheduleChange|weather|urgent`,
 ///   `-FFOrgValidity 30|60|180|720`: fills the composer.
+/// - `-FFOrgOffer YES`: opens the offer template, filled with a demo offer at the first place;
+///   `-FFOrgOfferGroup YES` makes it a group offer for at least 4.
 /// - `-FFOrgConfirm YES`: shows the send confirmation.
 /// - `-FFOrgSend YES`: sends the draft, to show the line after sending.
 /// - `-FFOrgStatsFail YES`: the dashboard's refreshes after the first fail (pull to refresh).
@@ -27,6 +29,8 @@ struct OrganizerDebugLaunch {
     var draft: String?
     var kind: AnnouncementKind?
     var validity: AnnouncementValidity?
+    var offer = false
+    var offerGroup = false
     var confirm = false
     var send = false
     var statsFail = false
@@ -55,6 +59,8 @@ struct OrganizerDebugLaunch {
         default: nil
         }
         launch.validity = AnnouncementValidity(rawValue: defaults.integer(forKey: "FFOrgValidity"))
+        launch.offer = defaults.bool(forKey: "FFOrgOffer")
+        launch.offerGroup = defaults.bool(forKey: "FFOrgOfferGroup")
         launch.confirm = defaults.bool(forKey: "FFOrgConfirm")
         launch.send = defaults.bool(forKey: "FFOrgSend")
         launch.statsFail = defaults.bool(forKey: "FFOrgStatsFail")
@@ -73,6 +79,8 @@ struct OrganizerDebugLaunch {
         if let kind { model.draftKind = kind }
         if let validity { model.draftValidity = validity }
         model.debugStatsFailAfterFirst = statsFail
+        let offer = offer
+        let offerGroup = offerGroup
         let sheet = sheet
         let confirm = confirm
         let send = send
@@ -82,6 +90,16 @@ struct OrganizerDebugLaunch {
             // After the first places, position and layout, so sheets and alerts can present.
             try? await Task.sleep(for: .milliseconds(800))
             guard let model else { return }
+            if offer {
+                var draft = OfferDraft(
+                    text: offerGroup ? "4 beri la prețul a 3 pentru grupul tău." : "2 la 1 la bere, cât ține numărătoarea.",
+                    isGroup: offerGroup
+                )
+                if let place = model.places.places.first(where: { $0.name == "Bar Universitate" }) ?? model.places.places.first {
+                    draft.placeChoice = .venue(place.id)
+                }
+                model.offerDraft = draft
+            }
             switch sheet {
             case "addPlace": model.placeEditor = .new
             case "editPlace": model.placeEditor = model.places.places.first.map { .edit($0) }

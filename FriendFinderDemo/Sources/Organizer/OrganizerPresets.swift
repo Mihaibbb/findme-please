@@ -81,7 +81,8 @@ extension OrganizerModel {
     /// What a phone shows for the draft: the human text of a programme change, otherwise the
     /// whole draft, trimmed.
     var draftPreviewText: String {
-        OrganizerProgrammeEncoder.preview(of: draftText, machineLine: draftProgrammeLine)
+        if let offerDraft { return offerDraft.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return OrganizerProgrammeEncoder.preview(of: draftText, machineLine: draftProgrammeLine)
     }
 
     /// The draft is not empty: replacing it would lose something the organizer wrote.

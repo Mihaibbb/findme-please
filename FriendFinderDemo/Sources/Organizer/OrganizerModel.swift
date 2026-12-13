@@ -140,6 +140,13 @@ final class OrganizerModel {
     var draftIsFromTemplate = false
     var draftKind: AnnouncementKind = .information
     var draftValidity: AnnouncementValidity = .hour
+    /// The offer template, while it is open: the composer then writes an offer instead of the
+    /// draft text above, which stays as it was (`OrganizerOffer.swift`).
+    var offerDraft: OfferDraft?
+    /// When this phone sent the offers of the last hour (docs/DECISIONS.md 113: at most 4).
+    var offerSendTimes: [Date]
+    /// Changes when the cap lets one more offer go, so the send button follows without a tap.
+    var offerClock = Date()
     var confirmsSend = false
     private(set) var isSending = false
     /// After a send: `nil` while composing, the Romanian result line afterwards.
@@ -152,6 +159,7 @@ final class OrganizerModel {
     }
 
     @ObservationIgnored let finder: any FriendFinder
+    @ObservationIgnored let defaults: UserDefaults
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     #if DEBUG
     /// Screenshots: every refresh after the first fails, as with an unreachable server.
@@ -160,8 +168,10 @@ final class OrganizerModel {
     /// Set by a successful unlock until the status confirms it, so the tabs open at once.
     private var unlockPending = false
 
-    init(finder: any FriendFinder) {
+    init(finder: any FriendFinder, defaults: UserDefaults = .standard) {
         self.finder = finder
+        self.defaults = defaults
+        offerSendTimes = OrganizerOffer.storedSendTimes(in: defaults)
     }
 
     var isOrganizer: Bool { status.isOrganizer || unlockPending }
@@ -257,6 +267,7 @@ final class OrganizerModel {
         tab = .dashboard
         draftText = ""
         draftIsFromTemplate = false
+        offerDraft = nil
         sendResult = nil
         placeEditor = nil
     }
@@ -326,12 +337,17 @@ final class OrganizerModel {
 
     // MARK: Announcements
 
-    var draftRemaining: Int { AnnouncementBudget.remaining(draftText) }
+    var draftRemaining: Int { AnnouncementBudget.remaining(offerDraft?.budgetText ?? draftText) }
 
     /// Not empty, within the byte budget, and, for a draft from a template, with no « blank » left
-    /// to fill in (`OrganizerPresetText.maySend`).
+    /// to fill in (`OrganizerPresetText.maySend`). An offer also needs a line the phones can read
+    /// and a send left under the cap of four an hour.
     var canSend: Bool {
-        !isSending && OrganizerPresetText.maySend(draftText, fromTemplate: draftIsFromTemplate)
+        guard !isSending else { return false }
+        if let offerDraft {
+            return offerDraft.announcementText != nil && draftRemaining >= 0 && offerSendsLeft > 0
+        }
+        return OrganizerPresetText.maySend(draftText, fromTemplate: draftIsFromTemplate)
     }
 
     /// Sends the draft; clears it on success.
@@ -341,6 +357,14 @@ final class OrganizerModel {
         sendResult = nil
         defer { isSending = false }
         do {
+            if let offerDraft, let text = offerDraft.announcementText {
+                _ = try await finder.sendAnnouncement(text: text, kind: .information, validMinutes: offerDraft.minutes)
+                recordOfferSent()
+                // Ready for the next one: place, validity and group stay, the text goes.
+                self.offerDraft?.text = ""
+                sendResult = .sent
+                return
+            }
             _ = try await finder.sendAnnouncement(text: draftText, kind: draftKind, validMinutes: draftValidity.minutes)
             draftText = ""
             draftIsFromTemplate = false
