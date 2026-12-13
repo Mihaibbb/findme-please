@@ -126,6 +126,11 @@ struct FriendMapView: View {
     let onUserMovedCamera: () -> Void
     /// The camera settled; gives the rectangle on screen that nothing covers.
     let onCameraSettled: (MKMapRect) -> Void
+    /// The camera settled: the camera itself, the whole rectangle on screen and the uncovered
+    /// part of it, for flights (`MapFlight`).
+    var onCameraObserved: (MapCamera, MKMapRect, MKMapRect) -> Void = { _, _, _ in }
+    /// The camera is moving (called on every frame): lets the screen tell the person's pan from its own flights.
+    var onCameraMoving: (MapCamera) -> Void = { _ in }
 
     /// A position is drawn with its accuracy circle only when it is this vague, in metres.
     private static let accuracyCircleThreshold = 15.0
@@ -254,15 +259,18 @@ struct FriendMapView: View {
                 }
             }
         }
-        .mapStyle(.standard(elevation: VenueZoom.shared.elevation, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapStyle(.standard(elevation: VenueUI.shared.tiltIntent == true ? .realistic : VenueZoom.shared.elevation, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls { MapScaleView() }
         .onMapCameraChange(frequency: .onEnd) { context in
             VenueZoom.shared.update(context)
             meeting?.placer.cameraSettled(at: context.camera.centerCoordinate)
-            onCameraSettled(MapFraming.uncovered(context.rect, top: insets.top, bottom: insets.bottom, innerHeight: innerHeight))
+            let uncovered = MapFraming.uncovered(context.rect, top: insets.top, bottom: insets.bottom, innerHeight: innerHeight)
+            onCameraSettled(uncovered)
+            onCameraObserved(context.camera, context.rect, uncovered)
         }
         .onMapCameraChange(frequency: .continuous) { context in
             liveCamera.camera = context.camera
+            onCameraMoving(context.camera)
             meeting?.placer.cameraMoved(to: context.camera.centerCoordinate)
         }
         .onChange(of: position.positionedByUser) { _, byUser in
@@ -305,13 +313,13 @@ struct FriendMapView: View {
             onSelect(.friend(first))
             return
         }
-        withAnimation(.easeInOut(duration: 0.4)) {
+        onUserMovedCamera()
+        withAnimation(MapFlight.animation) {
             position = .camera(MapCamera(
                 centerCoordinate: coordinate, distance: max((current?.distance ?? 600) / 3, 120),
-                heading: current?.heading ?? 0, pitch: 0
+                heading: current?.heading ?? 0, pitch: current?.pitch ?? 0
             ))
         }
-        onUserMovedCamera()
     }
 
     /// The map annotations the crowd badges keep clear of: discs, pins and the meeting flag.
