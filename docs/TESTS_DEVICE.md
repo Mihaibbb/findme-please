@@ -839,3 +839,23 @@ Doar numere: `raw` e direcția citită de iPhone (0–360), `accuracy` precizia 
 | 6 | Pe hartă apeși butonul „în sus = direcția telefonului” (săgeata cu linie) și te întorci repede de două ori (întâi spre stânga, apoi spre dreapta, trecând prin nord) | Harta se rotește după tine, dar cel mult cam un sfert de tură pe secundă (nu se zbate) și fără răsucire de 360° la nord. Conul de pe punctul „Tu” stă aproape drept în sus, fiindcă harta se aliniază cu telefonul. Apeși din nou butonul: harta se întoarce la nord |
 
 Testul trece dacă pașii 1, 2, 4 și 6 trec. Ce îmi trimiți: 20–30 de linii de jurnal din jurul unui pas 2 prin nord și din pasul 4, și dacă vreo linie a avut `accuracy` mare cu `state=good`. Fără coordonate: jurnalul nu are.
+
+## Modul organizator: Regia pe telefon
+
+Verifică ce nu se poate vedea din randările pe Mac: atingerile, derularea, redarea, tema și ecranele vechi. Un telefon, cu modul organizator pornit (Profil → Mod organizator) și Regia de pe Mac deschisă alături, pe setul „Nibiru, 3 zile”.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Profil → **Panou organizator** | Antet cu **NIBIRU**, eticheta **DATE DEMO**, cele trei zile, apoi bara cu **LIVE** ales (roz, cu linie dedesubt). Fundal negru, text alb, roz puțin |
+| 2 | Compari **LIVE** cu Regia: aceeași zi, aceeași oră (cursorul la aceeași oră) | Același număr mare, aceleași numere în celule, aceleași „sub 10”, același vârf al curbei, aceeași ordine la „Pe locuri, acum” |
+| 3 | Te uiți la hartă | Conturul sălii e o linie albă groasă, halele au discuri 1, 2, 3 și numele lor mari sub hartă, nicio cifră nu e acoperită de o linie |
+| 4 | Apeși **redare**, apoi **x5**, apoi **pauză**; tragi cursorul | Ora și cifrele se mișcă; la capăt redarea se oprește; pauza oprește ceasul. Bara de jos rămâne deasupra marginii de jos a ecranului |
+| 5 | Schimbi ziua (Sâmbătă, Duminică) | Cifrele se schimbă și se potrivesc cu Regia pe aceeași zi; ceasul revine lângă vârf |
+| 6 | Derulezi bara de secțiuni lateral și apeși pe **LOCURI**, **GRUPURI**, **CAMPANII** | Aceleași numere și aceleași blocuri, în aceeași ordine ca în Regie. La **CAMPANII** fiecare campanie are numele pe linia ei și trei bare, fără nume suprapuse |
+| 7 | La **LOCURI** alegi alt loc | Se schimbă „Ore de vârf” (și fluxurile evidențiate) |
+| 8 | **ANUNȚURI** → **Compune un anunț**; la **CAMPANII** → **Trimite o campanie**; la **LOCURI** → **Editează locurile** | Se deschid compunerea reală și editorul real de locuri, cu **Închide** care te întoarce în Regie |
+| 9 | **HARTĂ** | Cardul de intrare deschide harta pe tot ecranul, ca înainte (puncte și simularea rețelei); **închide** te întoarce în Regie |
+| 10 | **UNELTE** → fiecare din cele trei rânduri | Se deschid anunțurile (tipare, oferte, schimbarea de program), editorul de locuri și panoul serverului (cu blocarea modului). Nimic din ce putea face organizatorul nu lipsește |
+| 11 | Pe un iPhone SE sau cu text mărit cu o treaptă: repeți pașii 1 și 6 | Nimic tăiat, nimic suprapus, atingerile cad pe butoane de cel puțin 44 pt |
+
+Testul trece dacă pașii 2, 3, 4, 8 și 10 trec. Ce îmi trimiți: capturi ale paginilor LIVE și CAMPANII, și ora la care ai comparat cu Regia. Fără coduri sau chei.

@@ -1130,3 +1130,17 @@ Fără cheie publică configurată dă mereu `false`; cu cheie, codul trebuie s�
 
 **`savePlace`, `deletePlace` sau `venueStats` aruncă.**
 `VenueError.notOrganizer`: modul blocat sau jetonul refuzat de backend (cheia publică din aplicație și `FF_ORGANIZER_PUBKEY`/`FF_ORGANIZER_TOKEN` din backend nu vin din același cod). `.invalidPlace`: numele, raza sau coordonata nu respectă regulile din pasul 17. `.unavailable`: fără `venue:`, fără rețea, sau backend-ul a răspuns altceva decât 2xx, 400 sau 403, de exemplu 503 (rutele de organizator sunt oprite pe server).
+
+## 10. Modul organizator pe telefon: Regia pe mobil
+
+Pagina de start a modului organizator (`FriendFinderDemo/Sources/Organizer/Regie/`) arată ca Regia, unealta organizatorului de pe Mac (`Tools/regie`). Decizii: 116, 117, 118.
+
+- **Antet:** numele festivalului din temă, eticheta „DATE DEMO”, ziua (Vineri, Sâmbătă, Duminică) și butonul „Închide”.
+- **Bara de secțiuni** (se derulează lateral): LIVE, HARTĂ, LOCURI, GRUPURI, CAMPANII, ANUNȚURI, UNELTE. În `RegieHomeScreen.swift` și în `RegiePhoneSection` e un loc comentat „INTEGRATOR” pentru paginile „Trafic” și „Raport sponsor”.
+- **LIVE:** numărul mare „persoane în festival acum”, harta de căldură (aceleași celule, numere și „sub 10” ca în Regie; conturul sălii alb, halele numerotate), „Curba zilei” (linia de până acum în accent, cursorul și vârful), „Pe locuri, acum” și bara de redare fixată jos (redare sau pauză, cursor, x1 x2 x5, ora simulată).
+- **LOCURI, GRUPURI, CAMPANII:** aceleași numere, aceleași cuvinte (`AnalyticsStrings`) și aceeași ordine a blocurilor ca în Regie. La CAMPANII ratele sunt bare orizontale, cu numele campaniei pe linia ei. Campaniile arătate sunt cele ale zilei; trimiterea nu are un al doilea drum: „Trimite o campanie” deschide compunerea reală de anunțuri.
+- **ANUNȚURI:** numărul anunțurilor în vigoare și „Compune un anunț” (ecranul real). **LOCURI** are „Editează locurile” (editorul real).
+- **HARTĂ:** deschide pe tot ecranul `CrowdMapScreen` (harta cu puncte și simularea rețelei), nemodificată.
+- **UNELTE:** cele trei ecrane de dinainte, neschimbate, într-o fereastră: „Anunțuri, tipare și oferte” (compunere, tipare, oferte, schimbarea de program), „Editorul de locuri”, „Panoul serverului” (numerele serverului, Bluetooth, blocarea modului). Drop Sync a rămas unde era, în Profil, lângă comutatorul de organizator.
+- **Date:** copii ale codului din `Tools/regie/Sources/RegieCore/Analytics` și ale setului `demo-nibiru-3-zile.json` în `Organizer/Regie/Data`; `scripts/check-regie-copy.sh` verifică că nu diferă de original. `-FFOrgTab places|announcements` deschide direct ecranul vechi; `dashboard` nu mai are o filă de arătat.
+- **Limite:** doar un set de date (Nibiru, 3 zile), simulat; fără export CSV pe telefon; paginile au fost randate pe Mac, nu pe telefon.
