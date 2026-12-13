@@ -929,3 +929,22 @@ Lansezi cu `-FFDemoData YES -FFOrgUnlocked YES -FFOrgShow YES -FFOrgAlertsAt 135
 | 6 | Iei un iPhone SE sau text mărit cu o treaptă | Nimic tăiat, butoanele de cel puțin 44 pt |
 
 Testul trece dacă pașii 1, 2, 3 și 5 trec. Ce îmi trimiți: o captură a cardului la 22:30 și una a listei de reguli.
+## Comandă cu ridicare fără coadă (demo)
+
+### Testul 27 · Comandă și ridicare
+
+Totul e simulat pe telefon. Nu există prețuri sau plată.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+|---|---|---|
+| 1 | Pe hartă alege locul „Food court” (card de loc de mâncare) | Pe card apare butonul **Comandă** |
+| 2 | Atinge **Comandă** | Foaia „Cartofiserie” cu „Exemplu de partener” și o singură dată eticheta **DEMO**; patru produse cu simbol și pas de cantitate; niciun preț |
+| 3 | Înainte să alegi ceva | Butonul **Comandă și ridică fără coadă** e stins, cu „Alege cel puțin un produs.” |
+| 4 | Alege 2 × „Meniu crispy” și 1 × „Limonadă”, apoi apasă butonul | Cardul de ridicare: cod de patru caractere mare, același cod ca QR, „Gata în cam 8 minute”, bară de progres, pașii „Primită”, „Se pregătește” |
+| 5 | Așteaptă cam 24 de secunde (ceasul demo merge repede) | Minutele scad, bara se umple, „Gata de ridicat” apare cu accentul și butoanele **Arată drumul** și **Comandă nouă** |
+| 6 | Ieși din aplicație imediat după pasul 4 și așteaptă | Vine notificarea „Comanda ta e gata la Cartofiserie” |
+| 7 | Atinge **Arată drumul** | Foaia se închide și harta arată locul „Food court” selectat |
+| 8 | În **Anunțuri**, la o ofertă de la un loc de mâncare | Sub ofertă apare **Comandă și ridică**, care deschide aceeași foaie |
+| 9 | Atinge **Comandă nouă** | Te întoarce la meniu, cu un cod nou la următoarea comandă |
+
+Testul trece dacă pașii 2, 4, 5 și 7 trec. Pentru captură cu lansare directă (build DEBUG): `-FFDemoData YES -FFDemoPickup YES`.

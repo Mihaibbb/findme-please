@@ -243,6 +243,7 @@ struct SelectedPlaceCard: View {
                 }
             }
             QueueRow(place: spot.place, onShowRoute: onOpenCompass)
+            if spot.place.category == .restaurant { PickupEntry(placeID: spot.place.id) }
         }
         .padding(compact ? 12 : 16)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))

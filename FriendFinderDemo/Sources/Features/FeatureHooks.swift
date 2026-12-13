@@ -36,6 +36,7 @@ private struct FeatureHooks: ViewModifier {
             }
             .task(id: seekTrigger) { await runSeek(seekTrigger) }
             .environment(\.meetingCenter, model.meeting)
+            .onAppear { PickupCenter.shared.showWay = { model.select(.place($0)) } }
     }
 
     /// Tells the friend after the delay and keeps the notice up until this task is cancelled by a

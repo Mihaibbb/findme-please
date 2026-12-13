@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         ProgrammeDemoLaunch.prepare(model)
         OfferDemoLaunch.prepare(model)
         QueueDemoLaunch.prepare(model)
+        PickupDemoLaunch.prepare(model)
         ProgrammeSelfCheck.runIfRequested()
         #endif
         // The navigation and tab bars are drawn by UIKit and do not follow SwiftUI's fonts.
