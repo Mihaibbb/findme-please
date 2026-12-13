@@ -15,6 +15,7 @@ extension Strings {
     static let pickupStepReceived = "Primită"
     static let pickupStepPreparing = "Se pregătește"
     static let pickupStepReady = "Gata de ridicat"
+    static let pickupReadyNow = "Comanda ta e gata"
     static let pickupShowWay = "Arată drumul"
     static let pickupNewOrder = "Comandă nouă"
     static let pickupClose = "Închide"

@@ -169,6 +169,7 @@ struct PickupCardBody: View {
     let onShowWay: () -> Void
     let onNewOrder: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var phase: PickupPhase { order.phase(at: now) }
     private var isReady: Bool { phase == .ready }
 
@@ -178,7 +179,8 @@ struct PickupCardBody: View {
                 Text(Strings.pickupCodeTitle)
                     .ffLabel()
                     .foregroundStyle(ShellPalette.onHeroSecondary)
-                HStack(alignment: .center, spacing: 16) {
+                let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
+                layout {
                     Text(order.code)
                         .font(FFFont.display(60))
                         .tracking(4)
@@ -186,7 +188,7 @@ struct PickupCardBody: View {
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
                         .accessibilityLabel(order.code.map(String.init).joined(separator: " "))
-                    Spacer(minLength: 0)
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                     QRCodeView(text: order.code)
                         .frame(width: 96, height: 96)
                         .accessibilityLabel(Strings.pickupQRLabel)
@@ -223,7 +225,7 @@ struct PickupCardBody: View {
         VStack(alignment: .leading, spacing: 14) {
             if isReady {
                 // The one accent of the card.
-                Text(Strings.pickupStepReady)
+                Text(Strings.pickupReadyNow)
                     .font(FFFont.heading(18))
                     .foregroundStyle(ShellPalette.onAccent)
                     .padding(.horizontal, 14)
