@@ -29,10 +29,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         OfferDemoLaunch.prepare(model)
         ProgrammeSelfCheck.runIfRequested()
         #endif
-        // The tab bar's labels are drawn by UIKit and do not follow SwiftUI's font weight.
-        let tabFont = UIFont.systemFont(ofSize: 11, weight: .semibold)
-        UITabBarItem.appearance().setTitleTextAttributes([.font: tabFont], for: .normal)
-        UITabBarItem.appearance().setTitleTextAttributes([.font: tabFont], for: .selected)
+        // The navigation and tab bars are drawn by UIKit and do not follow SwiftUI's fonts.
+        FFTypography.installAppearance()
         // The root `.tint` is the brand colour; a switch keeps the system's green, so it reads as
         // a switch in any theme (DECISIONS 83).
         UISwitch.appearance().onTintColor = .systemGreen

@@ -58,11 +58,10 @@ struct ProfileScreen: View {
 
     private var nameSection: some View {
         Section {
-            TextField(Strings.profileNameLabel, text: $nameDraft)
+            FFTextField(placeholder: Strings.profileNameLabel, text: $nameDraft, icon: "person.fill", focus: $nameFocused)
                 .textContentType(.givenName)
                 .submitLabel(.done)
-                .focused($nameFocused)
-                .frame(minHeight: 44)
+                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                 .onSubmit(commitName)
                 .onAppear { nameDraft = model.status.displayName }
                 .onChange(of: nameFocused) { _, focused in

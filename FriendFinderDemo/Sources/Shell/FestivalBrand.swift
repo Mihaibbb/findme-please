@@ -16,6 +16,12 @@ struct FestivalBrand: Equatable, Sendable {
         return trimmed.hasPrefix("#") || trimmed.isEmpty ? trimmed : "#" + trimmed
     }
 
+    /// The name the way a host app names itself in running text ("Nibiru", "Beach, Please!").
+    var displayName: String { festivalName.capitalized }
+
+    /// The brand of the theme the app runs in (`-FFTheme`).
+    static var active: FestivalBrand { BrandTheme.active.festival }
+
     static let nibiru = FestivalBrand(festivalName: "NIBIRU", shareHashtag: "#NIBIRU")
     static let beachPlease = FestivalBrand(festivalName: "Beach, Please!", shareHashtag: "#BeachPlease")
 }

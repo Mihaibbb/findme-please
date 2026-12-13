@@ -150,6 +150,7 @@ struct MeetingPlacingBar: View {
 
     /// Counts the times the field refused text at the limit, for a light haptic.
     @State private var limitHits = 0
+    @FocusState private var nameFocused: Bool
 
     private var placer: MeetingPlacer { model.meeting.placer }
     private var isMap: Bool { model.mapView == .map }
@@ -179,8 +180,7 @@ struct MeetingPlacingBar: View {
                 }
             }
             // The limit is kept silently: the field stops taking text, with a light tap.
-            TextField(Strings.meetingNamePlaceholder, text: $placer.name)
-                .textFieldStyle(.roundedBorder)
+            FFTextField(placeholder: Strings.meetingNamePlaceholder, text: $placer.name, icon: "flag.fill", focus: $nameFocused)
                 .submitLabel(.done)
                 .onChange(of: placer.name) { _, new in
                     let clamped = MeetingLabel.clamped(new)
@@ -190,6 +190,14 @@ struct MeetingPlacingBar: View {
                     }
                 }
                 .sensoryFeedback(.impact(weight: .light), trigger: limitHits)
+                #if DEBUG
+                .task {
+                    // Screenshots: `-FFDemoPlacingFocus YES` puts the cursor in the name field.
+                    guard UserDefaults.standard.bool(forKey: "FFDemoPlacingFocus") else { return }
+                    try? await Task.sleep(for: .milliseconds(900))
+                    nameFocused = true
+                }
+                #endif
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { cancelButton; placeButton }
                 VStack(spacing: 10) { placeButton; cancelButton }

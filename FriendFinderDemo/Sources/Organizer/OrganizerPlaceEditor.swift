@@ -51,8 +51,10 @@ struct OrganizerPlaceEditor: View {
         NavigationStack {
             Form {
                 Section(OrganizerStrings.placeName) {
-                    TextField(OrganizerStrings.placeNamePlaceholder, text: $name)
+                    FFTextField(placeholder: OrganizerStrings.placeNamePlaceholder, text: $name, icon: "mappin.circle.fill")
+                        .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                         .textInputAutocapitalization(.sentences)
+                        .submitLabel(.done)
                         .accessibilityLabel(OrganizerStrings.placeName)
                     Picker(OrganizerStrings.placeCategory, selection: $category) {
                         ForEach(PlaceCategory.allCases, id: \.self) { category in

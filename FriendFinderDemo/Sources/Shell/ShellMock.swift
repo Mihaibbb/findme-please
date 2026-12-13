@@ -50,7 +50,7 @@ enum ShellMock {
         ShellTransaction(id: 2, kind: .food, place: "Food court", when: "Azi, 20:15", amount: -42.50),
         ShellTransaction(id: 3, kind: .bar, place: "Bar Nexus Hall", when: "Azi, 19:03", amount: -24.00),
         ShellTransaction(id: 4, kind: .topUp, place: "Încărcare în aplicație", when: "Azi, 17:30", amount: 150.00),
-        ShellTransaction(id: 5, kind: .merch, place: "Magazin Nibiru", when: "Ieri, 23:10", amount: -89.00),
+        ShellTransaction(id: 5, kind: .merch, place: "Magazin \(FestivalBrand.active.displayName)", when: "Ieri, 23:10", amount: -89.00),
         ShellTransaction(id: 6, kind: .food, place: "Food court", when: "Ieri, 21:48", amount: -36.00),
     ]
 

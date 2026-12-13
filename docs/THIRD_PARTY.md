@@ -80,3 +80,11 @@ Numai fapte, citate cu sursa, fără text sau imagini copiate; la prezentare se 
 - HALO, <https://halo.ro> (13 dec 2026): adresa Bulevardul Expoziției, 011465 București; trei spații: Glow LED 360° („cel mai mare spațiu LED 360° din Europa”), AURA Lounge și Nexus Hall („spațiu negru, fără decor fix”).
 - Presă: Revista Biz, <https://www.revistabiz.ro/investitie-de-peste-4-milioane-de-euro-in-deschiderea-halo-events-un-spatiu-de-evenimente-din-bucuresti/>; Forbes România, <https://www.forbes.ro/?p=477427>; Romania Insider, <https://www.romania-insider.com/halo-events-space-opens-bucharest-2025>; StartupCafe, <https://startupcafe.ro/?p=90892>: investiție de peste 4 milioane de euro, circa 2.371–2.400 m² în interior, capacitate maximă de 4.600 de persoane în interior (după presă), ecran panoramic de 465 m² și peste 38 de milioane de pixeli, terasă exterioară de 2.000 m² anunțată pentru anul următor. Unele articole numesc salonul „Orbix Lounge”; pagina operatorului și cea a Universum spun „Aura Lounge”, nume păstrat aici.
 - Nu există în surse: planul interior, pozițiile sălilor una față de alta, fațada, intrarea pietonală principală, localizarea barurilor, toaletelor, a punctului medical și a food court-ului. Vezi `docs/VENUE_HALO.md`.
+
+## Montserrat (fontul titlurilor)
+
+- Sursă: <https://github.com/JulietaUla/Montserrat>, ramura `master`, fișierele `fonts/ttf/Montserrat-ExtraBold.ttf` și `fonts/ttf/Montserrat-Black.ttf`, descărcate pe 13 dec 2026
+- Licență: SIL Open Font License 1.1; textul e în `FriendFinderDemo/Sources/Fonts/OFL.txt`, copiat din același depozit
+- Unde: `FriendFinderDemo/Sources/Fonts/`, în aplicație prin grupul sincronizat cu sistemul de fișiere; înregistrate la prima folosire în `Components/Typography.swift`
+- Schimbări: niciuna, fișierele sunt cele originale
+- Folosire: titluri, numere mari și etichete de buton; textul de citit rămâne în fontul sistemului

@@ -13,11 +13,19 @@ import SwiftUI
 // ╚══════════════════════════════════════════════════════════════════════════════════════════╝
 
 extension BrandTheme {
-    /// Tema folosită acum de aplicație. Demo-ul e modulul Nibiru din aplicația festivalului.
-    /// Tema aleasă aici trebuie să fie și în `Assets.xcassets/AccentColor` (culoarea `accent`
-    /// a ei): `.tint` de pe rădăcină acoperă ecranele, resursa acoperă ce desenează sistemul
+    /// Tema folosită acum de aplicație. Fără nimic altceva e Nibiru (modulul din aplicația
+    /// festivalului); argumentul de lansare `-FFTheme nibiru | beachplease | standard` alege altă
+    /// temă o singură dată, la pornire (argumentele de lansare ajung în `UserDefaults.standard`).
+    /// Nu există comutare în timpul rulării. `Assets.xcassets/AccentColor` rămâne culoarea Nibiru:
+    /// `.tint` de pe rădăcină acoperă ecranele, resursa acoperă doar ce desenează sistemul
     /// înainte să existe vreo vedere (ecranul de lansare, extensia).
-    static let active: BrandTheme = .nibiru
+    static let active: BrandTheme = {
+        switch UserDefaults.standard.string(forKey: "FFTheme")?.lowercased() {
+        case "beachplease": return .beachPlease
+        case "standard": return .standard
+        default: return .nibiru
+        }
+    }()
 
     // CONTRAST (WCAG 2.x, raportul de luminanță relativă; textul normal cere cel puțin 4,5:1).
     // Eticheta de pe `primary` e `onPrimary`, nu alb pe orbește. Raporturile se recalculează
@@ -25,7 +33,7 @@ extension BrandTheme {
     //
     //   temă           alb pe primary   negru pe primary   onPrimary
     //   nibiru         1,87:1 (nu trece) 11,20:1           negru #000000 (11,20:1)
-    //   beachPlease    3,19:1 (nu trece) 6,57:1            negru-cald #0B0B0B (6,16:1)
+    //   beachPlease    1,37:1 (nu trece) 15,30:1           negru #000000 (15,30:1)
     //   standard       4,57:1           4,59:1             alb (4,57:1)
     //
     // Nibiru, perechile folosite (toate pe fundalul negru al aplicației):
@@ -38,6 +46,16 @@ extension BrandTheme {
     //   alb pe #000000 / #1A1A1A .............. 21,00:1 / 17,40:1
     //   alb 60% (text mut) pe #000 / #1A1A1A .. 7,37:1 / 6,90:1
     //   chenar #303030 pe #000000 ............. 1,59:1    (linie decorativă, nu text)
+    //
+    // Beach Please, perechile folosite (fundal negru ca la Nibiru):
+    //   primary #00FF00 pe #000000 ............ 15,30:1   (butonul principal: etichetă neagră pe verde)
+    //   primary #00FF00 pe #111111 / #1A1A1A .. 13,76:1 / 12,68:1
+    //   highlight #56FF50 pe #000000 .......... 15,82:1   (text verde mic, linkuri, pictograme)
+    //   highlight #56FF50 pe #111111 / #1A1A1A . 14,22:1 / 13,11:1
+    //   me #00FF00 pe #000000 ................. 15,30:1   (punctul „Tu” pe harta închisă)
+    //   pressed #00CC00 sub text negru ........ 9,64:1    (butonul principal apăsat)
+    //   galben #FFC94D pe #000000 ............. 13,71:1   (al doilea accent, rar)
+    //   alb pe #00FF00 ........................ 1,37:1    (nu se folosește niciodată)
 
     /// Nibiru, așa cum e site-ul festivalului: fundal negru, text alb, suprafețe gri aproape negre
     /// (#111111, #1A1A1A, chenare #303030) și UN singur accent, un roz moale. Roz se folosește
@@ -54,13 +72,21 @@ extension BrandTheme {
         prefersDark: true       // Nibiru e o aplicație neagră: rădăcina cere aspectul închis
     )
 
-    /// Beach Please: verdele din logo. Codurile sunt APROXIMATIVE: înlocuiește-le cu cele din logo.
+    /// Beach, Please!, așa cum e site-ul festivalului: fundal negru, text alb și UN singur accent,
+    /// verdele neon, folosit puțin ca la Nibiru (butonul principal, starea aleasă, o etichetă mică,
+    /// o cifră cheie). Sursă: variabilele din foile de stil de pe beach-please.ro, citite la 13 dec 2026
+    /// (`--bp-green` #0f0 = #00FF00, hover #3dff3d, #56ff50; fundaluri #000, #050505, #0e0f0e;
+    /// `--bp-gold` #ffc94d; font de afișare „gravity”, text Montserrat). Fără siglă în depozit.
     static let beachPlease = BrandTheme(
         name: "Beach Please",
-        primary: "#00A651",
-        highlight: "#5FD38D",
-        me: "#008A44",
-        onPrimary: "#0B0B0B"    // alb pe #00A651 face doar 3,19:1; negrul cald face 6,16:1
+        primary: "#00FF00",     // umplutura butonului principal; negru pe el
+        highlight: "#56FF50",   // text verde mic, chenare subțiri, pictograme pe negru
+        me: "#00FF00",          // punctul „Tu”, conul de direcție, cercul de precizie
+        onPrimary: "#000000",   // negru pe primary: 15,30:1 (alb ar face 1,37:1)
+        pressed: "#00CC00",     // butonul principal cât e apăsat
+        prefersDark: true,      // și Beach, Please! e o aplicație neagră
+        warm: "#FFC94D",        // `--bp-gold`
+        festival: .beachPlease
     )
 
     /// Culorile de dinainte de teme (albastrul aplicației și turcoazul selecției).
@@ -98,6 +124,8 @@ struct BrandTheme: Sendable {
     /// The rare second accent (warm yellow): one card of Wrapped, the middle of the crowd ramp,
     /// the "schedule changed" mark. Never a fill behind a label.
     let warm: Color
+    /// The festival name and hashtag the shell and the Wrapped share band print with this theme.
+    let festival: FestivalBrand
 
     /// The colour of TEXT and GLYPHS in the brand colour: links, selected labels, toolbar icons.
     /// On a black app it is `highlight` (10:1 on black); on a light app it is `primary`.
@@ -108,8 +136,10 @@ struct BrandTheme: Sendable {
 
     init(
         name: String, primary: String, highlight: String, me: String, onPrimary: String,
-        pressed: String? = nil, prefersDark: Bool = false, warm: String = "#FFD268"
+        pressed: String? = nil, prefersDark: Bool = false, warm: String = "#FFD268",
+        festival: FestivalBrand = .nibiru
     ) {
+        self.festival = festival
         self.warm = Self.color(hex: warm)
         self.name = name
         self.pressed = Self.color(hex: pressed ?? primary)
