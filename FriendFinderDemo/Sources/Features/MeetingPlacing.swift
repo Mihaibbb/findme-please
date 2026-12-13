@@ -166,13 +166,17 @@ struct MeetingPlacingBar: View {
                 Text(Strings.meetingTitle)
                     .font(FFFont.heading(20, relativeTo: .title3))
                     .foregroundStyle(ShellPalette.onHero)
-                    .accessibilityAddTraits(.isHeader)
-                // The same line gives way to the limit note, so the card never changes height.
-                Text(atLimit ? Strings.meetingNameLong : (isMap ? Strings.meetingPlacingHintMap : Strings.meetingPlacingHintRadar))
-                    .font(.subheadline)
-                    .foregroundStyle(ShellPalette.onHeroSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .animation(reduceMotion ? nil : Motion.state, value: atLimit)
+                    .accessibilityAddTraits(.isHeader)
+                // The same line gives way to the limit note. While the keyboard is up the helper line
+                // is dropped (the flag needs the room); the limit note still shows.
+                if !nameFocused || atLimit {
+                    Text(atLimit ? Strings.meetingNameLong : (isMap ? Strings.meetingPlacingHintMap : Strings.meetingPlacingHintRadar))
+                        .font(.subheadline)
+                        .foregroundStyle(ShellPalette.onHeroSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .animation(reduceMotion ? nil : Motion.state, value: atLimit)
+                }
             }
             VStack(alignment: .leading, spacing: 12) {
                 FFTextField(placeholder: Strings.meetingNamePlaceholder, text: $placer.name, icon: "flag.fill", accessibilityName: Strings.meetingNameFieldLabel, focus: $nameFocused)
@@ -218,7 +222,11 @@ struct MeetingPlacingBar: View {
                 }
             }
         }
-        .padding(20)
+        .padding(.horizontal, 20)
+        .padding(.vertical, nameFocused ? 16 : 20)
+        // The card is dark in every theme, so the field and the keyboard follow the card, not the
+        // theme's colour scheme (Beach, Please! runs the light one).
+        .environment(\.colorScheme, .dark)
         .animation(reduceMotion ? nil : Motion.state, value: nameFocused)
         .shellCard(radius: 24)
         .shadow(color: .black.opacity(0.35), radius: 14, y: 4)

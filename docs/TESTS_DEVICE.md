@@ -857,5 +857,8 @@ Testul trece dacă pașii 1, 2, 4 și 6 trec. Ce îmi trimiți: 20–30 de linii
 | 9 | Pornești VoiceOver și treci prin card | Câmpul se citește „Numele punctului de întâlnire, opțional”, butonul de ștergere „Șterge textul”, fiecare sugestie „Sugestie: La bar” |
 | 10 | Apeși „Ne vedem aici” | Cardul dispare; steagul stă pe hartă cu numele ales |
 | 11 | Ecranul cu numele, profilul și codul de organizator | Același stil de câmp (negru, chenar gri, chenar roz la editare); nimic tăiat |
+| 12 | Aplicația în tema Beach, Please! (și telefonul în aspect deschis), cardul deschis din nou | Cardul rămâne negru cu text alb, câmpul și sugestiile se citesc; butonul și chenarul iau culoarea temei |
+| 13 | Cu tastatura deschisă, privești harta | Steagul verde se vede întreg sub bara de sus; la mărimea de text cea mai mare poate lipsi (nu e o greșeală de pașii 2–7) |
+| 14 | Tastatura în română | Tasta de jos dreapta scrie „Gata” (în simulator era bifa albastră a tastaturii în engleză) |
 
-Testul trece dacă pașii 2, 4, 6 și 10 trec. Fără coordonate în ce îmi trimiți: doar o captură de ecran pentru pașii 1, 2 și 4.
+Testul trece dacă pașii 2, 3, 4, 6 și 10 trec; pașii 3 și 6 (atingerea unei sugestii, atingerea hărții) nu au fost încercați încă pe niciun aparat. Fără coordonate în ce îmi trimiți: doar o captură de ecran pentru pașii 1, 2 și 4.
