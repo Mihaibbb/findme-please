@@ -1,10 +1,9 @@
 import Charts
 import SwiftUI
-import UIKit
 
 // The small pieces "Trafic" and "Raport sponsor" share: the section picker and page frame, the
 // "Date demonstrative" label, a number that counts up, a chart that draws in, a sparkline.
-// They follow the app's visual system (Glass.swift, organizer cards); both colour schemes.
+// They are in the NIBIRU look (NibiruTheme.swift) and always dark, like the map page.
 
 // MARK: Page frame
 
@@ -15,21 +14,19 @@ struct OrganizerSectionPicker: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                picker.pickerStyle(.menu)
-            } else {
-                picker.pickerStyle(.segmented)
+        if dynamicTypeSize.isAccessibilitySize {
+            Picker(TrafficStrings.sectionPicker, selection: $selection.animation(.snappy(duration: 0.2))) {
+                ForEach(OrganizerMapSection.allCases) { section in
+                    Text(Self.title(section)).tag(section)
+                }
             }
-        }
-        .frame(minHeight: 36)
-    }
-
-    private var picker: some View {
-        Picker(TrafficStrings.sectionPicker, selection: $selection.animation(.snappy(duration: 0.2))) {
-            ForEach(OrganizerMapSection.allCases) { section in
-                Text(Self.title(section)).tag(section)
-            }
+            .pickerStyle(.menu)
+            .tint(.white)
+            .frame(minHeight: 44)
+        } else {
+            NibiruSegmented(
+                items: OrganizerMapSection.allCases.map { ($0, Self.title($0)) },
+                selection: $selection.animation(.snappy(duration: 0.2)))
         }
     }
 
@@ -42,7 +39,8 @@ struct OrganizerSectionPicker: View {
     }
 }
 
-/// The frame of "Trafic" and "Raport sponsor": close, title, venue, the section picker, then the page.
+/// The frame of "Trafic" and "Raport sponsor": close, title, venue, the section picker, then the
+/// page, on the black ground of the map page.
 struct OrganizerSectionPage<Content: View>: View {
     let title: String
     @Bindable var model: CrowdMapModel
@@ -54,11 +52,9 @@ struct OrganizerSectionPage<Content: View>: View {
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     Button(action: close) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.primary)
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
                     }
-                    .buttonStyle(.ffFloatingCircle())
+                    .buttonStyle(.nibiruRound)
                     .accessibilityLabel(TrafficStrings.close)
                     Text(title)
                         .font(.title2.weight(.heavy))
@@ -66,7 +62,7 @@ struct OrganizerSectionPage<Content: View>: View {
                         .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
-                    if model.haloAvailable { venueMenu }
+                    if model.haloAvailable { NibiruVenueMenu(model: model) }
                 }
                 OrganizerSectionPicker(selection: $model.section)
             }
@@ -75,54 +71,37 @@ struct OrganizerSectionPage<Content: View>: View {
             .padding(.bottom, 8)
             content
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-    }
-
-    private var venueMenu: some View {
-        Menu {
-            Picker(TrafficStrings.venueMenu, selection: $model.venue) {
-                Text(CrowdMapStrings.venueHalo).tag(CrowdVenue.halo)
-                Text(CrowdMapStrings.venueNibiru).tag(CrowdVenue.nibiru)
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(model.venue == .halo ? "HALO" : "Nibiru")
-                    .font(.subheadline.weight(.bold))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .glassCapsule(interactive: true)
-        }
-        .accessibilityLabel(TrafficStrings.venueMenu)
+        .foregroundStyle(.white)
+        .background(Nibiru.ground.ignoresSafeArea())
+        .preferredColorScheme(.dark)
     }
 }
 
-/// The label that says the numbers on the page are not measured.
+/// The label that says the numbers on the page are not measured: white text on #1A1A1A, an amber flask.
 struct DemoBadge: View {
     var text = TrafficStrings.demoLabel
 
     var body: some View {
-        Label(text, systemImage: "flask")
-            .font(.footnote.weight(.bold))
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color.orange.opacity(0.22), in: Capsule())
-            .overlay(Capsule().stroke(Color.orange.opacity(0.7), lineWidth: 1))
-            .accessibilityElement(children: .combine)
+        HStack(spacing: 6) {
+            Image(systemName: "flask.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Nibiru.busy)
+            Text(text)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Nibiru.raised, in: Capsule())
+        .overlay(Capsule().stroke(Nibiru.hairline, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }
 
 extension View {
     /// A card of the organizer screens.
-    func trafficCard(fill: Color = .organizerCard, padding: CGFloat = 14) -> some View {
-        self.padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    func trafficCard(fill: Color = Nibiru.card, padding: CGFloat = 14, stroke: Color = Nibiru.hairline) -> some View {
+        nibiruCard(padding: padding, fill: fill, stroke: stroke)
     }
 }
 
@@ -255,9 +234,9 @@ struct TrafficSparkline: View {
     var body: some View {
         Chart(Array(values.enumerated()), id: \.offset) { point in
             AreaMark(x: .value("min", point.offset), y: .value("oameni", point.element))
-                .foregroundStyle(LinearGradient(colors: [Color.accentColor.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
+                .foregroundStyle(LinearGradient(colors: [Color.white.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom))
             LineMark(x: .value("min", point.offset), y: .value("oameni", point.element))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.white)
                 .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
         .chartXAxis(.hidden)
@@ -278,16 +257,15 @@ struct TrafficFillBar: View {
 
     static func color(_ fill: Double) -> Color {
         switch fill {
-        case ..<0.45: .green
-        case ..<0.7: .yellow
-        case ..<TrafficRules.alertShare: .orange
-        default: .red
+        case ..<0.45: Nibiru.ok
+        case ..<TrafficRules.alertShare: Nibiru.busy
+        default: Nibiru.full
         }
     }
 
     var body: some View {
         Capsule()
-            .fill(Color.primary.opacity(0.12))
+            .fill(Nibiru.barTrack)
             .frame(height: 10)
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in
@@ -299,22 +277,4 @@ struct TrafficFillBar: View {
             }
             .accessibilityHidden(true)
     }
-}
-
-// MARK: Share
-
-struct ShareFile: Identifiable {
-    let url: URL
-    var id: URL { url }
-}
-
-/// The system share sheet for a file.
-struct ShareSheet: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

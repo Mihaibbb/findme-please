@@ -43,10 +43,9 @@ struct TrafficScreen: View {
             Button { model.togglePlaying() } label: {
                 Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.primary)
                     .contentTransition(.symbolEffect(.replace))
             }
-            .buttonStyle(.ffFloatingCircle())
+            .buttonStyle(.nibiruRound)
             .accessibilityLabel(model.isPlaying ? TrafficStrings.pause : TrafficStrings.play)
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(TrafficStrings.simulatedClock) \(CrowdClock.text(minute: model.minute))")
@@ -55,6 +54,7 @@ struct TrafficScreen: View {
                     .contentTransition(.numericText())
                 Slider(value: Binding(get: { Double(model.minute) }, set: { model.stopPlaying(); model.minute = Int($0) }),
                        in: 0...Double(CrowdField.minuteCount - 1))
+                    .tint(.white)
                     .accessibilityLabel(TrafficStrings.simulatedClock)
             }
         }
@@ -76,7 +76,7 @@ struct TrafficScreen: View {
             }
             Text(TrafficStrings.trafficDemoNote)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Nibiru.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             tiles(traffic: traffic, minute: minute)
             alertBanner(traffic: traffic, minute: minute)
@@ -92,7 +92,7 @@ struct TrafficScreen: View {
             .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: ranked.map(\.id))
             Text("\(TrafficStrings.trafficFootnote) \(TrafficStrings.mostVisitedNote)")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Nibiru.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .id("traffic-end")
         }
@@ -140,13 +140,13 @@ struct TrafficScreen: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased())
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Nibiru.secondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             value()
             Text(sub())
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Nibiru.secondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -163,24 +163,23 @@ struct TrafficScreen: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.title3)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Nibiru.full)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(TrafficStrings.alert(place.name, advice: TrafficStrings.advice(place.kind)))
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(.white)
                     Text(TrafficStrings.alertDetail(TrafficFormat.percent(traffic.fill(index, minute: minute))))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Nibiru.secondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .trafficCard(fill: Color.red.opacity(0.14))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.red.opacity(0.6), lineWidth: 1))
+            .trafficCard(stroke: Nibiru.full.opacity(0.7))
             .accessibilityElement(children: .combine)
             .transition(.opacity.combined(with: .move(edge: .top)))
         } else {
-            OrganizerNote(text: TrafficStrings.calm, systemImage: "checkmark.circle", tint: .green)
+            OrganizerNote(text: TrafficStrings.calm, systemImage: "checkmark.circle", tint: Nibiru.ok)
         }
     }
 }
@@ -201,12 +200,7 @@ struct TrafficRow: View {
         let visits = traffic.visitsToday(place.index, minute: minute)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: place.kind.symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Color.accentColor.gradient, in: Circle())
-                    .accessibilityHidden(true)
+                NibiruIcon(symbol: place.kind.symbol)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(place.name)
                         .font(.headline.weight(.bold))
@@ -214,7 +208,7 @@ struct TrafficRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(TrafficStrings.kind(place.kind))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Nibiru.secondary)
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 0) {
@@ -225,7 +219,7 @@ struct TrafficRow: View {
                     if !hidden {
                         Text(TrafficStrings.peopleNow)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Nibiru.secondary)
                     }
                 }
             }
@@ -247,7 +241,7 @@ struct TrafficRow: View {
                     .animation(.smooth(duration: 0.3), value: fill)
                 Text(hidden ? TrafficStrings.trendUnder : TrafficStrings.fullShort(TrafficFormat.percent(fill)))
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.white)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
@@ -255,7 +249,7 @@ struct TrafficRow: View {
                     .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 96)
                 Text(TrafficStrings.trend)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Nibiru.secondary)
             }
         }
     }
@@ -267,12 +261,12 @@ struct TrafficRow: View {
             let waitText = wait < 1 ? TrafficStrings.noQueue : TrafficStrings.queue(wait)
             Text("\(Text(waitText).fontWeight(.semibold)) (\(TrafficStrings.queueModel)) · \(visitsText)")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Nibiru.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(visitsText)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Nibiru.secondary)
         }
     }
 

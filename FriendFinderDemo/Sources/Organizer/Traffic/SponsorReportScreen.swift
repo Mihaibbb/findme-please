@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// "Raport sponsor": the report an organizer hands to "Sponsor demo" for one stand zone chosen
 /// from the places of the venue. A share button turns it into one tall image.
@@ -28,10 +27,10 @@ struct SponsorReportScreen: View {
                             Label(TrafficStrings.share, systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.ffProminent)
+                        .buttonStyle(.nibiruPrimary)
                         Text(TrafficStrings.shareHint)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Nibiru.secondary)
                             .id("sponsor-end")
                     }
                     .padding(.horizontal, 16)
@@ -55,7 +54,7 @@ struct SponsorReportScreen: View {
         HStack(spacing: 10) {
             Text(TrafficStrings.zonePicker)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Nibiru.secondary)
             Spacer(minLength: 4)
             Menu {
                 Picker(TrafficStrings.zonePicker, selection: Binding(get: { current.id }, set: { chosenID = $0 })) {
@@ -69,10 +68,11 @@ struct SponsorReportScreen: View {
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption.weight(.bold))
                 }
-                .foregroundStyle(.primary)
+                .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .glassCapsule(interactive: true)
+                .background(Nibiru.raised, in: Capsule())
+                .overlay(Capsule().stroke(Nibiru.hairline, lineWidth: 1))
             }
             .accessibilityLabel("\(TrafficStrings.zonePicker): \(current.name)")
         }
@@ -85,51 +85,22 @@ struct SponsorReportScreen: View {
     }
 }
 
-// MARK: Export
-
-/// The report as one tall PNG, through `ImageRenderer`, light, 390 pt wide at 3x.
-enum ReportExport {
-    @MainActor
-    static func image(_ report: SponsorReport) -> UIImage? {
-        let renderer = ImageRenderer(content: SponsorReportImage(report: report))
-        renderer.scale = 3
-        return renderer.uiImage
-    }
-
-    @MainActor
-    static func writeToTemporary(_ report: SponsorReport) -> URL? {
-        write(report, in: FileManager.default.temporaryDirectory)
-    }
-
-    @MainActor
-    static func writeToDocuments(_ report: SponsorReport) -> URL? {
-        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
-        return write(report, in: documents)
-    }
-
-    @MainActor
-    private static func write(_ report: SponsorReport, in directory: URL) -> URL? {
-        guard let data = image(report)?.pngData() else { return nil }
-        let url = directory.appendingPathComponent("raport-sponsor-demo.png")
-        do {
-            try data.write(to: url, options: .atomic)
-            return url
-        } catch {
-            return nil
-        }
-    }
-}
-
-/// What the image holds: the label first, then the whole report, then the label again.
+/// What the image holds: NIBIRU and the label first, then the whole report, then the label
+/// again. Dark, like the pages.
 struct SponsorReportImage: View {
     let report: SponsorReport
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
+                Text("NIBIRU")
+                    .font(.system(size: 15, weight: .heavy))
+                    .tracking(3)
+                    .foregroundStyle(.white)
                 Text(TrafficStrings.reportTitle.uppercased())
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Nibiru.secondary)
+                    .padding(.top, 6)
                 Text(TrafficStrings.sponsorName)
                     .font(.largeTitle.weight(.heavy))
                 DemoBadge(text: TrafficStrings.exampleLabel)
@@ -140,14 +111,15 @@ struct SponsorReportImage: View {
                 DemoBadge(text: TrafficStrings.exampleLabel)
                 Text(TrafficStrings.imageFooter)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Nibiru.secondary)
             }
         }
         .padding(20)
         .frame(width: 390, alignment: .leading)
-        .background(Color.white)
-        .foregroundStyle(Color.black)
-        .environment(\.colorScheme, .light)
+        // Black out to the edge of the picture, whatever size the renderer gives it.
+        .background { Nibiru.ground.padding(-60) }
+        .foregroundStyle(Color.white)
+        .environment(\.colorScheme, .dark)
         .environment(\.dynamicTypeSize, .large)
     }
 }
@@ -157,7 +129,7 @@ struct SponsorReportImage: View {
 enum ReportStyle {
     case screen, image
     var animated: Bool { self == .screen }
-    var cardFill: Color { self == .screen ? .organizerCard : Color(white: 0.95) }
+    var cardFill: Color { Nibiru.card }
 }
 
 /// The report itself: the zone, six numbers each with its meaning, the hours, the comparison.
@@ -191,12 +163,12 @@ struct SponsorReportBody: View {
             comparisonCard
             Text(TrafficStrings.sponsorFootnote)
                 .font(.footnote)
-                .foregroundStyle(style == .screen ? Color.secondary : Color(white: 0.35))
+                .foregroundStyle(Nibiru.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var secondary: Color { style == .screen ? .secondary : Color(white: 0.35) }
+    private var secondary: Color { Nibiru.secondary }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -218,7 +190,7 @@ struct SponsorReportBody: View {
                 DemoBadge(text: TrafficStrings.exampleLabel)
                 Text(TrafficStrings.sponsorNote)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Nibiru.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -304,12 +276,12 @@ private struct ShareBar: View {
 
     var body: some View {
         Capsule()
-            .fill(Color.primary.opacity(0.12))
+            .fill(Nibiru.barTrack)
             .frame(height: 10)
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in
                     Capsule()
-                        .fill(Color.accentColor.opacity(highlighted ? 1 : 0.45))
+                        .fill(highlighted ? Color.white : Nibiru.barGrey)
                         .frame(width: max(10, proxy.size.width * min(1, share)))
                         .drawsIn(from: .leading, enabled: animated)
                 }
@@ -318,7 +290,7 @@ private struct ShareBar: View {
     }
 }
 
-/// The stops by hour, one bar per hour from 16 to 01; the two peak hours are solid. Plain
+/// The stops by hour, one bar per hour from 16 to 01; grey, the two peak hours in pink. Plain
 /// shapes, so the chart draws the same on the page and in the exported image.
 private struct HourlyBars: View {
     let hours: [SponsorReport.Hour]
@@ -332,7 +304,7 @@ private struct HourlyBars: View {
             ForEach(hours, id: \.hour) { hour in
                 VStack(spacing: 4) {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color.accentColor.opacity(hour.isPeak ? 1 : 0.35))
+                        .fill(hour.isPeak ? Nibiru.pink : Nibiru.barGrey)
                         .frame(height: max(4, height * Double(hour.people) / top))
                     Text(hour.label)
                         .font(.caption2.weight(hour.isPeak ? .bold : .regular))
