@@ -59,9 +59,16 @@ final class AnnouncementCenter {
         }
     }
 
+    /// The announcements the list page shows: `list` without the offers, which have their own
+    /// section above it and never a banner, a haptic or a notification from here
+    /// (`OfferCenter`, docs/DECISIONS.md 113).
+    var plainList: [Announcement] {
+        list.filter { Offer.parse($0) == nil }
+    }
+
     /// Announcements in the list the person has not opened the list for.
     var unreadCount: Int {
-        list.reduce(0) { $0 + (readIDs.contains($1.id) ? 0 : 1) }
+        plainList.reduce(0) { $0 + (readIDs.contains($1.id) ? 0 : 1) }
     }
 
     // MARK: Receiving
@@ -88,6 +95,9 @@ final class AnnouncementCenter {
             // The list stream brings it too; until then it is already in the list and the badge.
             list.insert(announcement, at: list.firstIndex { $0.issuedAt <= announcement.issuedAt } ?? list.endIndex)
         }
+        // An offer is in the list above and is shown in the Oferte section, which asks for
+        // nearness first: no banner, no haptic and no notification here.
+        guard Offer.parse(announcement) == nil else { return }
         let active = isAppActive ?? (UIApplication.shared.applicationState == .active)
         if active {
             Haptics.announcement(urgent: announcement.kind == .urgent)

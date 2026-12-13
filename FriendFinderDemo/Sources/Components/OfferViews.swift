@@ -1,0 +1,179 @@
+import FriendFinderKit
+import SwiftUI
+
+/// Ticks at every whole second, so that a countdown reaches 0:00 at the very second its offer
+/// ends (offers end on whole seconds: the signed time is whole seconds and so are the minutes).
+struct WholeSecondSchedule: TimelineSchedule {
+    struct Entries: Sequence, IteratorProtocol {
+        var cursor: Date
+        var isFirst = true
+
+        mutating func next() -> Date? {
+            if isFirst {
+                isFirst = false
+                return cursor
+            }
+            cursor = Date(timeIntervalSinceReferenceDate: cursor.timeIntervalSinceReferenceDate.rounded(.down) + 1)
+            return cursor
+        }
+    }
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> Entries {
+        Entries(cursor: startDate)
+    }
+}
+
+/// The offers valid now, as the first section of the announcements list. Nothing is drawn while
+/// there is none; an offer leaves the moment it expires (`OfferCenter.validOffers`).
+struct OffersSection: View {
+    let model: AppModel
+
+    var body: some View {
+        let center = model.offers
+        Section {
+            ForEach(center.validOffers) { offer in
+                OfferCard(
+                    offer: offer,
+                    placeName: center.placeName(of: offer),
+                    fit: center.groupFit(of: offer),
+                    canShowOnMap: center.place(of: offer) != nil,
+                    onOpen: {
+                        guard let place = center.place(of: offer) else { return }
+                        center.noteOpened(offer)
+                        model.select(.place(place.id))
+                    },
+                    onShown: { center.noteShown(offer) }
+                )
+            }
+        } header: {
+            Text(Strings.offersSection)
+        } footer: {
+            Text(Strings.offersFooter)
+        }
+    }
+}
+
+/// One offer: the place, the text, who it is for, and the time left. A card whose place is on
+/// the map is a button that shows it there.
+struct OfferCard: View {
+    let offer: Offer
+    let placeName: String?
+    let fit: Offer.GroupFit
+    let canShowOnMap: Bool
+    let onOpen: () -> Void
+    let onShown: () -> Void
+
+    var body: some View {
+        Group {
+            if canShowOnMap {
+                Button(action: onOpen) { content }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Strings.offerShowOnMapHint)
+            } else {
+                content
+            }
+        }
+        .padding(.vertical, 4)
+        .onAppear(perform: onShown)
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let placeName {
+                Label {
+                    Text(placeName)
+                        .font(.subheadline.weight(.bold))
+                } icon: {
+                    Image(systemName: "tag.fill")
+                        .foregroundStyle(.orange)
+                }
+            }
+            Text(offer.text)
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+            groupLine
+            TimelineView(WholeSecondSchedule()) { timeline in
+                Text(Strings.offerCountdown(offer.remaining(at: timeline.date)))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            if canShowOnMap {
+                Label(Strings.offerShowOnMap, systemImage: "map")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+    }
+
+    @ViewBuilder private var groupLine: some View {
+        switch fit {
+        case .anyone:
+            EmptyView()
+        case let .fits(minimum):
+            // White on the solid accent.
+            Label(Strings.offerGroupFits(minimum), systemImage: "person.3.fill")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .glassRounded(14, tint: .accentColor)
+        case let .needsMore(missing):
+            // Primary text on neutral glass.
+            Label(Strings.offerGroupNeedsMore(missing), systemImage: "person.badge.plus")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .glassRounded(14)
+        }
+    }
+
+    /// One sentence for VoiceOver; whole minutes, so it is not read again every second.
+    private var spokenLabel: String {
+        var parts: [String] = []
+        if let placeName { parts.append(placeName) }
+        parts.append(offer.text)
+        switch fit {
+        case .anyone: break
+        case let .fits(minimum): parts.append(Strings.offerGroupFits(minimum))
+        case let .needsMore(missing): parts.append(Strings.offerGroupNeedsMore(missing))
+        }
+        parts.append(Strings.offerCountdownSpoken(offer.remaining(at: Date())))
+        return parts.joined(separator: ". ")
+    }
+}
+
+#Preview("Oferte") {
+    let now = Date()
+    List {
+        Section(Strings.offersSection) {
+            OfferCard(
+                offer: Offer(
+                    id: 1, place: .venue(id: "a000000000000002"), text: "2 la 1 la toate berile, cât ține numărătoarea.",
+                    minutes: 15, groupMinimum: nil, issuedAt: now, expiresAt: now.addingTimeInterval(14 * 60 + 32)
+                ),
+                placeName: "Bar Universitate", fit: .anyone, canShowOnMap: true, onOpen: {}, onShown: {}
+            )
+            OfferCard(
+                offer: Offer(
+                    id: 2, place: .label("Standul de la intrare"), text: "4 beri la prețul a 3 pentru grupul tău.",
+                    minutes: 30, groupMinimum: 4, issuedAt: now, expiresAt: now.addingTimeInterval(29 * 60)
+                ),
+                placeName: "Standul de la intrare", fit: .fits(minimum: 4), canShowOnMap: false, onOpen: {}, onShown: {}
+            )
+            OfferCard(
+                offer: Offer(
+                    id: 3, place: .unspecified, text: "6 shot-uri la prețul a 5, pentru grupuri mari.",
+                    minutes: 60, groupMinimum: 6, issuedAt: now, expiresAt: now.addingTimeInterval(59 * 60)
+                ),
+                placeName: nil, fit: .needsMore(2), canShowOnMap: false, onOpen: {}, onShown: {}
+            )
+        }
+    }
+}

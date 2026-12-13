@@ -184,6 +184,8 @@ struct ProgrammeChange: Equatable, Sendable {
 /// text, never the machine line; every other announcement whole, unchanged.
 enum AnnouncementText {
     static func shown(_ announcement: Announcement, in programme: Programme = .demo) -> String {
+        // An offer shows its human text only, never the machine line (`Offer`, WIRE_FORMAT 20).
+        if let offer = Offer.parse(announcement) { return offer.text }
         guard let parsed = ProgrammeChange.parse(announcement, in: programme) else { return announcement.text }
         guard parsed.humanText.isEmpty else { return parsed.humanText }
         // Only the machine line was sent: describe the change instead of showing it.

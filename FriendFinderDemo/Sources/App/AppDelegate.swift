@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         DemoLaunch.fromArguments()?.prepare(model)
         DemoFeatureLaunch.prepare(model)
         ProgrammeDemoLaunch.prepare(model)
+        OfferDemoLaunch.prepare(model)
         ProgrammeSelfCheck.runIfRequested()
         #endif
         // The tab bar's labels are drawn by UIKit and do not follow SwiftUI's font weight.
