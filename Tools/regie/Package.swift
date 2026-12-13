@@ -15,9 +15,12 @@ let package = Package(
         .package(path: "../../FriendFinderKit")
     ],
     targets: [
-        // Pure Swift: the demo programme, the programme-change line and the UI strings.
+        // Pure Swift: the demo programme, the programme-change line, the UI strings and the organizer's
+        // numbers (data model, privacy rule, coherence checks, CSV, simulated campaign counters).
         .target(
             name: "RegieCore",
+            // The demo data sets written by backend/tools/generate-demo-data.js.
+            resources: [.copy("Resources")],
             swiftSettings: [
                 .enableExperimentalFeature("StrictConcurrency")
             ]
