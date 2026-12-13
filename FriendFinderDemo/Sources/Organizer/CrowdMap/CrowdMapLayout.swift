@@ -130,6 +130,9 @@ struct CrowdLayout: Identifiable, Sendable {
     let markers: [CrowdMarker]
     /// Halls of a building, outlined (empty for a festival ground).
     let halls: [[CrowdPoint]]
+    /// Edge of a crowd cell in metres: 50 like the backend's, but 12 for a building of about
+    /// 80 m (HALO), where three 50 m cells could not tell the halls apart. A generated field only.
+    var cellSize: Float { isDemoLayout ? 50 : 12 }
     /// People at the same time at the busiest moment: the default, and what the slider moves.
     let defaultPeak: Int
     let peakRange: ClosedRange<Int>
@@ -144,62 +147,62 @@ struct CrowdLayout: Identifiable, Sendable {
 extension CrowdLayout {
     /// The DEMO festival ground, in the spirit of a Costinești beach festival: a main stage, three
     /// smaller stages, a food court, an entrance, the beach and the sea on the east side. The
-    /// ground is about 21 ha (520 m by 400 m) after the area the owner's reference note gives;
+    /// ground is about 21 ha (460 m by 460 m) after the area the owner's reference note gives;
     /// the arrangement is invented and is NOT the official plan. See docs/DECISIONS.md 103.
     static let nibiru: CrowdLayout = {
         func p(_ x: Float, _ y: Float) -> CrowdPoint { CrowdPoint(x, y) }
         func bump(_ h: Float, _ w: Float, _ k: Float) -> CrowdProfile.Bump { .init(hour: h, width: w, height: k) }
         let zones = [
             CrowdZone(id: "main", name: "Main Stage", kind: .stage,
-                      shape: .ellipse(centre: p(270, 150), radii: p(150, 95)), density: 0.62,
+                      shape: .ellipse(centre: p(235, 135), radii: p(135, 86)), density: 0.62,
                       profile: CrowdProfile(base: 0.30, bumps: [bump(18.5, 0.9, 0.35), bump(22.2, 1.5, 1.1)]),
-                      label: p(270, 36), dwellMinutes: 74),
+                      label: p(235, 44), dwellMinutes: 74),
             CrowdZone(id: "scena4", name: "Scena 4", kind: .stage,
-                      shape: .ellipse(centre: p(462, 125), radii: p(42, 50)), density: 1.4,
+                      shape: .ellipse(centre: p(402, 150), radii: p(40, 48)), density: 1.4,
                       profile: CrowdProfile(base: 0.15, bumps: [bump(19.2, 1.0, 0.7), bump(23.4, 1.1, 0.9)]),
-                      label: p(462, 58), dwellMinutes: 48),
+                      label: p(402, 88), dwellMinutes: 48),
             CrowdZone(id: "scena2", name: "Scena 2", kind: .stage,
-                      shape: .ellipse(centre: p(95, 312), radii: p(72, 56)), density: 1.5,
+                      shape: .ellipse(centre: p(80, 340), radii: p(66, 52)), density: 1.5,
                       profile: CrowdProfile(base: 0.15, bumps: [bump(19.6, 1.0, 0.7), bump(24.6, 1.1, 1.3)]),
-                      label: p(95, 392), dwellMinutes: 52),
+                      label: p(80, 438), dwellMinutes: 52),
             CrowdZone(id: "beach", name: "Beach Stage", kind: .stage,
-                      shape: .ellipse(centre: p(455, 305), radii: p(62, 52)), density: 1.4,
+                      shape: .ellipse(centre: p(378, 345), radii: p(58, 48)), density: 1.4,
                       profile: CrowdProfile(base: 0.20, bumps: [bump(17.8, 1.2, 1.0), bump(25.0, 1.0, 1.0)]),
-                      label: p(455, 392), dwellMinutes: 61),
+                      label: p(378, 438), dwellMinutes: 61),
             CrowdZone(id: "food", name: "Food court", kind: .food,
-                      shape: .ellipse(centre: p(255, 318), radii: p(88, 36)), density: 0.9,
+                      shape: .ellipse(centre: p(228, 328), radii: p(80, 32)), density: 0.9,
                       profile: CrowdProfile(base: 0.35, bumps: [bump(19.8, 0.8, 0.8), bump(22.9, 0.7, 0.6)]),
-                      label: p(255, 372), dwellMinutes: 27),
+                      label: p(228, 392), dwellMinutes: 27),
             CrowdZone(id: "intrare", name: "Intrare", kind: .entrance,
-                      shape: .ellipse(centre: p(34, 200), radii: p(30, 68)), density: 0.55,
+                      shape: .ellipse(centre: p(30, 215), radii: p(28, 58)), density: 0.55,
                       profile: CrowdProfile(base: 0.06, bumps: [bump(17.0, 1.2, 1.4), bump(21.0, 1.6, 0.3)]),
-                      label: p(40, 118), dwellMinutes: 9),
+                      label: p(50, 150), dwellMinutes: 9),
         ]
         return CrowdLayout(
             id: "nibiru", name: "Nibiru · Costinești (simulare)", pickerName: "Nibiru · Costinești (simulare)",
             provenance: "amplasare aproximativă, nu planul oficial", isDemoLayout: true,
-            bounds: CGRect(x: -20, y: -10, width: 710, height: 430),
-            ground: [p(0, 0), p(520, 0), p(520, 410), p(0, 410)],
-            sea: [p(590, -10), p(690, -10), p(690, 420), p(590, 420)],
-            beach: [p(520, -10), p(590, -10), p(590, 420), p(520, 420)],
+            bounds: CGRect(x: -14, y: -8, width: 488, height: 612),
+            ground: [p(0, 0), p(460, 0), p(460, 460), p(0, 460)],
+            sea: [p(-14, 506), p(474, 506), p(474, 604), p(-14, 604)],
+            beach: [p(-14, 460), p(474, 460), p(474, 506), p(-14, 506)],
             zones: zones,
             bars: [
-                CrowdBar(rect: CGRect(x: 175, y: 14, width: 190, height: 14), name: nil),
-                CrowdBar(rect: CGRect(x: 432, y: 62, width: 60, height: 9), name: nil),
-                CrowdBar(rect: CGRect(x: 58, y: 374, width: 74, height: 10), name: nil),
-                CrowdBar(rect: CGRect(x: 425, y: 362, width: 62, height: 9), name: nil),
+                CrowdBar(rect: CGRect(x: 140, y: 14, width: 190, height: 14), name: nil),
+                CrowdBar(rect: CGRect(x: 372, y: 62, width: 60, height: 9), name: nil),
+                CrowdBar(rect: CGRect(x: 44, y: 400, width: 74, height: 10), name: nil),
+                CrowdBar(rect: CGRect(x: 346, y: 400, width: 62, height: 9), name: nil),
             ],
             paths: [
-                [p(10, 205), p(120, 215), p(190, 245), p(250, 262)],
-                [p(300, 190), p(380, 160), p(440, 135)],
-                [p(465, 180), p(462, 250)],
-                [p(140, 315), p(255, 318), p(390, 305)],
-                [p(100, 250), p(150, 215)],
+                [p(6, 218), p(100, 222), p(160, 250), p(228, 300)],
+                [p(280, 170), p(350, 150), p(380, 140)],
+                [p(402, 200), p(390, 290)],
+                [p(110, 340), p(228, 330), p(330, 340)],
+                [p(60, 280), p(100, 235)],
             ],
-            markers: [CrowdMarker(point: p(6, 200), name: "Intrare", symbol: "arrow.right.circle.fill")],
+            markers: [CrowdMarker(point: p(5, 215), name: "", symbol: "arrow.right.circle.fill")],
             halls: [],
             defaultPeak: 60_000, peakRange: 20_000...150_000, peakIsEstimate: true,
-            defaultYou: p(395, 300), defaultFriend: p(290, 322)
+            defaultYou: p(356, 322), defaultFriend: p(222, 338)
         )
     }()
 }
