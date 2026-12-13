@@ -17,6 +17,8 @@ enum ShellPalette {
     static let ground = Color.black
     /// Cards: #1A1A1A, and #111111 for a card on a card.
     static let card = BrandTheme.color(hex: "#1A1A1A")
+    /// The light ground of the recap's one light card (off-white, not pure white).
+    static let paper = BrandTheme.color(hex: "#F1EEE6")
     static let cardLow = BrandTheme.color(hex: "#111111")
     /// The 1 pt border of a card.
     static let hairline = BrandTheme.color(hex: "#303030")
@@ -27,10 +29,6 @@ enum ShellPalette {
 
     static let positive = Color.green
     static let negative = Color.red
-
-    /// The accent of each Wrapped card. The cards are black with white type; each has ONE accent
-    /// element in this colour: the pink, and on the second card (the places) the yellow for variety.
-    static let wrappedHighlight: [Color] = [accent, yellow, accent, accent, accent, accent, accent]
 }
 
 extension View {
