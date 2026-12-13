@@ -47,7 +47,7 @@ private struct PlaceTable: View {
             .font(.caption.weight(.bold))
             .tracking(1)
             .textCase(.uppercase)
-            .foregroundStyle(Brand.accentSoft)
+            .foregroundStyle(Brand.textDim)
             .padding(.horizontal, 12)
             VStack(spacing: 6) {
                 ForEach(Array(dataset.places.enumerated()), id: \.element.id) { index, place in
@@ -75,7 +75,7 @@ private struct PlaceRow: View {
         let visits = stats?.visits ?? 0
         HStack {
             HStack(spacing: 10) {
-                Image.place(place.kind).frame(width: 22).foregroundStyle(isSelected ? Color.white : Brand.accentSoft)
+                Image.place(place.kind).frame(width: 22).foregroundStyle(isSelected ? Color.white : Brand.textDim)
                 Text(place.name).font(.title3.weight(.semibold)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -90,8 +90,8 @@ private struct PlaceRow: View {
         .frame(minHeight: 44)
         .background {
             RoundedRectangle(cornerRadius: 14)
-                .fill(isSelected ? Brand.accent.opacity(0.55) : Color.white.opacity(0.04))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(isSelected ? 0.35 : 0.08), lineWidth: 1))
+                .fill(isSelected ? Brand.raised : Brand.card)
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(isSelected ? Brand.accentText : Brand.hairline, lineWidth: isSelected ? 1.5 : 1))
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -114,11 +114,11 @@ private struct PeakHoursCard: View {
             Chart(hours) { point in
                 if Privacy.isShown(point.mean) {
                     BarMark(x: .value("Ora", Format.hour(point.hour)), y: .value("Persoane", Double(point.mean) * grow))
-                        .foregroundStyle(point.hour == peak ? AnyShapeStyle(Brand.warning) : AnyShapeStyle(Brand.buttonGradient))
+                        .foregroundStyle(point.hour == peak ? Brand.accent : Brand.seriesDim)
                         .cornerRadius(5)
                         .annotation(position: .top, spacing: 3) {
                             if point.hour == peak {
-                                Text(Format.number(point.mean)).font(.callout.weight(.bold).monospacedDigit()).foregroundStyle(Brand.warning)
+                                Text(Format.number(point.mean)).font(.callout.weight(.bold).monospacedDigit()).foregroundStyle(Brand.accentText)
                                     .opacity(grow)
                             }
                         }
@@ -158,7 +158,7 @@ private struct FlowsCard: View {
             CardTitle(title: AnalyticsStrings.flowsTitle, subtitle: AnalyticsStrings.flowsHint)
             Chart(flows) { flow in
                 BarMark(x: .value("Persoane", Double(flow.count) * grow), y: .value("Flux", label(flow)))
-                    .foregroundStyle(involves(flow) ? AnyShapeStyle(Brand.buttonGradient) : AnyShapeStyle(Brand.accentSoft.opacity(0.35)))
+                    .foregroundStyle(involves(flow) ? Brand.accent : Brand.seriesDim.opacity(0.5))
                     .cornerRadius(5)
                     .annotation(position: .trailing, spacing: 6) {
                         Text(Format.number(flow.count)).font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Brand.textDim)

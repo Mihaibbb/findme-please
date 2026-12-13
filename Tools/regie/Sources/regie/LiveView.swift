@@ -58,12 +58,11 @@ private struct BigNumberCard: View {
                 Text(Privacy.text(now))
                     .font(.system(size: 78, weight: .heavy, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
-                    .shadow(color: Brand.accent.opacity(0.7), radius: 22)
-                    .contentTransition(.numericText(value: Double(now)))
+                                        .contentTransition(.numericText(value: Double(now)))
                     .animation(reduceMotion ? nil : .smooth, value: now)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                Text(AnalyticsStrings.peopleNow).font(.title3.weight(.semibold)).foregroundStyle(Brand.accentSoft)
+                Text(AnalyticsStrings.peopleNow).font(.title3.weight(.semibold)).foregroundStyle(Brand.textDim)
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 6) {
@@ -119,22 +118,22 @@ private struct CurveCard: View {
                 ForEach(0..<day.bucketCount, id: \.self) { k in
                     LineMark(x: .value("Ora", day.minute(ofBucket: k)), y: .value("Persoane", day.present[k]), series: .value("s", "zi"))
                         .interpolationMethod(.catmullRom)
-                        .foregroundStyle(Brand.accentSoft.opacity(0.35))
+                        .foregroundStyle(Color.white.opacity(0.3))
                 }
                 ForEach(Array(playedPoints.enumerated()), id: \.offset) { _, point in
                     AreaMark(x: .value("Ora", point.minute), y: .value("Persoane", point.people), series: .value("s", "trecut"))
                         .interpolationMethod(.catmullRom)
-                        .foregroundStyle(LinearGradient(colors: [Brand.accentLight.opacity(0.75), Brand.accent.opacity(0.05)], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(Color.white.opacity(0.10))
                     LineMark(x: .value("Ora", point.minute), y: .value("Persoane", point.people), series: .value("s", "trecut-linie"))
                         .interpolationMethod(.catmullRom)
-                        .foregroundStyle(Brand.accentLight)
+                        .foregroundStyle(Brand.accent)
                         .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
                 }
                 PointMark(x: .value("Ora", day.peakMinute), y: .value("Persoane", day.peakPresent))
                     .symbolSize(90)
-                    .foregroundStyle(Brand.warning)
+                    .foregroundStyle(Color.white)
                     .annotation(position: .top, spacing: 4) {
-                        Text("vârf").font(.caption.weight(.bold)).foregroundStyle(Brand.warning)
+                        Text("vârf").font(.caption.weight(.bold)).foregroundStyle(Color.white)
                     }
                 RuleMark(x: .value("Acum", store.minute))
                     .foregroundStyle(Color.white.opacity(0.8))
@@ -241,7 +240,7 @@ private struct PlacesNowCard: View {
                 ForEach(rows, id: \.index) { row in
                     let place = dataset.places[row.index]
                     HStack(spacing: 10) {
-                        Image.place(place.kind).frame(width: 22).foregroundStyle(Brand.accentSoft)
+                        Image.place(place.kind).frame(width: 22).foregroundStyle(Brand.textDim)
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
                                 Text(place.name).font(.body.weight(.semibold)).lineLimit(1)
@@ -254,7 +253,7 @@ private struct PlacesNowCard: View {
                             GeometryReader { proxy in
                                 Capsule().fill(Color.white.opacity(0.08))
                                     .overlay(alignment: .leading) {
-                                        Capsule().fill(Brand.buttonGradient)
+                                        Capsule().fill(Color.white.opacity(0.85))
                                             .frame(width: Privacy.isShown(row.count) ? max(4, proxy.size.width * Double(row.count) / Double(maximum)) : 0)
                                     }
                             }

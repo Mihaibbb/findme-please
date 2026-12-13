@@ -104,7 +104,7 @@ struct StatCard: View {
     let value: Int
     var valueText: String?
     var caption: String?
-    var accent: Color = Brand.accentSoft
+    var accent: Color = Brand.textDim
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {

@@ -46,6 +46,26 @@ and quit.
   closes the window. `REGIE_DEMO=programme` selects Corina Val with 23:30 and fills the
   composer; `REGIE_DEMO=sent` also sends that change and a fake announcement.
 
+## Colours
+
+The Regie wears the festival's own look, measured from nibiru.net: a black ground, white type, near-black grey cards with a thin grey line, and one soft pink used very little. All colours live in `enum Brand` (`RegieStyle.swift`); the heat map ramp is `HeatColor` (`HeatMapView.swift`).
+
+| Role | Hex | Contrast |
+|---|---|---|
+| Ground | #000000 to #0A0A0A | white 21:1 / 19.8:1 |
+| Card, raised or selected row, line | #111111, #1A1A1A, #303030 | white 18.9:1 / 17.4:1 |
+| Secondary text (white at 60 percent) | on #000 / #111 / #1A1A1A | 7.4:1 / 7.2:1 / 6.9:1 |
+| Quiet text (white at 50 percent) | on #000 / #111 / #1A1A1A | 5.3:1 / 5.3:1 / 5.2:1 |
+| Accent, fills (main button, chosen segment, marker, main chart series) | #FFA0D1, pressed #E06AB8 | black label 11.2:1 / 6.9:1; white on it 1.9:1, never used |
+| Accent, small text, rings, icons | #FF93D9 | 10.4:1 on #000, 9.4:1 on #111, 8.6:1 on #1A1A1A |
+| Live, warning, danger (text on the card) | #5BE37D, #FFB84D, #FF5C6C | 11.5:1, 11.0:1, 6.3:1 on #111 |
+| Danger fill under white text | #C9202A | 5.6:1 |
+| Other chart series | #F2F2F2, #B8B8B8, #8A8A8A | 16.9:1, 9.5:1, 5.5:1 on #111 |
+
+Pink is for the one main action of a screen (black label), the selected state (sidebar marker, chosen segment, a thin ring), small eyebrow labels, and the main series of a chart. No pink backgrounds, cards, gradients or glow. Status colours carry a word or an icon next to them.
+
+Heat map: the lightness only rises, from #262626 through greys to #B0B0B0, and only the densest step is tinted to the pink (#FFA0D1), so density reads in grey too. Each cell's number is white or black, whichever is better on that cell's colour (4.6:1 at the worst point, the middle grey). Pink rather than the festival's yellow #FFD268 for "hot": it is the accent already used, so the Regie keeps one accent, and yellow would sit next to the amber of the warnings.
+
 ## The numbers pages
 
 The sidebar has five pages. The first four read an `AnalyticsDataset` through the

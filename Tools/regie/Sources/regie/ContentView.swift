@@ -146,12 +146,12 @@ private struct StatusStrip: View {
                        color: session.phonesLinked > 0 ? Brand.live : Brand.textFaint,
                        isLive: session.phonesLinked > 0)
             StatusPill(label: Strings.phonesHeard, value: "\(session.phonesHeard)",
-                       color: session.phonesHeard > 0 ? Brand.accentSoft : Brand.textFaint)
+                       color: session.phonesHeard > 0 ? Color.white : Brand.textFaint)
             Spacer(minLength: 12)
             RegieTag(session.isOrganizer ? Strings.organizerOn : Strings.organizerOff,
                      color: session.isOrganizer ? Brand.live : Brand.danger)
             RegieTag(session.hasVerifiedKey ? Strings.keyVerified : Strings.keyUnverified,
-                     color: session.hasVerifiedKey ? Brand.accentSoft : Brand.warning)
+                     color: session.hasVerifiedKey ? Color.white : Brand.warning)
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 14)
@@ -185,7 +185,7 @@ private struct ProgrammeSection: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(group.stage.name)
                                 .font(.title3.weight(.bold))
-                                .foregroundStyle(Brand.accentSoft)
+                                .foregroundStyle(Color.white)
                             // The acts of a stage hang on one line, dot by dot, like the network.
                             VStack(alignment: .leading, spacing: 10) {
                                 ForEach(group.acts) { act in
@@ -198,8 +198,7 @@ private struct ProgrammeSection: View {
                                 }
                             }
                             .background(alignment: .leading) {
-                                LinearGradient(colors: [Brand.accentSoft.opacity(0.6), Brand.accent.opacity(0.1)],
-                                               startPoint: .top, endPoint: .bottom)
+                                Brand.hairline
                                     .frame(width: 2)
                                     .padding(.leading, 6)
                                     .padding(.vertical, 24)
@@ -227,11 +226,10 @@ private struct ActRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Circle()
-                .fill(isSelected ? Color.white : dotColor)
+                .fill(isSelected ? Brand.accent : dotColor)
                 .frame(width: 14, height: 14)
                 .overlay(Circle().strokeBorder(Brand.ink.opacity(0.8), lineWidth: 3))
-                .shadow(color: (isSelected ? Brand.accentLight : dotColor).opacity(0.9), radius: isSelected ? 10 : 5)
-            VStack(alignment: .leading, spacing: 3) {
+                            VStack(alignment: .leading, spacing: 3) {
                 Text(ProgrammeTime.range(act.start, act.end))
                     .font(.body.monospacedDigit().weight(.medium))
                     .foregroundStyle(Brand.textDim)
@@ -258,17 +256,13 @@ private struct ActRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected
-                          ? AnyShapeStyle(LinearGradient(colors: [Brand.accent.opacity(0.55), Brand.accent.opacity(0.25)],
-                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                          : AnyShapeStyle(Color.white.opacity(isHovered ? 0.1 : 0.05)))
+                    .fill(isSelected ? Brand.raised : (isHovered ? Brand.raised : Brand.card))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(isSelected ? Brand.accentSoft.opacity(0.9) : Color.white.opacity(isHovered ? 0.22 : 0.08),
-                                  lineWidth: 1)
+                    .strokeBorder(isSelected ? Brand.accentText : (isHovered ? Color.white.opacity(0.35) : Brand.hairline),
+                                  lineWidth: isSelected ? 1.5 : 1)
             )
-            .shadow(color: Brand.accent.opacity(isSelected ? 0.5 : 0), radius: 14)
         }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
@@ -278,7 +272,7 @@ private struct ActRow: View {
     private var dotColor: Color {
         if act.isCancelled { return Brand.danger }
         if act.isTimeChanged || act.isStageChanged { return Brand.warning }
-        return Brand.accentLight
+        return Color.white.opacity(0.8)
     }
 }
 
@@ -366,12 +360,12 @@ private struct MachineLine: View {
             Image(systemName: "lock.fill").font(.body)
             Text(line).font(.title3.monospaced())
         }
-        .foregroundStyle(Brand.accentSoft)
+        .foregroundStyle(Brand.textDim)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.35)))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(Brand.accentSoft.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .strokeBorder(Brand.hairline, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         .help(Strings.programmeLineLabel)
     }
 }
@@ -487,7 +481,7 @@ private struct ByteMeter: View {
         let slicesUsed = limit - remaining
         let tooLong = remaining < 0
         let fraction = limit > 0 ? min(max(Double(slicesUsed) / Double(limit), 0), 1) : 0
-        let color = tooLong ? Brand.danger : (fraction > 0.85 ? Brand.warning : Brand.accentLight)
+        let color = tooLong ? Brand.danger : (fraction > 0.85 ? Brand.warning : Color.white)
         VStack(alignment: .leading, spacing: 6) {
             Text(Strings.byteCounter(used, limit))
                 .font(.title3.monospacedDigit().weight(.semibold))
@@ -534,8 +528,8 @@ private struct SentRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 Text(Strings.clock(announcement.issuedAt)).font(.title3.monospacedDigit().weight(.bold))
-                RegieTag(Strings.kindName(announcement.kind.rawValue), color: Brand.accentSoft)
-                if entry.programmeParts != nil { RegieTag(Strings.programmeMark, color: Brand.accentLight) }
+                RegieTag(Strings.kindName(announcement.kind.rawValue), color: Brand.textDim)
+                if entry.programmeParts != nil { RegieTag(Strings.programmeMark, color: Color.white) }
                 if entry.isFake { RegieTag(Strings.fakeMark, color: Brand.danger) }
                 Spacer()
                 HStack(spacing: 6) {
@@ -554,11 +548,11 @@ private struct SentRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(entry.isFake ? Brand.danger.opacity(0.12) : Color.white.opacity(0.05))
+                .fill(entry.isFake ? Brand.danger.opacity(0.12) : Brand.card)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(entry.isFake ? Brand.danger.opacity(0.4) : Color.white.opacity(0.1), lineWidth: 1)
+                .strokeBorder(entry.isFake ? Brand.danger.opacity(0.4) : Brand.hairline, lineWidth: 1)
         )
     }
 }
@@ -596,7 +590,7 @@ private struct FakePanel: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-                .background(Brand.danger, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Brand.dangerFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             Text(Strings.fakeTitle).font(.title2.weight(.heavy))
             Text(Strings.fakeExplanation)
                 .foregroundStyle(Brand.textDim)
@@ -630,7 +624,7 @@ private struct FakePanel: View {
                         isSending = false
                     }
                 }
-                .buttonStyle(GlowButtonStyle(color: Brand.danger))
+                .buttonStyle(GlowButtonStyle(color: Brand.dangerFill, label: .white))
                 .disabled(isSending)
             }
         }
@@ -638,7 +632,7 @@ private struct FakePanel: View {
         .foregroundStyle(.white)
         .padding(28)
         .frame(width: 640)
-        .background(LinearGradient(colors: [Brand.navy, Brand.ink], startPoint: .top, endPoint: .bottom))
+        .background(LinearGradient(colors: [Brand.card, Brand.ink], startPoint: .top, endPoint: .bottom))
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Brand.danger, lineWidth: 4))
         .preferredColorScheme(.dark)
     }
