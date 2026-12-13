@@ -34,18 +34,18 @@ struct WrappedCardView: View {
     var body: some View {
         ZStack {
             WrappedBackground(top: palette.top, bottom: palette.bottom, highlight: highlight, isStatic: isStatic)
-            VStack(alignment: .leading, spacing: isShare ? 18 : 14) {
-                Spacer(minLength: isShare ? 48 : 96)
+            VStack(alignment: .leading, spacing: 14) {
+                Spacer(minLength: isShare ? 24 : 96)
                 symbol
                 Text(card.kicker)
-                    .font(.system(size: isShare ? 28 : 22, weight: .semibold, design: .rounded))
+                    .font(.system(size: 22, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.85))
                     .modifier(Appear(shown: revealed(1), offset: 14))
                 bigValue
                     .modifier(Appear(shown: revealed(2), offset: 22))
                 if !card.detail.isEmpty {
                     Text(card.detail)
-                        .font(.system(size: isShare ? 27 : 21, weight: .semibold, design: .rounded))
+                        .font(.system(size: 21, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                         .modifier(Appear(shown: revealed(3), offset: 16))
@@ -54,16 +54,16 @@ struct WrappedCardView: View {
                     .modifier(Appear(shown: revealed(4), offset: 18))
                 if !card.footnote.isEmpty {
                     Text(card.footnote)
-                        .font(.system(size: isShare ? 22 : 17, weight: .medium, design: .rounded))
+                        .font(.system(size: 17, weight: .medium, design: .rounded))
                         .foregroundStyle(.white.opacity(0.85))
                         .fixedSize(horizontal: false, vertical: true)
                         .modifier(Appear(shown: revealed(5), offset: 12))
                 }
-                Spacer(minLength: 12)
+                Spacer(minLength: 26)
                 footer
             }
-            .padding(.horizontal, isShare ? 36 : 28)
-            .padding(.bottom, isShare ? 36 : 24)
+            .padding(.horizontal, 28)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .environment(\.colorScheme, .dark)
@@ -77,7 +77,7 @@ struct WrappedCardView: View {
     @ViewBuilder
     private var symbol: some View {
         let image = Image(systemName: card.symbol)
-            .font(.system(size: isShare ? 72 : 60, weight: .semibold))
+            .font(.system(size: 60, weight: .semibold))
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(highlight)
         if isStatic {
@@ -101,27 +101,27 @@ struct WrappedCardView: View {
         switch card.style {
         case .text:
             Text(card.title)
-                .font(.system(size: isShare ? 60 : 48, weight: .heavy, design: .rounded))
+                .font(.system(size: 48, weight: .heavy, design: .rounded))
                 .minimumScaleFactor(0.6)
                 .fixedSize(horizontal: false, vertical: true)
         default:
             VStack(alignment: .leading, spacing: 4) {
                 if !card.title.isEmpty {
                     Text(card.title)
-                        .font(.system(size: isShare ? 50 : 40, weight: .heavy, design: .rounded))
+                        .font(.system(size: 40, weight: .heavy, design: .rounded))
                         .minimumScaleFactor(0.6)
                         .lineLimit(2)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(WrappedStory.text(shownValue, style: card.style))
-                        .font(.system(size: card.title.isEmpty ? (isShare ? 104 : 88) : (isShare ? 68 : 56), weight: .heavy, design: .rounded))
+                        .font(.system(size: card.title.isEmpty ? 88 : 56, weight: .heavy, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText(value: shownValue))
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                     if !card.unit.isEmpty {
                         Text(card.unit)
-                            .font(.system(size: isShare ? 34 : 28, weight: .bold, design: .rounded))
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.9))
                     }
                 }
@@ -145,10 +145,10 @@ struct WrappedCardView: View {
             ForEach(Array(card.bars.enumerated()), id: \.offset) { index, bar in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(bar.name).font(.system(size: isShare ? 22 : 17, weight: .semibold, design: .rounded))
+                        Text(bar.name).font(.system(size: 17, weight: .semibold, design: .rounded))
                         Spacer()
                         Text(WrappedStory.duration(bar.minutes))
-                            .font(.system(size: isShare ? 22 : 17, weight: .semibold, design: .rounded))
+                            .font(.system(size: 17, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                     }
                     BarFill(fraction: Double(bar.minutes) / top, color: index == 0 ? highlight : .white.opacity(0.55), grown: isStatic || barsGrown, delay: Double(index) * 0.12)
@@ -163,7 +163,7 @@ struct WrappedCardView: View {
             ForEach(Array(card.comparisons.enumerated()), id: \.element.id) { index, row in
                 let top = max(row.you, row.average, 1)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(row.label).font(.system(size: isShare ? 22 : 17, weight: .semibold, design: .rounded))
+                    Text(row.label).font(.system(size: 17, weight: .semibold, design: .rounded))
                     labelledBar(title: "Tu", text: row.youText, fraction: row.you / top, color: highlight, delay: Double(index) * 0.15)
                     labelledBar(title: "Media", text: row.averageText, fraction: row.average / top, color: .white.opacity(0.5), delay: Double(index) * 0.15 + 0.08)
                 }
@@ -175,13 +175,13 @@ struct WrappedCardView: View {
     private func labelledBar(title: String, text: String, fraction: Double, color: Color, delay: Double) -> some View {
         HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: isShare ? 18 : 15, weight: .medium, design: .rounded))
-                .frame(width: isShare ? 62 : 52, alignment: .leading)
+                .font(.system(size: 15, weight: .medium, design: .rounded))
+                .frame(width: 52, alignment: .leading)
             BarFill(fraction: fraction, color: color, grown: isStatic || barsGrown, delay: delay)
             Text(text)
-                .font(.system(size: isShare ? 19 : 15, weight: .semibold, design: .rounded))
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-                .frame(minWidth: isShare ? 92 : 78, alignment: .trailing)
+                .frame(minWidth: 78, alignment: .trailing)
         }
     }
 
@@ -190,34 +190,36 @@ struct WrappedCardView: View {
     private var peakChart: some View {
         Group {
             if isStatic {
-                PeakChart(card: card, highlight: highlight, elapsed: 99, large: isShare)
+                PeakChart(card: card, highlight: highlight, elapsed: 99, large: false)
             } else {
                 TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                     PeakChart(card: card, highlight: highlight, elapsed: context.date.timeIntervalSince(chartStart), large: false)
                 }
             }
         }
-        .frame(height: isShare ? 220 : 170)
+        .frame(height: isShare ? 150 : 170)
         .accessibilityHidden(true)
     }
 
     private var footer: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(ShellStrings.wrappedFooter.uppercased())
-                .font(.system(size: isShare ? 20 : 14, weight: .heavy, design: .rounded))
+                .font(.system(size: 14, weight: .heavy, design: .rounded))
                 .tracking(2)
-            Spacer()
-            Text("\(ShellStrings.wrappedPrivacy)")
-                .font(.system(size: isShare ? 16 : 12, weight: .medium, design: .rounded))
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: isShare ? 260 : 190, alignment: .trailing)
+                .lineLimit(1)
+                .fixedSize()
+            Spacer(minLength: 8)
+            Text(ShellStrings.wrappedPrivacyShort)
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .foregroundStyle(.white.opacity(0.78))
+        .foregroundStyle(.white.opacity(0.85))
         .overlay(alignment: .top) {
             Text(ShellStrings.wrappedMockNote)
-                .font(.system(size: isShare ? 15 : 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.6))
-                .offset(y: isShare ? -26 : -20)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.7))
+                .offset(y: -20)
         }
     }
 

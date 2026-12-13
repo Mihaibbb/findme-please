@@ -20,6 +20,8 @@ struct WrappedStoryView: View {
     @State private var clockFrozen = false
 
     private static let cardSeconds = 6.5
+    /// Points; times `1080 / width` it is 1080 × 1920 pixels.
+    private static let shareSize = CGSize(width: 390, height: 693.33)
 
     private var cards: [WrappedCard] { story.cards }
     private var isRunning: Bool { !isHolding && sharing == nil && !clockFrozen }
@@ -168,14 +170,15 @@ struct WrappedStoryView: View {
         sharing = SharedCardImage(image: Self.render(cards[index], position: index, count: cards.count))
     }
 
-    /// The card as a 1080 × 1920 image: the same view as on screen, in its final state, on a
-    /// fixed dark appearance so it reads the same wherever it is sent.
+    /// The card as a 1080 × 1920 image: the same view as on screen (laid out at 390 pt, the width
+    /// of a phone), in its final state, on a fixed dark appearance so it reads the same wherever
+    /// it is sent.
     @MainActor
     static func render(_ card: WrappedCard, position: Int, count: Int) -> UIImage {
         let content = WrappedCardView(card: card, position: position, count: count, mode: .share)
-            .frame(width: 360, height: 640)
+            .frame(width: Self.shareSize.width, height: Self.shareSize.height)
         let renderer = ImageRenderer(content: content)
-        renderer.scale = 3
+        renderer.scale = 1080 / Self.shareSize.width
         return renderer.uiImage ?? UIImage()
     }
 

@@ -78,7 +78,7 @@ enum ShellStrings {
     static let wrappedShare = "Distribuie"
     static let wrappedShareHint = "Trimite cartea ca imagine"
     static let wrappedPaused = "Pauză"
-    static let wrappedPrivacy = "Calculat pe telefonul tău. Nimic nu pleacă de aici."
+    static let wrappedPrivacyShort = "Calculat pe telefonul tău"
     static let wrappedFooter = "Nibiru Wrapped"
     static let wrappedMockNote = "Date de demonstrație"
     static let wrappedNext = "Următoarea carte"
