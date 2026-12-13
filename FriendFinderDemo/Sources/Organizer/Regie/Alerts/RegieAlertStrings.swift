@@ -10,17 +10,17 @@ enum RegieAlertStrings {
     static let sendAnnouncement = "Trimite anunț"
 
     static func redirect(_ name: String, load: Int, to other: String, otherLoad: Int) -> String {
-        "\(name) e la \(load)%: trimite lumea la \(other) (\(otherLoad)%)"
+        "\(name) e la \(load)% din maximul lui: trimite lumea la \(other) (\(otherLoad)%)"
     }
     static func empty(_ name: String, load: Int, shown: Bool) -> String {
-        shown ? "\(name) e la \(load)%: trimite o ofertă celor din apropiere"
+        shown ? "\(name) e la \(load)% din maximul lui: trimite o ofertă celor din apropiere"
               : "\(name) e aproape gol: trimite o ofertă celor din apropiere"
     }
     static func queue(_ name: String) -> String { "Coadă mare la \(name): deschide al doilea punct" }
 
     /// The prefilled texts of the two composers.
     static func announcementText(from name: String, to other: String) -> String {
-        "\(name) e aglomerat. \(other) e mai liber acum, treceți pe acolo."
+        "\(name.prefix(30)) e aglomerat. \(other.prefix(30)) e mai liber acum, treceți pe acolo."
     }
     static func offerText(_ name: String) -> String { "Vino la \(name): acum e liber, fără coadă." }
 

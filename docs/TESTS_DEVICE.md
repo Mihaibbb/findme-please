@@ -887,10 +887,10 @@ Testul trece dacă pașii 2, 3, 4, 8 și 10 trec. Ce îmi trimiți: capturi ale 
 
 ### Testul 27 · Ce am de făcut acum
 
-Lansezi cu `-FFDemoData YES -FFOrgUnlocked YES -FFOrgShow YES -FFOrgAlertsAt 1350` (sau intri în modul organizator și muți ceasul de redare pe 22:30, ziua întâi). Tot ce e aici e simulare.
+Lansezi cu `-FFDemoData YES -FFOrgUnlocked YES -FFOrgShow YES -FFOrgAlertsAt 1350` (sau intri în modul organizator și muți ceasul de redare pe 22:30, ziua a doua). Tot ce e aici e simulare.
 
 | Pas | Faci | Vezi |
-|---|---|---|
+| 1 | LIVE, sub numărul mare | Cardul **ACUM** cu eticheta **DEMO** și două alerte: „Aura Lounge e la 100% din maximul lui: trimite lumea la Glow LED 360 (55%)” și „Food court e la 26% din maximul lui: trimite o ofertă celor din apropiere”. Punct roșu la prima, gri la a doua |
 | 1 | LIVE, sub numărul mare | Cardul **ACUM** cu eticheta **DEMO** și două alerte: „Bar Aura e la 90%: trimite lumea la Bar Nexus (78%)” și „Food court e la 26%: trimite o ofertă celor din apropiere”. Punct portocaliu la prima, gri la a doua |
 | 2 | Apeși **Trimite anunț** | Se deschide ecranul de anunțuri cu textul de redirecționare deja scris; nu a plecat nimic. **Închide** te întoarce în Regie |
 | 3 | Apeși **Trimite ofertă** | Se deschide șablonul de ofertă cu locul și textul completate; nu a plecat nimic până nu apeși tu trimiterea |

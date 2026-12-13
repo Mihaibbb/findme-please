@@ -37,8 +37,8 @@ enum RegieAlertRules {
     /// (a) above this load a place is crowded.
     static let crowdedAbove = 85
     /// (a) the place to send people to is at most this loaded, and at least `redirectGap` points lower.
-    static let redirectMax = 80
-    static let redirectGap = 10
+    static let redirectMax = 60
+    static let redirectGap = 25
     /// (b) a food or bar place under this load...
     static let emptyBelow = 35
     /// (b) ...while the festival is above this share of its fullest moment.
@@ -47,14 +47,27 @@ enum RegieAlertRules {
     static let queueAbove = 85
     static let maximumShown = 3
 
+    /// Each place's busiest count over all days, computed once per data set (the card re-reads
+    /// the alerts at every playback tick).
+    private static var cached: (key: String, references: [Int])?
+    private static func reference(for dataset: AnalyticsDataset) -> [Int] {
+        let key = dataset.places.map(\.id).joined(separator: ",") + "|\(dataset.days.count)|" + dataset.days.map { "\($0.peakPresent)" }.joined(separator: ",")
+        if let cached, cached.key == key { return cached.references }
+        let references = dataset.places.indices.map { index in
+            dataset.days.map { $0.occupancy.indices.contains(index) ? ($0.occupancy[index].max() ?? 0) : 0 }.max() ?? 0
+        }
+        cached = (key, references)
+        return references
+    }
+
     /// The alerts of one minute of one day, most urgent first: crowded places by load, queues by
     /// load, then empty places by how empty. Never more than `maximumShown`.
     static func alerts(dataset: AnalyticsDataset, day: DayData, minute: Double) -> [RegieAlert] {
         let counts = day.occupancy(at: minute)
+        let references = reference(for: dataset)
         let places = dataset.places.indices.compactMap { index -> (index: Int, place: VenuePlace, count: Int, load: Int)? in
-            let reference = dataset.days.map { $0.occupancy[index].max() ?? 0 }.max() ?? 0
-            guard reference > 0, counts.indices.contains(index) else { return nil }
-            let load = Int((Double(counts[index]) / Double(reference) * 100).rounded())
+            guard references.indices.contains(index), references[index] > 0, counts.indices.contains(index) else { return nil }
+            let load = Int((Double(counts[index]) / Double(references[index]) * 100).rounded())
             return (index, dataset.places[index], counts[index], load)
         }
         let festivalPeak = dataset.days.map(\.peakPresent).max() ?? 0

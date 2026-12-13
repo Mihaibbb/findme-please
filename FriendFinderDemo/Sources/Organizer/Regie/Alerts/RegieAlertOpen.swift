@@ -34,13 +34,16 @@ extension View {
 }
 
 #if DEBUG
-/// `-FFDemoData YES -FFOrgAlertsAt <minute>`: the Regie's LIVE page at that minute of the first
+/// `-FFDemoData YES -FFOrgAlertsAt <minute>`: the Regie's LIVE page at that minute of the second
 /// day. `1350` (22:30) fires two alerts: a bar to redirect and the food court to fill.
 enum RegieAlertDebugLaunch {
+    private static var done = false
     @MainActor static func apply(to store: RegieStore) {
+        guard !done else { return }
+        done = true
         let defaults = UserDefaults.standard
         guard defaults.bool(forKey: "FFDemoData"), defaults.object(forKey: "FFOrgAlertsAt") != nil else { return }
-        store.dayIndex = 0
+        store.dayIndex = 1
         store.seek(to: Double(defaults.integer(forKey: "FFOrgAlertsAt")))
     }
 }
