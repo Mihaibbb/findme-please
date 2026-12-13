@@ -3,9 +3,9 @@ import Foundation
 /// What the presenter sets for the "Rețea" layer.
 struct MeshSettings: Equatable, Sendable {
     /// Share of the people who have the app, 0.05...0.60.
-    var adoption: Double = 0.25
+    var adoption: Double = 0.40
     /// Bluetooth range in metres, 10...50.
-    var rangeMetres: Double = 30
+    var rangeMetres: Double = 40
     var you: CrowdPoint
     var friend: CrowdPoint
     /// The simulated minute whose crowd the phones are drawn from.

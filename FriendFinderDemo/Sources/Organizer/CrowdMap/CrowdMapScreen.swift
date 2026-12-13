@@ -59,6 +59,7 @@ struct CrowdMapScreen: View {
             if model.layer == .crowd { statsHeader }
             noteLine
             mapArea
+            mapCaption
             Group {
                 if model.layer == .crowd { crowdPanel } else { meshPanel }
             }
@@ -175,7 +176,8 @@ struct CrowdMapScreen: View {
                     CrowdBackdropLayer(layout: model.layout, viewport: base).equatable()
                     CrowdDustLayer(
                         field: model.field, mode: mode, minute: model.minute,
-                        mesh: model.mesh, meshRevision: model.meshRevision, viewport: base
+                        mesh: model.mesh, meshRevision: model.meshRevision,
+                        searchStarted: model.reveal >= 0, viewport: base
                     ).equatable()
                     if mode == .mesh {
                         CrowdWaveLayer(mesh: model.mesh, meshRevision: model.meshRevision, reveal: model.reveal, viewport: base).equatable()
@@ -222,7 +224,6 @@ struct CrowdMapScreen: View {
                         clampPan(proxy.size)
                     }
             )
-            .overlay(alignment: .bottomLeading) { mapCaption }
             .overlay(alignment: .top) {
                 if model.layer == .crowd, let index = model.selectedZone {
                     CrowdZoneCard(model: model, zone: index) { model.selectedZone = nil }
@@ -235,15 +236,14 @@ struct CrowdMapScreen: View {
         .padding(.horizontal, 10)
     }
 
+    /// Under the map, not on it: where the layout comes from (12 pt, 80 % white).
     private var mapCaption: some View {
         Text(model.layout.isDemoLayout ? CrowdMapStrings.layoutNote : CrowdMapStrings.haloNote)
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.white.opacity(0.8))
-            .shadow(color: .black, radius: 2)
-            .shadow(color: .black, radius: 1)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .allowsHitTesting(false)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
     }
 
     private func clampedGestureZoom(_ magnification: CGFloat) -> CGFloat {

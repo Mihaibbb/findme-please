@@ -35,7 +35,7 @@ extension CrowdLayout {
         let outline = plan.outline.map(point)
         var lo = outline.first ?? .zero, hi = lo
         for p in outline { lo = pointwiseMin(lo, p); hi = pointwiseMax(hi, p) }
-        let margin: Float = 28
+        let margin: Float = 6
         let bounds = CGRect(x: Double(lo.x - margin), y: Double(lo.y - margin),
                             width: Double(hi.x - lo.x + 2 * margin), height: Double(hi.y - lo.y + 2 * margin))
         // Markers of the file that fall inside the drawing (the car access is far away).

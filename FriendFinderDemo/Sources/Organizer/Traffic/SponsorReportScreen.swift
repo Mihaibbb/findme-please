@@ -27,9 +27,9 @@ struct SponsorReportScreen: View {
                             Label(TrafficStrings.share, systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.nibiruPrimary)
+                        .buttonStyle(.nibiruOutline)
                         Text(TrafficStrings.shareHint)
-                            .font(.footnote)
+                            .font(.subheadline)
                             .foregroundStyle(Nibiru.secondary)
                             .id("sponsor-end")
                     }
@@ -66,7 +66,7 @@ struct SponsorReportScreen: View {
                         .font(.subheadline.weight(.bold))
                         .lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption.weight(.bold))
+                        .font(.footnote.weight(.bold))
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
@@ -98,7 +98,7 @@ struct SponsorReportImage: View {
                     .tracking(3)
                     .foregroundStyle(.white)
                 Text(TrafficStrings.reportTitle.uppercased())
-                    .font(.caption.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Nibiru.secondary)
                     .padding(.top, 6)
                 Text(TrafficStrings.sponsorName)
@@ -107,12 +107,10 @@ struct SponsorReportImage: View {
                     .padding(.top, 4)
             }
             SponsorReportBody(report: report, style: .image)
-            VStack(alignment: .leading, spacing: 6) {
-                DemoBadge(text: TrafficStrings.exampleLabel)
-                Text(TrafficStrings.imageFooter)
-                    .font(.footnote)
-                    .foregroundStyle(Nibiru.secondary)
-            }
+            // The label is at the top of the image once; the footer is a plain line.
+            Text(TrafficStrings.imageFooter)
+                .font(.subheadline)
+                .foregroundStyle(Nibiru.secondary)
         }
         .padding(20)
         .frame(width: 390, alignment: .leading)
@@ -162,7 +160,7 @@ struct SponsorReportBody: View {
             }
             comparisonCard
             Text(TrafficStrings.sponsorFootnote)
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(Nibiru.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -175,12 +173,12 @@ struct SponsorReportBody: View {
             HStack(alignment: .firstTextBaseline) {
                 if style == .screen {
                     Text(TrafficStrings.sponsorName)
-                        .font(.footnote.weight(.bold))
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(secondary)
                 }
                 Spacer(minLength: 8)
                 Text(TrafficStrings.period(report.days))
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(secondary)
             }
             Text(report.zone.name)
@@ -189,7 +187,7 @@ struct SponsorReportBody: View {
             if style == .screen {
                 DemoBadge(text: TrafficStrings.exampleLabel)
                 Text(TrafficStrings.sponsorNote)
-                    .font(.footnote)
+                    .font(.subheadline)
                     .foregroundStyle(Nibiru.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -199,7 +197,7 @@ struct SponsorReportBody: View {
     private func metric<Value: View>(_ label: String, means: String, @ViewBuilder value: () -> Value) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased())
-                .font(.caption.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(secondary)
             value()
                 .font(.system(.largeTitle, design: .rounded).weight(.heavy))
@@ -217,7 +215,7 @@ struct SponsorReportBody: View {
     private var hoursCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(TrafficStrings.peakLabel.uppercased())
-                .font(.caption.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(secondary)
             Text(report.peakWindow)
                 .font(.system(.largeTitle, design: .rounded).weight(.heavy))
@@ -225,7 +223,7 @@ struct SponsorReportBody: View {
                 .minimumScaleFactor(0.6)
             HourlyBars(hours: report.hours, animated: style.animated, labelColor: secondary)
             Text("\(TrafficStrings.chartTitle) · \(TrafficStrings.chartSub)")
-                .font(.footnote.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
             Text("\(TrafficStrings.peakMeans) \(TrafficStrings.chartMeans)")
                 .font(.subheadline)
                 .foregroundStyle(secondary)
@@ -238,7 +236,7 @@ struct SponsorReportBody: View {
     private var comparisonCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(TrafficStrings.compareTitle.uppercased())
-                .font(.caption.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(secondary)
             ForEach(Array(report.comparison.enumerated()), id: \.element.id) { offset, zone in
                 VStack(alignment: .leading, spacing: 3) {
@@ -253,7 +251,7 @@ struct SponsorReportBody: View {
                     }
                     ShareBar(share: zone.stopShare, highlighted: offset == 0, animated: style.animated)
                     Text(TrafficStrings.compareRow(passed: TrafficFormat.people(zone.passed), stopped: TrafficFormat.people(zone.stopped)))
-                        .font(.footnote)
+                        .font(.subheadline)
                         .foregroundStyle(secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -307,7 +305,7 @@ private struct HourlyBars: View {
                         .fill(hour.isPeak ? Nibiru.pink : Nibiru.barGrey)
                         .frame(height: max(4, height * Double(hour.people) / top))
                     Text(hour.label)
-                        .font(.caption2.weight(hour.isPeak ? .bold : .regular))
+                        .font(.footnote.weight(hour.isPeak ? .bold : .regular))
                         .foregroundStyle(labelColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)

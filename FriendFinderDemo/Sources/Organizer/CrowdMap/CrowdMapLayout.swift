@@ -202,7 +202,7 @@ extension CrowdLayout {
             markers: [CrowdMarker(point: p(5, 215), name: "", symbol: "arrow.right.circle.fill")],
             halls: [],
             defaultPeak: 60_000, peakRange: 20_000...150_000, peakIsEstimate: true,
-            defaultYou: p(356, 322), defaultFriend: p(222, 338)
+            defaultYou: p(310, 215), defaultFriend: p(130, 345)
         )
     }()
 }

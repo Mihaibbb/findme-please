@@ -75,7 +75,7 @@ struct TrafficScreen: View {
                 Spacer(minLength: 0)
             }
             Text(TrafficStrings.trafficDemoNote)
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(Nibiru.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             tiles(traffic: traffic, minute: minute)
@@ -91,7 +91,7 @@ struct TrafficScreen: View {
             }
             .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: ranked.map(\.id))
             Text("\(TrafficStrings.trafficFootnote) \(TrafficStrings.mostVisitedNote)")
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(Nibiru.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .id("traffic-end")
@@ -139,13 +139,13 @@ struct TrafficScreen: View {
     private func tile<Value: View>(_ label: String, @ViewBuilder value: () -> Value, sub: () -> String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased())
-                .font(.caption2.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Nibiru.secondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             value()
             Text(sub())
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(Nibiru.secondary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -170,7 +170,7 @@ struct TrafficScreen: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.white)
                     Text(TrafficStrings.alertDetail(TrafficFormat.percent(traffic.fill(index, minute: minute))))
-                        .font(.footnote)
+                        .font(.subheadline)
                         .foregroundStyle(Nibiru.secondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -218,7 +218,7 @@ struct TrafficRow: View {
                         .minimumScaleFactor(0.6)
                     if !hidden {
                         Text(TrafficStrings.peopleNow)
-                            .font(.caption)
+                            .font(.subheadline)
                             .foregroundStyle(Nibiru.secondary)
                     }
                 }
@@ -240,7 +240,7 @@ struct TrafficRow: View {
                 TrafficFillBar(fill: fill)
                     .animation(.smooth(duration: 0.3), value: fill)
                 Text(hidden ? TrafficStrings.trendUnder : TrafficStrings.fullShort(TrafficFormat.percent(fill)))
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -248,7 +248,7 @@ struct TrafficRow: View {
                 TrafficSparkline(values: hidden ? [0, 0] : traffic.trend(place.index, minute: minute))
                     .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 96)
                 Text(TrafficStrings.trend)
-                    .font(.caption2)
+                    .font(.footnote)
                     .foregroundStyle(Nibiru.secondary)
             }
         }
@@ -260,12 +260,12 @@ struct TrafficRow: View {
         if let wait = traffic.waitMinutes(place.index, minute: minute) {
             let waitText = wait < 1 ? TrafficStrings.noQueue : TrafficStrings.queue(wait)
             Text("\(Text(waitText).fontWeight(.semibold)) (\(TrafficStrings.queueModel)) · \(visitsText)")
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(Nibiru.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             Text(visitsText)
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(Nibiru.secondary)
         }
     }

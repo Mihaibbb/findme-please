@@ -37,6 +37,8 @@ final class CrowdField: @unchecked Sendable {
     static let reportingThreshold: Int32 = 10
     /// About the most dots the map draws.
     static let dotBudget = 28_000
+    /// The open ground between the zones holds this much of a full zone cell's weight: people walking, queueing, resting.
+    static let ambientShare: Float = 0.12
 
     struct Cell: Sendable {
         let centre: CrowdPoint
@@ -131,7 +133,7 @@ final class CrowdField: @unchecked Sendable {
             let levels = zones.map { max(0, $0.profile.level(at: hour)) }
             var sum: Float = 0
             for i in 0..<n {
-                var v = ambient[i] * 0.05
+                var v = ambient[i] * CrowdField.ambientShare
                 for z in zones.indices { v += zoneWeights[i][z] * levels[z] }
                 raw[i] = v
                 sum += v

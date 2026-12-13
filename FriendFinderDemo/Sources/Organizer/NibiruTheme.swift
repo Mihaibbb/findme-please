@@ -13,7 +13,7 @@ enum Nibiru {
     /// The accent: #FFA0D1 as a fill (with black text on it), #FF93D9 for small text and thin lines.
     static let pink = Color(red: 1, green: 160 / 255, blue: 209 / 255)
     static let pinkLine = Color(red: 1, green: 147 / 255, blue: 217 / 255)
-    static let secondary = Color.white.opacity(0.66)
+    static let secondary = Color.white.opacity(0.70)
     static let tertiary = Color.white.opacity(0.5)
     /// Greys for charts and bars.
     static let barTrack = Color.white.opacity(0.12)
@@ -79,6 +79,21 @@ struct NibiruPrimaryButtonStyle: ButtonStyle {
     }
 }
 
+/// An outlined button: white text on black, a white hairline. For an action that is not the one
+/// pink button of the page (the share button: the page already has pink in its chart).
+struct NibiruOutlineButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 48)
+            .background(Color.black, in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.85), lineWidth: 1.5))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 /// A quiet capsule button: white text on #1A1A1A with a hairline.
 struct NibiruQuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -97,6 +112,9 @@ extension ButtonStyle where Self == NibiruRoundButtonStyle {
 }
 extension ButtonStyle where Self == NibiruPrimaryButtonStyle {
     static var nibiruPrimary: NibiruPrimaryButtonStyle { NibiruPrimaryButtonStyle() }
+}
+extension ButtonStyle where Self == NibiruOutlineButtonStyle {
+    static var nibiruOutline: NibiruOutlineButtonStyle { NibiruOutlineButtonStyle() }
 }
 extension ButtonStyle where Self == NibiruQuietButtonStyle {
     static var nibiruQuiet: NibiruQuietButtonStyle { NibiruQuietButtonStyle() }

@@ -60,8 +60,16 @@ final class CrowdMapModel {
         let layout = halo ?? CrowdLayout.nibiru
         field = CrowdField(layout: layout, peak: layout.defaultPeak)
         settings = MeshSettings(you: layout.defaultYou, friend: layout.defaultFriend)
+        Self.applyDefaults(&settings, for: layout)
         fields["\(layout.id)-\(layout.defaultPeak)"] = field
         venue = halo == nil ? .nibiru : .halo
+    }
+
+    /// A festival ground starts at 40 % of the people with the app and a 40 m range (a network that
+    /// spans the ground); an 80 m building at 25 % and 25 m, so that the request needs a few hops.
+    static func applyDefaults(_ settings: inout MeshSettings, for layout: CrowdLayout) {
+        settings.adoption = layout.isDemoLayout ? 0.40 : 0.25
+        settings.rangeMetres = layout.isDemoLayout ? 40 : 25
     }
 
     var haloAvailable: Bool { haloLayout != nil }
@@ -100,6 +108,7 @@ final class CrowdMapModel {
         field = makeField(next, peak: peak)
         settings.you = next.defaultYou
         settings.friend = next.defaultFriend
+        Self.applyDefaults(&settings, for: next)
         resetSearch()
         refreshMesh()
     }
