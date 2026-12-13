@@ -5,6 +5,14 @@ enum OrganizerOfferStrings {
     static let presetOffer = "Ofertă"
     static let presetOfferHint = "Alegi locul, textul și cât ține oferta"
 
+    static let presetSponsor = "Ofertă sponsor"
+    static let presetSponsorHint = "Un partener trimite o ofertă celor care trec pe lângă standul lui. Pornește de la un exemplu"
+    /// The text of the example, in the convention of `OfferText.partnerPrefix`.
+    static let sponsorExampleText = "Meniu crispy cu 50% reducere la Cartofiserie."
+    static let sponsorPlace = "Food court"
+    static let sponsorNote = "Partenerul din text e un exemplu: pune numele partenerului tău."
+    static let partnerTag = "Reclamă · partener"
+
     static let section = "Ofertă nouă"
     static let footer = "Oferta pleacă ca un anunț semnat. Telefoanele o arată în secțiunea Oferte cât ține valabilitatea. Doar cine e aproape de loc primește și o notificare, cel mult trei pe oră."
     static let placeLabel = "Loc"

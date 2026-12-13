@@ -4,8 +4,8 @@ import Foundation
 
 /// DEBUG only, with `-FFDemoData YES` (see `DemoLaunch`), for screenshots of the offers:
 ///
-/// - `-FFDemoOffers YES`: opens the Anunțuri tab and, 2 s after launch, "the organizer" sends three
-///   offers, written as the organizer's phone writes them: one for anyone at Bar Universitate
+/// - `-FFDemoOffers YES`: opens the Anunțuri tab and, 2 s after launch, "the organizer" sends four
+///   offers (the last, a partner's advert for the food court, shows first), written as the organizer's phone writes them: one for anyone at Bar Universitate
 ///   (15 minutes), a group offer for 4 at Scena principală (30 minutes) and a group offer for 8
 ///   at a place the organizer typed (60 minutes). The demo group is smaller than 8.
 /// - `-FFDemoOfferShort YES`: adds an offer of 1 minute, to watch one end.
@@ -14,6 +14,8 @@ enum OfferDemoLaunch {
         "@o1;p:a000000000000002;15;-\n2 la 1 la bere la Bar Universitate, cât ține numărătoarea.",
         "@o1;p:a000000000000001;30;g4\n4 beri la prețul a 3 pentru grupul tău, la Scena principală.",
         "@o1;t:Standul de la intrare;60;g8\n8 limonade la prețul a 6. Adu-ți prietenii.",
+        // Sent last, so it is the newest and the first card: a partner's advert for the food court.
+        "@o1;t:Food court;15;-\nPartener: Meniu crispy cu 50% reducere la Cartofiserie.",
     ]
 
     @MainActor

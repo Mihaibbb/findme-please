@@ -29,6 +29,7 @@ struct OrganizerPresetsSection: View {
                 VStack(spacing: 10) {
                     ForEach(OrganizerPreset.allCases) { button($0) }
                     offerButton
+                    sponsorButton
                 }
             } else {
                 Grid(horizontalSpacing: 10, verticalSpacing: 10) {
@@ -42,7 +43,7 @@ struct OrganizerPresetsSection: View {
                     }
                     GridRow {
                         offerButton
-                            .gridCellColumns(2)
+                        sponsorButton
                     }
                 }
             }
@@ -105,6 +106,25 @@ struct OrganizerPresetsSection: View {
         }
         .buttonStyle(.ffGlass)
         .accessibilityHint(OrganizerOfferStrings.presetOfferHint)
+    }
+
+    /// "Ofertă sponsor": the offer form, prefilled with a partner's advert for the food court.
+    private var sponsorButton: some View {
+        Button { model.openSponsorOffer() } label: {
+            Label {
+                Text(OrganizerOfferStrings.presetSponsor)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "megaphone.fill")
+                    .foregroundStyle(BrandTheme.active.accent)
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.ffGlass)
+        .accessibilityHint(OrganizerOfferStrings.presetSponsorHint)
     }
 
     private func tap(_ preset: OrganizerPreset) {
