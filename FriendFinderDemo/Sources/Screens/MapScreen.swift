@@ -22,6 +22,22 @@ struct MapScreen: View {
     /// The map turns with the phone's heading. Off by default.
     @State private var headingUp = CameraButtons.initialHeadingUp
     @State private var screenHeight: CGFloat = 800
+    /// The camera as it last settled, and how far back it sits for the ground it shows: what a
+    /// flight starts from (`MapFlight`).
+    @State private var settledCamera: MapCamera?
+    @State private var ratios: MapFlight.Ratios?
+    /// The camera as it is now, updated on every frame of a move. Not observed: the screen must not
+    /// redraw for it. What the 3D button tilts from.
+    @State private var liveCamera = LatestCamera()
+    /// Until this time the camera moves because the app moved it (a flight, the first framing, the
+    /// 3D toggle), not the person: a move before it is never taken for a pan.
+    @State private var appMovesUntil = Date.distantPast
+    /// The map is in front (its tab is selected and no compass covers it), and since when.
+    @State private var isOnScreen = false
+    @State private var appearedAt = Date.distantPast
+    /// A frame asked for while the map was not in front yet: it flies once the map has appeared,
+    /// so the person sees it fly instead of finding the camera already there.
+    @State private var pendingTarget: CameraTarget?
 
     private var placer: MeetingPlacer { model.meeting.placer }
 
@@ -73,7 +89,10 @@ struct MapScreen: View {
                     onSelect: { model.select($0) },
                     position: $position,
                     onUserMovedCamera: { cameraTarget = nil },
-                    onCameraSettled: { visibleRect = $0 }
+                    onCameraSettled: { visibleRect = $0 },
+                    onCameraObserved: cameraObserved,
+                    onCameraMoving: cameraMoving,
+                    flightEnd: { appMovesUntil }
                 )
             case .radar:
                 RadarView(
@@ -90,7 +109,11 @@ struct MapScreen: View {
         }
         .overlay(alignment: .topTrailing) {
             if !placer.isPlacing {
-                VenueCameraButton(model: model, position: $position, onFly: { cameraTarget = nil }).padding(12)
+                VenueCameraButton(
+                    model: model, position: $position, camera: settledCamera,
+                    liveCamera: { liveCamera.camera },
+                    onFly: { appMovesUntil = Date().addingTimeInterval($0) }
+                ).padding(12)
             }
         }
         // The insets go on the map itself, so MapKit keeps its legal notice, scale and framing
@@ -98,28 +121,42 @@ struct MapScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) { topBanners }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom(places: places, spots: spots) }
         .onAppear {
+            isOnScreen = true
+            appearedAt = Date()
             if let target = target(for: model.selection) { cameraTarget = target }
-            followTarget()
+            // Coming back to a map that was shown before: fly once it is in place, not while the
+            // tab or the compass is still moving. The very first time there is nothing to fly from.
+            if hasFramed { frameWhenSettled() } else { followTarget() }
         }
+        .onDisappear { isOnScreen = false }
+        #if DEBUG
+        .task { await debugCameraPath() }
+        #endif
         .onChange(of: model.me) { followTarget() }
         .onChange(of: model.friends) { followTarget() }
         .onChange(of: model.mapView) { followTarget() }
         .onChange(of: model.selectionRequest) {
-            if let target = target(for: model.selection) { frame(target) }
+            guard let target = target(for: model.selection) else { return }
+            if isOnScreen, Date().timeIntervalSince(appearedAt) > Self.settleDelay {
+                frame(target)
+            } else {
+                // Asked from another tab (a friend in "Prieteni"): the map is not in front yet.
+                cameraTarget = target
+                pendingTarget = target
+                frameWhenSettled()
+            }
         }
         .onChange(of: model.meeting.selectionRequest) {
             // The meeting point is not a camera target: frame it with me, and stop following.
             guard let rect = MeetingFraming.rect(me: model.me.coordinate, point: model.meeting.point?.coordinate) else { return }
             cameraTarget = nil
-            if model.mapView == .map { withAnimation(.easeInOut(duration: 0.6)) { position = .rect(rect) } }
+            if model.mapView == .map { fly(to: rect) }
         }
         .onChange(of: placer.recenter) { _, request in
             // Placing mode asks for the map's centre to be at a place: stop following anything.
             guard let request, model.mapView == .map else { return }
             cameraTarget = nil
-            withAnimation(.easeInOut(duration: 0.5)) {
-                position = .rect(MeetingPlacer.rect(centeredOn: request.coordinate, current: visibleRect))
-            }
+            fly(to: MeetingPlacer.rect(centeredOn: request.coordinate, current: visibleRect))
         }
         // Leaving the group, the radar taking the map's place, a compass opening or another tab
         // all end placing mode: its pin has no map under it any more.
@@ -305,6 +342,10 @@ struct MapScreen: View {
         }
     }
 
+    /// How long the map needs to be in front before a flight starts, in seconds: the tab and the
+    /// compass take about this long to settle.
+    private static let settleDelay = 0.4
+
     /// Points the map at `target` (or resets the radar for "Toți"), and keeps following it. A
     /// friend with no position to show leaves the camera where it is.
     private func frame(_ target: CameraTarget) {
@@ -317,14 +358,123 @@ struct MapScreen: View {
             if target == .all { radarScaleIndex = nil }
             return
         }
-        guard let rect = MapFraming.rect(for: target, me: model.me, places: places, spots: spots, current: visibleRect) else { return }
+        guard let rect = flightRect(for: target) else { return }
+        fly(to: rect)
+    }
+
+    /// What to show for `target`: a friend or a place with me while they are close, otherwise
+    /// only them at a sensible distance; "Eu" and "Toți" as they always were.
+    private func flightRect(for target: CameraTarget) -> MKMapRect? {
+        let point: MKMapPoint?
+        switch target {
+        case let .friend(id): point = places.first { $0.id == id }?.mapCoordinate.map(MapFraming.point)
+        case let .place(id): point = spots.first { $0.id == id }.map { MapFraming.point($0.place.coordinate) }
+        case .all, .me: point = nil
+        }
+        guard let point else {
+            return MapFraming.rect(for: target, me: model.me, places: places, spots: spots, current: visibleRect)
+        }
+        return MapFlight.rect(showing: point, with: model.me.coordinate.map(MapFraming.point))
+    }
+
+    /// The one way the app moves the camera to show an area: a smooth flight of `MapFlight.duration`
+    /// that keeps the pitch and the heading the map has. The first framing of a map that never
+    /// showed anything is not a flight: there is nothing to fly from, so it is simply put there.
+    private func fly(to rect: MKMapRect) {
         let animate = hasFramed
         hasFramed = true
-        if animate {
-            withAnimation(.easeInOut(duration: 0.6)) { position = .rect(rect) }
-        } else {
-            position = .rect(rect)
+        appMovesUntil = Date().addingTimeInterval(animate ? MapFlight.duration + 0.3 : 0.6)
+        guard animate, let settledCamera, let ratios else {
+            // No measurement yet (or nothing to fly from): MapKit fits the rectangle itself.
+            if animate { withAnimation(MapFlight.animation) { position = .rect(rect) } } else { position = .rect(rect) }
+            return
         }
+        let camera = MapFlight.camera(framing: rect, current: settledCamera, ratios: ratios)
+        withAnimation(MapFlight.animation) { position = .camera(camera) }
+    }
+
+    /// Frames `pendingTarget` (or follows the current one) once the map has been in front for
+    /// `settleDelay`.
+    private func frameWhenSettled() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.settleDelay))
+            guard isOnScreen else { return }
+            if let target = pendingTarget {
+                pendingTarget = nil
+                frame(target)
+            } else {
+                followTarget()
+            }
+        }
+    }
+
+    #if DEBUG
+    /// DEBUG, with `-FFDemoData YES -FFDemoCamPath <name>`: drives the camera paths of the map without
+    /// touches, at fixed seconds, for recorded frames. Every name selects through the app's own
+    /// `select(_:)`, as a tap in the list, the panel or the map does.
+    /// - `select`: friend 0 at 4 s; the map moved by hand at 8 s; friend 0 again at 11 s; friend 1 at 15 s; place 0 at 18 s.
+    /// - `tab`: the "Prieteni" tab at 4 s; friend 1 chosen there at 7 s (the map tab comes back with it).
+    /// - `buttons`: "Toți" at 4 s, "Eu" at 8 s, friend 2 at 12 s, the map moved by hand at 15 s, "Toți" at 18 s.
+    private func debugCameraPath() async {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: "FFDemoData"), let name = defaults.string(forKey: "FFDemoCamPath") else { return }
+        func wait(until seconds: Double, since start: Date) async {
+            let rest = seconds - Date().timeIntervalSince(start)
+            if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
+        }
+        func friend(_ index: Int) -> MapSelection? {
+            let all = FriendPlaces.make(friends: model.friends, me: model.me)
+            return all.indices.contains(index) ? .friend(all[index].id) : nil
+        }
+        func moveByHand() {
+            // What a drag leaves behind: the camera somewhere else and nothing followed any more.
+            guard let c = settledCamera else { return }
+            cameraTarget = nil
+            appMovesUntil = .distantPast
+            position = .camera(MapCamera(
+                centerCoordinate: CLLocationCoordinate2D(latitude: c.centerCoordinate.latitude + 0.0012, longitude: c.centerCoordinate.longitude - 0.0016),
+                distance: c.distance * 0.7, heading: 0, pitch: c.pitch
+            ))
+        }
+        let start = Date()
+        switch name {
+        case "select":
+            await wait(until: 4, since: start); model.select(friend(0))
+            await wait(until: 8, since: start); moveByHand()
+            await wait(until: 11, since: start); model.select(friend(0))
+            await wait(until: 15, since: start); model.select(friend(1))
+            await wait(until: 18, since: start)
+            if let place = model.venue.places.first { model.select(.place(place.id)) }
+        case "tab":
+            await wait(until: 4, since: start); model.selectedTab = .friends
+            await wait(until: 7, since: start); model.select(friend(1))
+        case "buttons":
+            await wait(until: 4, since: start); frame(.all)
+            await wait(until: 8, since: start); frame(.me)
+            await wait(until: 12, since: start); model.select(friend(2))
+            await wait(until: 15, since: start); moveByHand()
+            await wait(until: 18, since: start); frame(.all)
+        default: break
+        }
+    }
+    #endif
+
+    private func cameraObserved(_ camera: MapCamera, _ full: MKMapRect, _ uncovered: MKMapRect) {
+        settledCamera = camera
+        if let measured = MapFlight.ratios(camera: camera, visible: full, uncovered: uncovered) { ratios = measured }
+        liveCamera.camera = camera
+        VenueUI.shared.cameraSettled(camera)
+        #if DEBUG
+        NSLog("FFCamera settled distance=%.1f pitch=%.1f heading=%.1f", camera.distance, camera.pitch, camera.heading)
+        #endif
+    }
+
+    /// The camera is moving. If the app did not move it, the person did: stop following. Without
+    /// this a friend's update, arriving while a finger drags the map, took it back from the hand.
+    private func cameraMoving(_ camera: MapCamera) {
+        liveCamera.camera = camera
+        guard cameraTarget != nil, Date() > appMovesUntil, let settledCamera else { return }
+        if MapFlight.hasMoved(camera, since: settledCamera) { cameraTarget = nil }
     }
 
     /// Fits the target the first time there is something to show, then moves only when part of it

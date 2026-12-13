@@ -126,6 +126,14 @@ struct FriendMapView: View {
     let onUserMovedCamera: () -> Void
     /// The camera settled; gives the rectangle on screen that nothing covers.
     let onCameraSettled: (MKMapRect) -> Void
+    /// The camera settled: the camera itself, the whole rectangle on screen and the uncovered
+    /// part of it, for flights (`MapFlight`).
+    var onCameraObserved: (MapCamera, MKMapRect, MKMapRect) -> Void = { _, _, _ in }
+    /// The camera is moving (called on every frame): lets the screen tell the person's pan from its own flights.
+    var onCameraMoving: (MapCamera) -> Void = { _ in }
+    /// When the flight the app is making ends (a time in the past when there is none): the
+    /// heading-up driver waits for it, so it never cuts a flight short.
+    var flightEnd: () -> Date = { .distantPast }
 
     /// A position is drawn with its accuracy circle only when it is this vague, in metres.
     private static let accuracyCircleThreshold = 15.0
@@ -178,7 +186,7 @@ struct FriendMapView: View {
                     }
                 }
                 .overlay {
-                    HeadingUpDriver(heading: heading, isOn: headingUp, camera: liveCamera) { position = .camera($0) }
+                    HeadingUpDriver(heading: heading, isOn: headingUp, camera: liveCamera, flightEnd: flightEnd) { position = .camera($0) }
                 }
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
@@ -254,15 +262,18 @@ struct FriendMapView: View {
                 }
             }
         }
-        .mapStyle(.standard(elevation: VenueZoom.shared.elevation, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .mapStyle(.standard(elevation: VenueUI.shared.tiltIntent == true ? .realistic : VenueZoom.shared.elevation, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControls { MapScaleView() }
         .onMapCameraChange(frequency: .onEnd) { context in
             VenueZoom.shared.update(context)
             meeting?.placer.cameraSettled(at: context.camera.centerCoordinate)
-            onCameraSettled(MapFraming.uncovered(context.rect, top: insets.top, bottom: insets.bottom, innerHeight: innerHeight))
+            let uncovered = MapFraming.uncovered(context.rect, top: insets.top, bottom: insets.bottom, innerHeight: innerHeight)
+            onCameraSettled(uncovered)
+            onCameraObserved(context.camera, context.rect, uncovered)
         }
         .onMapCameraChange(frequency: .continuous) { context in
             liveCamera.camera = context.camera
+            onCameraMoving(context.camera)
             meeting?.placer.cameraMoved(to: context.camera.centerCoordinate)
         }
         .onChange(of: position.positionedByUser) { _, byUser in
@@ -305,13 +316,13 @@ struct FriendMapView: View {
             onSelect(.friend(first))
             return
         }
-        withAnimation(.easeInOut(duration: 0.4)) {
+        onUserMovedCamera()
+        withAnimation(MapFlight.animation) {
             position = .camera(MapCamera(
                 centerCoordinate: coordinate, distance: max((current?.distance ?? 600) / 3, 120),
-                heading: current?.heading ?? 0, pitch: 0
+                heading: current?.heading ?? 0, pitch: current?.pitch ?? 0
             ))
         }
-        onUserMovedCamera()
     }
 
     /// The map annotations the crowd badges keep clear of: discs, pins and the meeting flag.
@@ -356,6 +367,12 @@ final class LiveCamera {
     var camera: MapCamera?
 }
 
+/// The latest camera, written on every frame and read on demand: unlike `LiveCamera` nothing
+/// observes it, so the screen that holds it does not redraw when it changes.
+final class LatestCamera {
+    var camera: MapCamera?
+}
+
 /// Turns the camera with the phone's heading while heading-up is on, and back to north when it is
 /// turned off. Reads the heading itself, so a turn redraws this view alone and not the map.
 ///
@@ -366,6 +383,9 @@ private struct HeadingUpDriver: View {
     let heading: HeadingState
     let isOn: Bool
     let camera: LiveCamera
+    /// When the app's own flight ends: no turn is made before it, since a turn is built from the
+    /// camera as it is mid-flight and would take the flight's place.
+    let flightEnd: () -> Date
     let apply: (MapCamera) -> Void
 
     /// Smaller turns than this are not worth a camera update.
@@ -408,7 +428,9 @@ private struct HeadingUpDriver: View {
         // one (the camera's heading changes) carries on.
         let reach = Self.maxTurnPerSecond * Self.interval
         if isOn { difference = max(-reach, min(reach, difference)) }
-        let wait = Self.interval - Date().timeIntervalSince(lastTurn)
+        // A flight in progress (the camera lane) is never interrupted: wait for its end.
+        let flying = flightEnd().timeIntervalSinceNow
+        let wait = max(Self.interval - Date().timeIntervalSince(lastTurn), flying > 0 ? flying + 0.05 : 0)
         if wait > 0 {
             guard pending == nil else { return }
             pending = Task {
