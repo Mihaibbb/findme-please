@@ -131,6 +131,9 @@ struct FriendMapView: View {
     var onCameraObserved: (MapCamera, MKMapRect, MKMapRect) -> Void = { _, _, _ in }
     /// The camera is moving (called on every frame): lets the screen tell the person's pan from its own flights.
     var onCameraMoving: (MapCamera) -> Void = { _ in }
+    /// When the flight the app is making ends (a time in the past when there is none): the
+    /// heading-up driver waits for it, so it never cuts a flight short.
+    var flightEnd: () -> Date = { .distantPast }
 
     /// A position is drawn with its accuracy circle only when it is this vague, in metres.
     private static let accuracyCircleThreshold = 15.0
@@ -183,7 +186,7 @@ struct FriendMapView: View {
                     }
                 }
                 .overlay {
-                    HeadingUpDriver(heading: heading, isOn: headingUp, camera: liveCamera) { position = .camera($0) }
+                    HeadingUpDriver(heading: heading, isOn: headingUp, camera: liveCamera, flightEnd: flightEnd) { position = .camera($0) }
                 }
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
@@ -364,6 +367,12 @@ final class LiveCamera {
     var camera: MapCamera?
 }
 
+/// The latest camera, written on every frame and read on demand: unlike `LiveCamera` nothing
+/// observes it, so the screen that holds it does not redraw when it changes.
+final class LatestCamera {
+    var camera: MapCamera?
+}
+
 /// Turns the camera with the phone's heading while heading-up is on, and back to north when it is
 /// turned off. Reads the heading itself, so a turn redraws this view alone and not the map.
 ///
@@ -374,6 +383,9 @@ private struct HeadingUpDriver: View {
     let heading: HeadingState
     let isOn: Bool
     let camera: LiveCamera
+    /// When the app's own flight ends: no turn is made before it, since a turn is built from the
+    /// camera as it is mid-flight and would take the flight's place.
+    let flightEnd: () -> Date
     let apply: (MapCamera) -> Void
 
     /// Smaller turns than this are not worth a camera update.
@@ -409,7 +421,8 @@ private struct HeadingUpDriver: View {
         if difference > 180 { difference -= 360 }
         if difference < -180 { difference += 360 }
         guard abs(difference) >= Self.tolerance else { return }
-        let wait = Self.interval - Date().timeIntervalSince(lastTurn)
+        let flying = flightEnd().timeIntervalSinceNow
+        let wait = max(Self.interval - Date().timeIntervalSince(lastTurn), flying > 0 ? flying + 0.05 : 0)
         if wait > 0 {
             guard pending == nil else { return }
             pending = Task {

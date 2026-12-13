@@ -26,6 +26,9 @@ struct MapScreen: View {
     /// flight starts from (`MapFlight`).
     @State private var settledCamera: MapCamera?
     @State private var ratios: MapFlight.Ratios?
+    /// The camera as it is now, updated on every frame of a move. Not observed: the screen must not
+    /// redraw for it. What the 3D button tilts from.
+    @State private var liveCamera = LatestCamera()
     /// Until this time the camera moves because the app moved it (a flight, the first framing, the
     /// 3D toggle), not the person: a move before it is never taken for a pan.
     @State private var appMovesUntil = Date.distantPast
@@ -88,7 +91,8 @@ struct MapScreen: View {
                     onUserMovedCamera: { cameraTarget = nil },
                     onCameraSettled: { visibleRect = $0 },
                     onCameraObserved: cameraObserved,
-                    onCameraMoving: cameraMoving
+                    onCameraMoving: cameraMoving,
+                    flightEnd: { appMovesUntil }
                 )
             case .radar:
                 RadarView(
@@ -107,6 +111,7 @@ struct MapScreen: View {
             if !placer.isPlacing {
                 VenueCameraButton(
                     model: model, position: $position, camera: settledCamera,
+                    liveCamera: { liveCamera.camera },
                     onFly: { appMovesUntil = Date().addingTimeInterval($0) }
                 ).padding(12)
             }
@@ -457,7 +462,8 @@ struct MapScreen: View {
     private func cameraObserved(_ camera: MapCamera, _ full: MKMapRect, _ uncovered: MKMapRect) {
         settledCamera = camera
         if let measured = MapFlight.ratios(camera: camera, visible: full, uncovered: uncovered) { ratios = measured }
-        VenueUI.shared.tiltIntent = nil
+        liveCamera.camera = camera
+        VenueUI.shared.cameraSettled(camera)
         #if DEBUG
         NSLog("FFCamera settled distance=%.1f pitch=%.1f heading=%.1f", camera.distance, camera.pitch, camera.heading)
         #endif
@@ -466,6 +472,7 @@ struct MapScreen: View {
     /// The camera is moving. If the app did not move it, the person did: stop following. Without
     /// this a friend's update, arriving while a finger drags the map, took it back from the hand.
     private func cameraMoving(_ camera: MapCamera) {
+        liveCamera.camera = camera
         guard cameraTarget != nil, Date() > appMovesUntil, let settledCamera else { return }
         if MapFlight.hasMoved(camera, since: settledCamera) { cameraTarget = nil }
     }

@@ -112,6 +112,25 @@ enum MapFlight {
     /// `tilting(_:to:)` the other way from how the camera looks now.
     static func toggledTilt(of camera: MapCamera) -> MapCamera { tilting(camera, to: !isTilted(camera)) }
 
+    /// The camera a move starts from: the one the map has right now, so a press in the middle of
+    /// a flight or a fling tilts where the map is and not where it last stopped; the last settled
+    /// one only until the map has reported a live one.
+    static func startCamera(live: MapCamera?, settled: MapCamera?) -> MapCamera? { live ?? settled }
+
+    /// True when a camera that settled shows what the 3D button asked for (`tilted`). A settle
+    /// that belongs to an earlier flight still has the old pitch and does not.
+    static func settled(_ camera: MapCamera, satisfies tilted: Bool) -> Bool { isTilted(camera) == tilted }
+
+    /// Numbers for the flights the 3D button starts, so a late answer about an earlier flight
+    /// (a settle, a timeout) is told from the answer about the latest one.
+    struct Tokens: Equatable {
+        private(set) var latest = 0
+        /// Starts a flight: the token that belongs to it.
+        mutating func next() -> Int { latest += 1; return latest }
+        /// True when `token` is the latest flight's.
+        func isLatest(_ token: Int) -> Bool { token == latest }
+    }
+
     // MARK: Telling the person from the app
 
     /// True when `camera` is somewhere other than where `settled` left it: the centre moved by more

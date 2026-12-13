@@ -11,6 +11,28 @@ final class VenueUI {
     /// there: the button shows it and the map draws the buildings in relief from the first frame
     /// of the lift, since the map reports its pitch only when it stops.
     var tiltIntent: Bool?
+    /// Numbers the flights of the 3D button: an answer about an earlier flight must not clear
+    /// the intent of the latest one.
+    @ObservationIgnored private var tiltFlights = MapFlight.Tokens()
+
+    /// The 3D button starts a flight to `tilted`: remembers what it asked for, and returns the
+    /// flight's token. Call inside the animation that moves the camera, so the label animates too.
+    func beginTilt(_ tilted: Bool) -> Int {
+        tiltIntent = tilted
+        return tiltFlights.next()
+    }
+
+    /// The camera settled: the intent ends only when the camera shows what was asked for. A settle
+    /// that belongs to an earlier flight has the old pitch and leaves it standing.
+    func cameraSettled(_ camera: MapCamera) {
+        if let intent = tiltIntent, MapFlight.settled(camera, satisfies: intent) { tiltIntent = nil }
+    }
+
+    /// The flight `token` should be over by now. If it is still the latest one (the map never got
+    /// to the pitch, a clamp for instance), the button goes back to showing what the map does.
+    func tiltTimedOut(_ token: Int) {
+        if tiltFlights.isLatest(token) { tiltIntent = nil }
+    }
 }
 
 extension View {
@@ -42,8 +64,11 @@ private struct Venue3DCover: ViewModifier {
 struct VenueCameraButton: View {
     let model: AppModel
     @Binding var position: MapCameraPosition
-    /// The camera as it last settled; `nil` until the map has reported one.
+    /// The camera as it last settled; `nil` until the map has reported one. What the button shows.
     let camera: MapCamera?
+    /// The camera the map has right now, in the middle of a flight or a fling too: what a press
+    /// tilts from.
+    let liveCamera: () -> MapCamera?
     /// The app is about to move the camera on its own: the screen keeps this window free of
     /// "the person moved the map".
     let onFly: (TimeInterval) -> Void
@@ -111,10 +136,9 @@ struct VenueCameraButton: View {
 
     /// Tilts the map where it is, or lays it flat again.
     private func toggleTilt(logging: Bool = false) {
-        guard let camera else { return }
+        guard let camera = MapFlight.startCamera(live: liveCamera(), settled: camera) else { return }
         // From what the button shows, so a second press in the middle of the lift turns it back.
         let next = MapFlight.tilting(camera, to: !isTilted)
-        ui.tiltIntent = MapFlight.isTilted(next)
         onFly(MapFlight.duration + 0.3)
         #if DEBUG
         if logging {
@@ -122,7 +146,17 @@ struct VenueCameraButton: View {
                   camera.distance, camera.pitch, camera.heading, next.distance, next.pitch, next.heading)
         }
         #endif
-        withAnimation(MapFlight.animation) { position = .camera(next) }
+        let tilted = MapFlight.isTilted(next)
+        let shared = VenueUI.shared
+        // The intent is set in the same animation as the move, so the "2D" / "3D" label changes with it.
+        let token: Int = withAnimation(MapFlight.animation) {
+            position = .camera(next)
+            return shared.beginTilt(tilted)
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MapFlight.duration + 0.6))
+            shared.tiltTimedOut(token)
+        }
     }
 }
 
