@@ -3,8 +3,9 @@ import Foundation
 /// The texts of the Nibiru shell and of Wrapped, in Romanian, gender-neutral about people.
 /// The shell has its own file so FindMe's `Strings` stays untouched.
 enum ShellStrings {
-    static let festivalName = "Nibiru Festival"
-    static let wordmark = "NIBIRU"
+    // The festival's name follows the theme (`-FFTheme`), see `FestivalBrand.active`.
+    static var festivalName: String { FestivalBrand.active.displayName + " Festival" }
+    static var wordmark: String { FestivalBrand.active.festivalName.uppercased() }
     static let place = "Costinești"
     static let edition = "Ediția 2026"
     static let moduleName = "FindMe"
@@ -37,7 +38,7 @@ enum ShellStrings {
     static func findMeUnread(_ count: Int) -> String {
         count == 1 ? "1 anunț nou" : "\(count) anunțuri noi"
     }
-    static let wrappedTile = "Nibiru Wrapped"
+    static var wrappedTile: String { "\(FestivalBrand.active.displayName) Wrapped" }
     static let wrappedTileText = "Povestea festivalului tău, în câteva cărți. Calculată pe telefonul tău."
     static let wrappedOpen = "Vezi povestea"
     static let newsTitle = "Știri"

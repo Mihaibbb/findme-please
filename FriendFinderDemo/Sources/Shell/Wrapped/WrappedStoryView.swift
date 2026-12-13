@@ -9,7 +9,7 @@ import UIKit
 /// `WrappedShare`). All of it is computed on the phone (see `FestivalDiary`).
 struct WrappedStoryView: View {
     let story: WrappedStory
-    var brand: FestivalBrand = .nibiru
+    var brand: FestivalBrand = .active
     /// Where the presale button goes; `nil` shows a demo sheet.
     var presaleURL: URL?
     let onClose: () -> Void

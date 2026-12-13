@@ -51,19 +51,19 @@ import SwiftUI
 @MainActor
 struct FindMeConfiguration {
     let model: AppModel
-    var hostName = "Nibiru"
+    var hostName = FestivalBrand.active.displayName
     var onExit: (() -> Void)?
     var onNeedsFront: (() -> Void)?
     /// The festival's name in display type on a shared Wrapped image.
-    var festivalName = FestivalBrand.nibiru.festivalName
+    var festivalName = FestivalBrand.active.festivalName
     /// The hashtag printed on a shared Wrapped image and written in its caption.
-    var shareHashtag = FestivalBrand.nibiru.shareHashtag
+    var shareHashtag = FestivalBrand.active.shareHashtag
     /// The presale of next season, opened by the last Wrapped screen. `nil`: a demo sheet.
     var presaleURL: URL?
 
     init(
-        model: AppModel, hostName: String = "Nibiru", onExit: (() -> Void)? = nil, onNeedsFront: (() -> Void)? = nil,
-        festivalName: String = FestivalBrand.nibiru.festivalName, shareHashtag: String = FestivalBrand.nibiru.shareHashtag,
+        model: AppModel, hostName: String = FestivalBrand.active.displayName, onExit: (() -> Void)? = nil, onNeedsFront: (() -> Void)? = nil,
+        festivalName: String = FestivalBrand.active.festivalName, shareHashtag: String = FestivalBrand.active.shareHashtag,
         presaleURL: URL? = nil
     ) {
         self.model = model

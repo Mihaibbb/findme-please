@@ -15,7 +15,7 @@ struct WrappedCardView: View {
     let card: WrappedCard
     let position: Int
     let count: Int
-    var brand: FestivalBrand = .nibiru
+    var brand: FestivalBrand = .active
     var mode: WrappedMode = .live
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
