@@ -198,12 +198,16 @@ final class CrowdField: @unchecked Sendable {
         let tx = fx - Float(c0), ty = fy - Float(r0)
         let base = min(max(minute, 0), CrowdField.minuteCount - 1) * cells.count
         var sum: Float = 0
-        for (dr, dc, w) in [(0, 0, (1 - tx) * (1 - ty)), (0, 1, tx * (1 - ty)), (1, 0, (1 - tx) * ty), (1, 1, tx * ty)] {
-            let r = r0 + dr, c = c0 + dc
-            guard r >= 0, r < gridRows, c >= 0, c < gridCols else { continue }
+        // Unrolled on purpose: this runs once per dot and must not allocate.
+        @inline(__always) func at(_ r: Int, _ c: Int, _ w: Float) -> Float {
+            guard r >= 0, r < gridRows, c >= 0, c < gridCols else { return 0 }
             let index = Int(grid[r * gridCols + c])
-            if index >= 0 { sum += w * Float(counts[base + index]) }
+            return index >= 0 ? w * Float(counts[base + index]) : 0
         }
+        sum += at(r0, c0, (1 - tx) * (1 - ty))
+        sum += at(r0, c0 + 1, tx * (1 - ty))
+        sum += at(r0 + 1, c0, (1 - tx) * ty)
+        sum += at(r0 + 1, c0 + 1, tx * ty)
         return sum
     }
 
