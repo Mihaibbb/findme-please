@@ -541,3 +541,56 @@ A writer (the organizer's composer) follows these rules; a phone does not check 
 - **The budget counts the whole text,** machine line and `\n` included (76-byte slices, 4 slices, section 11). A line is at most 15 bytes.
 - **The human text** says what changes from what people see now ("începe la 23:45, nu la 23:30"), not from the built-in programme.
 
+
+## 20. Offer line (`@o1`)
+
+An offer ("2 la 1 la standul X în următoarele 15 minute") is not a new frame. It is an ordinary signed announcement (section 11) of kind `0` (information) whose text starts with one machine line, the same way a programme change does (section 18). The signature, the relaying over Bluetooth, the 24-hour limit and the rejection of forged announcements are the ones of section 11; nothing in the frame or in the part changes, and sections 1 to 9 are untouched. Because the announcement is signed, nobody but the organizer can make an offer.
+
+### Format
+
+The text is the machine line, then `\n`, then the human text:
+
+```
+@o1;<place>;<minutes>;<group>\n<human text>
+```
+
+| Field | Value |
+| --- | --- |
+| `@o1` | The literal marker and version. Any other marker (`@o2`, `@O1`, no marker) is not a machine line. |
+| `<place>` | `-`: no place, the text says where. `p:` followed by the id of a place of the venue data (a place the organizer defined, 16 lowercase hex characters). `t:` followed by free text: 1 to 24 UTF-8 bytes, no `;`, no control character, no space at either end. Anything else: not a machine line. |
+| `<minutes>` | Minutes the offer lasts, counted from the announcement's `issuedAt` (the signed time, not the moment of arrival): ASCII digits, 1 to 120, no sign and no leading zero. |
+| `<group>` | `-`: for anyone. `g` followed by a minimum group size, ASCII digits, 2 to 20, no leading zero: a group offer, for a group of at least that many people. Anything else: not a machine line. |
+
+The line has exactly four fields and is at most 64 bytes. Digits and the fixed words are ASCII; only the free-text place may hold other UTF-8. The first line ends at the first `\n`; a text whose first line ends with `\r\n` has no first line in this sense and is not an offer. The human text is everything after the first `\n`, trimmed. It must not be empty.
+
+An announcement is an offer only when its kind is `0`, its first line is a valid machine line and its human text is not empty. For any other reason it is an ordinary announcement and is shown whole, machine line included (this is also what a build that does not know `@o1` does). A phone never rejects the announcement because of the line.
+
+Test vectors (accepted):
+
+| Line | Meaning |
+| --- | --- |
+| `@o1;p:a000000000000002;15;-` | At place `a000000000000002`, for anyone, 15 minutes. |
+| `@o1;p:a000000000000002;30;g4` | The same place, for groups of at least 4, 30 minutes. |
+| `@o1;t:Standul de la intrare;60;-` | At a place the organizer named, 60 minutes. |
+| `@o1;-;120;g20` | No place, groups of at least 20, 120 minutes. |
+
+Rejected, each shown as plain text: `@o2;-;15;-` (other version), `@o1;-;15` (three fields), `@o1;-;15;-;` (five fields), `@o1;;15;-` (empty place), `@o1;x;15;-` (place without `p:` or `t:`), `@o1;p:A000000000000002;15;-` (upper-case hex), `@o1;p:a00000000000000;15;-` (15 characters), `@o1;t:;15;-` (empty label), `@o1;t: Bar;15;-` (space at the start), `@o1;-;0;-` and `@o1;-;121;-` (minutes out of range), `@o1;-;015;-` (leading zero), `@o1;-;١٥;-` (non-ASCII digits), `@o1;-;15;g1` and `@o1;-;15;g21` (group size out of range), `@o1;-;15;4` (no `g`), a line longer than 64 bytes, a first line ending in `\r\n`, and the same line in an announcement of any kind other than `0`.
+
+### When an offer is valid
+
+An offer is valid from 120 s before `issuedAt` (the clock tolerance of section 11) until, and not including, the earlier of `issuedAt + <minutes> × 60` and the end of the announcement itself (`issuedAt + validMinutes × 60`, section 11). The announcement leaves the list of every phone at its own end, so an offer can be shorter than its announcement but never longer. The composer writes the same number of minutes in both. A phone shows the time left as the end minus its own clock, never more than `<minutes>`; the offer is gone at the second it ends.
+
+### What a phone does with it
+
+- **Shows it** in an "Oferte" section above the announcements, only while valid. The human text is shown, never the machine line. The offer is not also shown in the announcements list, and it never causes a banner, a sound or a notification by being an announcement.
+- **Group offers** compare `g<N>` with the number of people in the phone's own group (the members it knows, itself included). The group size never leaves the phone.
+- **The place**: `p:<id>` names a place of the venue data the phone holds; if it does not hold that place the offer is still shown, without the place name and without a notification. `t:` is shown as typed and never measured.
+- **A notification** is the app's own decision (DECISIONS 113): only when the offer's place is a venue place and the phone is near it, never more than three an hour. The wire carries nothing for it.
+
+### Writing an offer
+
+The composer writes the machine line with the package (`Offer.machineLine`), never by hand, and follows these rules; a phone does not check them.
+
+- The announcement kind is `0`; its `validMinutes` equals the line's `<minutes>`; the composer offers 15, 30 and 60.
+- At most 4 offers an hour leave one organizer phone. This is a rule of the composer, not of the wire: a phone that receives offers does not count them.
+- The budget of section 11 counts the whole text, machine line and `\n` included (76-byte slices, 4 slices). A line is at most 64 bytes.
