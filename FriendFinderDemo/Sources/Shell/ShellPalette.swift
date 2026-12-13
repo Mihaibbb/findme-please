@@ -29,8 +29,8 @@ enum ShellPalette {
     static let negative = Color.red
 
     /// The accent of each Wrapped card. The cards are black with white type; each has ONE accent
-    /// element in this colour: the pink, and on the fourth card the yellow for variety.
-    static let wrappedHighlight: [Color] = [accent, accent, accent, yellow, accent, accent, accent]
+    /// element in this colour: the pink, and on the second card (the places) the yellow for variety.
+    static let wrappedHighlight: [Color] = [accent, yellow, accent, accent, accent, accent, accent]
 }
 
 extension View {

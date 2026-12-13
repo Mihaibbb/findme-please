@@ -8,11 +8,14 @@ enum WrappedMode: Equatable {
 }
 
 /// One Wrapped card. The same view draws the card on screen and the image that is shared, so
-/// what is shared is what the person saw.
+/// what is shared is what the person saw. The shared image is 390 x 693 points rendered at 2.77x
+/// (1080 x 1920), with the festival's brand band at the bottom; it keeps clear of the top and
+/// the bottom of the frame, where a story app lays its own controls.
 struct WrappedCardView: View {
     let card: WrappedCard
     let position: Int
     let count: Int
+    var brand: FestivalBrand = .nibiru
     var mode: WrappedMode = .live
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,40 +32,54 @@ struct WrappedCardView: View {
     private var shownValue: Double { isStatic ? card.value : shown }
     private var highlight: Color { ShellPalette.wrappedHighlight[position % ShellPalette.wrappedHighlight.count] }
     private var isShare: Bool { mode == .share }
+    /// The sentence under the number: the shared image never carries a friend's name.
+    private var detailText: String { isShare ? (card.shareDetail ?? card.detail) : card.detail }
 
     var body: some View {
         ZStack {
             WrappedBackground()
-            VStack(alignment: .leading, spacing: 14) {
-                Spacer(minLength: isShare ? 24 : 96)
-                symbol
-                Text(card.kicker)
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .modifier(Appear(shown: revealed(1), offset: 14))
+            VStack(alignment: .leading, spacing: isShare ? 12 : 14) {
+                Spacer(minLength: isShare ? 48 : 96)
+                if isShare {
+                    Label(card.kicker, systemImage: card.symbol)
+                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                        .foregroundStyle(ShellPalette.onHero)
+                        .labelStyle(KickerLabelStyle(color: ShellPalette.onHero))
+                } else {
+                    symbol
+                    Text(card.kicker)
+                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                        .foregroundStyle(ShellPalette.onHeroSecondary)
+                        .modifier(Appear(shown: revealed(1), offset: 14))
+                }
                 bigValue
                     .modifier(Appear(shown: revealed(2), offset: 22))
-                if !card.detail.isEmpty {
-                    Text(card.detail)
-                        .font(.system(size: 21, weight: .semibold, design: .rounded))
+                if !detailText.isEmpty {
+                    Text(detailText)
+                        .font(.system(size: isShare ? 20 : 21, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                         .modifier(Appear(shown: revealed(3), offset: 16))
                 }
                 extras
                     .modifier(Appear(shown: revealed(4), offset: 18))
-                if !card.footnote.isEmpty {
+                    .layoutPriority(card.kind == .map ? 1 : 0)
+                if !card.footnote.isEmpty && !(isShare && (card.kind == .group || card.kind == .map)) {
                     Text(card.footnote)
-                        .font(.system(size: 17, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .font(.system(size: isShare ? 16 : 17, weight: .medium, design: .rounded))
+                        .foregroundStyle(ShellPalette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .modifier(Appear(shown: revealed(5), offset: 12))
                 }
-                Spacer(minLength: 26)
-                footer
+                Spacer(minLength: isShare ? 6 : 12)
+                if isShare {
+                    WrappedBrandBand(brand: brand, isDemo: card.isDemo)
+                } else {
+                    footer
+                }
             }
             .padding(.horizontal, 28)
-            .padding(.bottom, 24)
+            .padding(.bottom, isShare ? Self.shareBottomInset : 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .environment(\.colorScheme, .dark)
@@ -73,21 +90,18 @@ struct WrappedCardView: View {
 
     // MARK: Parts
 
-    /// ONE accent element per card: the symbol, or, when the card draws bars or a chart, that
-    /// data (the symbol is then white).
-    private var symbolColor: Color {
-        switch card.kind {
-        case .place, .peak, .compare: .white
-        default: highlight
-        }
-    }
+    /// Instagram keeps its own controls in the bottom 252 px of a 1920 px story; the brand band
+    /// sits above that: 252 px at the 390 pt layout (1080 px) is 91 pt.
+    static let shareBottomInset: CGFloat = 91
 
+    /// ONE accent element per card, and it is the data (a bar, the chart's peak, the route), so the
+    /// symbol is white.
     @ViewBuilder
     private var symbol: some View {
         let image = Image(systemName: card.symbol)
             .font(.system(size: 60, weight: .semibold))
             .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(symbolColor)
+            .foregroundStyle(ShellPalette.onHero)
         if isStatic {
             image
         } else {
@@ -109,7 +123,7 @@ struct WrappedCardView: View {
         switch card.style {
         case .text:
             Text(card.title)
-                .font(.system(size: 48, weight: .heavy, design: .rounded))
+                .font(.system(size: isShare ? 46 : 48, weight: .heavy, design: .rounded))
                 .minimumScaleFactor(0.6)
                 .fixedSize(horizontal: false, vertical: true)
         default:
@@ -122,7 +136,7 @@ struct WrappedCardView: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(WrappedStory.text(shownValue, style: card.style))
-                        .font(.system(size: card.title.isEmpty ? 88 : 56, weight: .heavy, design: .rounded))
+                        .font(.system(size: card.title.isEmpty ? (isShare ? 68 : 88) : (isShare ? 52 : 56), weight: .heavy, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText(value: shownValue))
                         .lineLimit(1)
@@ -130,7 +144,7 @@ struct WrappedCardView: View {
                     if !card.unit.isEmpty {
                         Text(card.unit)
                             .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.9))
+                            .foregroundStyle(ShellPalette.onHero)
                     }
                 }
             }
@@ -140,17 +154,19 @@ struct WrappedCardView: View {
     @ViewBuilder
     private var extras: some View {
         switch card.kind {
-        case .place: placeBars
-        case .peak: peakChart
-        case .compare: comparisonBars
-        default: EmptyView()
+        case .nights: peakChart
+        case .sets: placeBars
+        case .group: groupRows
+        case .map: mapExtras
+        case .presale: if !isShare { Color.clear.frame(height: 72) }
         }
     }
 
     private var placeBars: some View {
-        let top = Double(card.bars.map(\.minutes).max() ?? 1)
-        return VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(card.bars.enumerated()), id: \.offset) { index, bar in
+        let shownBars = Array(card.bars.prefix(isShare ? 3 : 4))
+        let top = Double(shownBars.map(\.minutes).max() ?? 1)
+        return VStack(alignment: .leading, spacing: isShare ? 8 : 10) {
+            ForEach(Array(shownBars.enumerated()), id: \.offset) { index, bar in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(bar.name).font(.system(size: 17, weight: .semibold, design: .rounded))
@@ -159,37 +175,61 @@ struct WrappedCardView: View {
                             .font(.system(size: 17, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                     }
-                    BarFill(fraction: Double(bar.minutes) / top, color: index == 0 ? highlight : .white.opacity(0.55), grown: isStatic || barsGrown, delay: Double(index) * 0.12)
+                    BarFill(fraction: Double(bar.minutes) / top, color: index == 0 ? highlight : ShellPalette.onHeroSecondary, grown: isStatic || barsGrown, delay: Double(index) * 0.12)
                 }
             }
         }
         .foregroundStyle(.white)
     }
 
-    private var comparisonBars: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(Array(card.comparisons.enumerated()), id: \.element.id) { index, row in
-                let top = max(row.you, row.average, 1)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(row.label).font(.system(size: 17, weight: .semibold, design: .rounded))
-                    labelledBar(title: "Tu", text: row.youText, fraction: row.you / top, color: highlight, delay: Double(index) * 0.15)
-                    labelledBar(title: "Media", text: row.averageText, fraction: row.average / top, color: .white.opacity(0.5), delay: Double(index) * 0.15 + 0.08)
+    /// The friends by time near, closest first: the friend's disc (initials on the colour the app
+    /// shows) and a bar. The discs pop in one after the other with the bars.
+    private var groupRows: some View {
+        let ties = Array(card.ties.prefix(isShare ? 3 : 4))
+        let top = Double(max(1, ties.map(\.minutes).max() ?? 1))
+        let discSize: CGFloat = isShare ? 34 : 38
+        return VStack(alignment: .leading, spacing: isShare ? 8 : 10) {
+            ForEach(Array(ties.enumerated()), id: \.offset) { index, tie in
+                let isIn = isStatic || barsGrown
+                HStack(spacing: 10) {
+                    AvatarDisc(initials: tie.initials, color: FriendSearchPalette.color(at: tie.colorIndex), isOld: false, size: discSize)
+                        .scaleEffect(isIn ? 1 : 0.2)
+                        .opacity(isIn ? 1 : 0)
+                        .animation(.bouncy(duration: 0.6).delay(Double(index) * 0.14), value: barsGrown)
+                    BarFill(fraction: Double(tie.minutes) / top, color: index == 0 ? highlight : ShellPalette.onHeroSecondary, grown: isIn, delay: Double(index) * 0.14 + 0.05)
+                    Text(WrappedStory.duration(tie.minutes))
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .frame(minWidth: 78, alignment: .trailing)
                 }
             }
         }
         .foregroundStyle(.white)
     }
 
-    private func labelledBar(title: String, text: String, fraction: Double, color: Color, delay: Double) -> some View {
-        HStack(spacing: 10) {
-            Text(title)
-                .font(.system(size: 15, weight: .medium, design: .rounded))
-                .frame(width: 52, alignment: .leading)
-            BarFill(fraction: fraction, color: color, grown: isStatic || barsGrown, delay: delay)
-            Text(text)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .frame(minWidth: 78, alignment: .trailing)
+    /// The venue with the places joined in the order of the visit, in a `Canvas`; without a venue
+    /// or places it falls back to the bars of the places.
+    @ViewBuilder
+    private var mapExtras: some View {
+        if let map = card.map {
+            VStack(alignment: .leading, spacing: 8) {
+                Group {
+                    if isStatic {
+                        WrappedMapView(map: map, highlight: highlight, elapsed: 99, large: isShare)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                            WrappedMapView(map: map, highlight: highlight, elapsed: context.date.timeIntervalSince(chartStart), large: false)
+                        }
+                    }
+                }
+                .frame(height: isShare ? 220 : 230)
+                Text(map.stops.map { "\($0.number) \($0.name)" }.joined(separator: "  ·  "))
+                    .font(.system(size: isShare ? 14 : 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(ShellPalette.onHero)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            placeBars
         }
     }
 
@@ -198,36 +238,38 @@ struct WrappedCardView: View {
     private var peakChart: some View {
         Group {
             if isStatic {
-                PeakChart(card: card, highlight: highlight, elapsed: 99, large: false)
+                PeakChart(card: card, highlight: highlight, elapsed: 99, large: isShare)
             } else {
                 TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                     PeakChart(card: card, highlight: highlight, elapsed: context.date.timeIntervalSince(chartStart), large: false)
                 }
             }
         }
-        .frame(height: isShare ? 150 : 170)
+        .frame(height: isShare ? 110 : 170)
         .accessibilityHidden(true)
     }
 
     private var footer: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(ShellStrings.wrappedFooter.uppercased())
+            Text(ShellStrings.wrappedFooter(brand.festivalName).uppercased())
                 .font(.system(size: 14, weight: .heavy, design: .rounded))
                 .tracking(2)
                 .lineLimit(1)
-                .fixedSize()
-            Spacer(minLength: 8)
-            Text(ShellStrings.wrappedPrivacyShort)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.6)
+            Spacer()
+            Text("\(ShellStrings.wrappedPrivacy)")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 190, alignment: .trailing)
         }
-        .foregroundStyle(.white.opacity(0.85))
+        .foregroundStyle(ShellPalette.onHeroSecondary)
         .overlay(alignment: .top) {
-            Text(ShellStrings.wrappedMockNote)
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.7))
-                .offset(y: -20)
+            if card.isDemo {
+                Text(ShellStrings.wrappedMockNote)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .offset(y: -20)
+            }
         }
     }
 
@@ -237,9 +279,13 @@ struct WrappedCardView: View {
             if !card.title.isEmpty { parts.append(card.title) }
             parts.append("\(WrappedStory.text(card.value, style: card.style)) \(card.unit)")
         }
-        parts.append(card.detail)
+        parts.append(detailText)
         parts.append(card.footnote)
-        parts.append(contentsOf: card.comparisons.map { "\($0.label): tu \($0.youText), media \($0.averageText)" })
+        parts.append(contentsOf: card.ties.map { "\(isShare ? $0.initials : $0.name): \(WrappedStory.duration($0.minutes))" })
+        if let map = card.map {
+            parts.append("\(ShellStrings.wrappedMapLegend): " + map.stops.map { "\($0.number) \($0.name)" }.joined(separator: ", "))
+        }
+        if card.isDemo { parts.append(ShellStrings.wrappedMockNote) }
         return parts.filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
@@ -319,7 +365,7 @@ private struct BarFill: View {
 /// The background: black, nothing else (no gradient, no glow).
 private struct WrappedBackground: View {
     var body: some View {
-        Color.black.ignoresSafeArea()
+        ShellPalette.ground.ignoresSafeArea()
     }
 }
 
@@ -346,7 +392,7 @@ private struct PeakChart: View {
                 let x = CGFloat(index) * (barWidth + gap)
                 let rect = CGRect(x: x, y: chartHeight - height, width: barWidth, height: height)
                 let isPeak = index == card.peakIndex
-                var fill = isPeak ? highlight : Color.white.opacity(0.45)
+                var fill = isPeak ? highlight : Color.white.opacity(0.3)
                 if isPeak, progress >= 1 {
                     // The peak pulses once the bars are in (frozen at full when static).
                     let pulse = elapsed >= 90 ? 1 : 0.75 + 0.25 * sin((elapsed - 1.2) * 4)
@@ -357,10 +403,22 @@ private struct PeakChart: View {
                 if index % 2 == 0 || isPeak {
                     let label = Text(String(format: "%02d", hour))
                         .font(.system(size: large ? 17 : 13, weight: .semibold, design: .rounded))
-                        .foregroundColor(isPeak ? highlight : .white.opacity(0.8))
+                        .foregroundColor(isPeak ? highlight : ShellPalette.onHeroSecondary)
                     context.draw(label, at: CGPoint(x: rect.midX, y: chartHeight + labelHeight / 2 + 2), anchor: .center)
                 }
             }
+        }
+    }
+}
+
+/// The icon and the kicker on one line, for the shared image (which has no big symbol).
+private struct KickerLabelStyle: LabelStyle {
+    let color: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon.foregroundStyle(color)
+            configuration.title
         }
     }
 }

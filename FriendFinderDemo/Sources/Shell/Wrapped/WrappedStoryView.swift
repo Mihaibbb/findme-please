@@ -1,13 +1,20 @@
 import SwiftUI
 import UIKit
 
-/// "Nibiru Wrapped": the story of the person's festival as full-screen cards, in the manner of
-/// a year-in-review story. Tap the right side for the next card and the left for the one before;
+/// "<Festival> Wrapped": the story of the person's festival as five full-screen cards (the
+/// nights, the sets, the group, the map of where the person has been, the presale of next
+/// season), in the manner of a year-in-review story. Tap the right side for the next card and the left for the one before;
 /// hold to pause; the bars at the top show where you are; a swipe down closes. Each card can be
-/// shared as an image. All of it is computed on the phone (see `FestivalDiary`).
+/// shared as an image with the festival's brand band and a caption with its hashtag (see
+/// `WrappedShare`). All of it is computed on the phone (see `FestivalDiary`).
 struct WrappedStoryView: View {
     let story: WrappedStory
+    var brand: FestivalBrand = .nibiru
+    /// Where the presale button goes; `nil` shows a demo sheet.
+    var presaleURL: URL?
     let onClose: () -> Void
+
+    @Environment(\.openURL) private var openURL
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
@@ -16,6 +23,7 @@ struct WrappedStoryView: View {
     @State private var isHolding = false
     @State private var pressTask: Task<Void, Never>?
     @State private var sharing: SharedCardImage?
+    @State private var showsPresaleDemo = false
     /// DEBUG only: the clock stays still, for screenshots.
     @State private var clockFrozen = false
 
@@ -24,13 +32,13 @@ struct WrappedStoryView: View {
     private static let shareSize = CGSize(width: 390, height: 693.33)
 
     private var cards: [WrappedCard] { story.cards }
-    private var isRunning: Bool { !isHolding && sharing == nil && !clockFrozen }
+    private var isRunning: Bool { !isHolding && sharing == nil && !showsPresaleDemo && !clockFrozen }
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
                 if cards.indices.contains(index) {
-                    WrappedCardView(card: cards[index], position: index, count: cards.count)
+                    WrappedCardView(card: cards[index], position: index, count: cards.count, brand: brand)
                         .id(index)
                         .transition(reduceMotion ? .opacity : .asymmetric(
                             insertion: .opacity.combined(with: .scale(scale: 0.96)),
@@ -42,13 +50,17 @@ struct WrappedStoryView: View {
                     .gesture(pressGesture(width: proxy.size.width))
                     .accessibilityHidden(true)
                 chrome
+                if cards.indices.contains(index), cards[index].kind == .presale { presaleButton }
             }
         }
         .background(Color.black)
         .task(id: ClockKey(index: index, running: isRunning)) { await runClock() }
         .sheet(item: $sharing) { item in
-            ActivityView(image: item.image)
+            ActivityView(item: item)
                 .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showsPresaleDemo) {
+            PresaleDemoSheet { showsPresaleDemo = false }
         }
         .accessibilityAction(named: ShellStrings.wrappedNext) { go(to: index + 1) }
         .accessibilityAction(named: ShellStrings.wrappedPrevious) { go(to: index - 1) }
@@ -69,7 +81,7 @@ struct WrappedStoryView: View {
             }
             .accessibilityHidden(true)
             HStack(spacing: 10) {
-                Text(ShellStrings.wrappedTitle)
+                Text(ShellStrings.wrappedTitle(brand.festivalName))
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white)
                 if isHolding {
@@ -103,6 +115,25 @@ struct WrappedStoryView: View {
         }
         .padding(.horizontal, 14)
         .padding(.top, 8)
+    }
+
+    /// The last screen's button: the organizer's presale page, or a labelled demo sheet when the
+    /// host gave no URL. It sits above the tap layer so a tap on it does not turn the page.
+    private var presaleButton: some View {
+        VStack {
+            Spacer()
+            Button {
+                if let presaleURL { openURL(presaleURL) } else { showsPresaleDemo = true }
+            } label: {
+                Label(ShellStrings.wrappedPresaleButton, systemImage: "ticket.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.ffProminent)
+            .accessibilityHint(ShellStrings.wrappedPresaleHint)
+            .padding(.horizontal, 28)
+            .padding(.bottom, 78)
+        }
+        .transition(.opacity)
     }
 
     // MARK: Gestures and clock
@@ -167,15 +198,19 @@ struct WrappedStoryView: View {
 
     private func share() {
         guard cards.indices.contains(index) else { return }
-        sharing = SharedCardImage(image: Self.render(cards[index], position: index, count: cards.count))
+        let card = cards[index]
+        sharing = SharedCardImage(
+            image: Self.render(card, position: index, count: cards.count, brand: brand),
+            caption: WrappedShare.caption(for: card, brand: brand, presaleURL: presaleURL)
+        )
     }
 
     /// The card as a 1080 × 1920 image: the same view as on screen (laid out at 390 pt, the width
-    /// of a phone), in its final state, on a fixed dark appearance so it reads the same wherever
-    /// it is sent.
+    /// of a phone), in its final state, with the festival's brand band, on a fixed dark appearance
+    /// so it reads the same wherever it is sent.
     @MainActor
-    static func render(_ card: WrappedCard, position: Int, count: Int) -> UIImage {
-        let content = WrappedCardView(card: card, position: position, count: count, mode: .share)
+    static func render(_ card: WrappedCard, position: Int, count: Int, brand: FestivalBrand) -> UIImage {
+        let content = WrappedCardView(card: card, position: position, count: count, brand: brand, mode: .share)
             .frame(width: Self.shareSize.width, height: Self.shareSize.height)
         let renderer = ImageRenderer(content: content)
         renderer.scale = 1080 / Self.shareSize.width
@@ -184,8 +219,9 @@ struct WrappedStoryView: View {
 
     #if DEBUG
     /// `-FFShellWrapped n` starts on card n with the clock still (`-FFShellWrappedPlay YES` lets
-    /// it run); `-FFShellWrappedShare YES` opens the share sheet; `-FFShellWrappedExport YES`
-    /// writes every card's image to `Documents/wrapped-<n>.png`.
+    /// it run); `-FFShellWrappedShare YES` opens the share sheet; `-FFShellWrappedPresale YES`
+    /// opens the presale demo sheet; `-FFShellWrappedExport YES` writes every card's image to
+    /// `Documents/wrapped-<n>.png`.
     private func applyDebugLaunch() async {
         let launch = ShellLaunch.fromArguments()
         if let card = launch.wrappedCard, cards.indices.contains(card) {
@@ -194,9 +230,13 @@ struct WrappedStoryView: View {
         }
         if launch.wrappedExports, let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
             for (position, card) in cards.enumerated() {
-                let image = Self.render(card, position: position, count: cards.count)
+                let image = Self.render(card, position: position, count: cards.count, brand: brand)
                 try? image.pngData()?.write(to: documents.appendingPathComponent("wrapped-\(position).png"))
             }
+        }
+        if launch.wrappedPresale {
+            try? await Task.sleep(for: .seconds(2))
+            showsPresaleDemo = true
         }
         if launch.wrappedShares {
             try? await Task.sleep(for: .seconds(3))
@@ -222,23 +262,6 @@ private struct ProgressBar: View {
     }
 }
 
-/// A rendered card on its way to the share sheet.
-struct SharedCardImage: Identifiable {
-    let id = UUID()
-    let image: UIImage
-}
-
-/// The system share sheet for one image.
-struct ActivityView: UIViewControllerRepresentable {
-    let image: UIImage
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [image], applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}
-
 #Preview("Wrapped") {
-    WrappedStoryView(story: .demo, onClose: {})
+    WrappedStoryView(story: .demo(venue: VenueCatalog.plans.first), onClose: {})
 }

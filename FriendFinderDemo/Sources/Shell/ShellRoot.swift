@@ -39,7 +39,11 @@ struct ShellRoot: View {
         _showsWrapped = State(initialValue: false)
         #endif
         // `onExit` and `onNeedsFront` need the state; they are filled in `configured` below.
-        configuration = FindMeConfiguration(model: model)
+        var configuration = FindMeConfiguration(model: model)
+        #if DEBUG
+        if launch.usesBeachPlease { configuration.use(.beachPlease) }
+        #endif
+        self.configuration = configuration
     }
 
     /// The configuration with the closures that move this shell's own tab.
@@ -72,7 +76,10 @@ struct ShellRoot: View {
                 .tag(ShellTab.findMe)
         }
         .fullScreenCover(isPresented: $showsWrapped) {
-            WrappedStoryView(story: .demo, onClose: { showsWrapped = false })
+            WrappedStoryView(
+                story: .current(venue: VenueCatalog.focus(near: nil), presaleIsDemo: findMe.presaleURL == nil),
+                brand: findMe.brand, presaleURL: findMe.presaleURL, onClose: { showsWrapped = false }
+            )
         }
         .onAppear {
             findMe.installHostHooks()
@@ -92,6 +99,8 @@ struct ShellRoot: View {
 ///   screen pushed on the home tab).
 /// - `-FFShellWrapped <n>`: opens Wrapped on its n-th card, paused (`-FFShellWrappedPlay YES`
 ///   lets it run), and `-FFShellWrappedShare YES` opens the share sheet on it.
+/// - `-FFShellWrappedPresale YES`: opens the presale demo sheet of the last card.
+/// - `-FFShellBrand beach`: the host brand "Beach, Please!" / "#BeachPlease" instead of NIBIRU.
 /// - `-FFShellWrappedExport YES`: writes the PNG of every card to `Documents/wrapped-<n>.png`.
 /// - `-FFShellSteps "findme@0,home@6,findme@10"`: moves between tabs at those seconds.
 struct ShellLaunch {
@@ -102,6 +111,8 @@ struct ShellLaunch {
     var wrappedPlays = false
     var wrappedShares = false
     var wrappedExports = false
+    var wrappedPresale = false
+    var usesBeachPlease = false
     var steps: [(tab: ShellTab, at: Double)] = []
 
     static func fromArguments(_ defaults: UserDefaults = .standard) -> ShellLaunch {
@@ -121,6 +132,8 @@ struct ShellLaunch {
         launch.wrappedPlays = defaults.bool(forKey: "FFShellWrappedPlay")
         launch.wrappedShares = defaults.bool(forKey: "FFShellWrappedShare")
         launch.wrappedExports = defaults.bool(forKey: "FFShellWrappedExport")
+        launch.wrappedPresale = defaults.bool(forKey: "FFShellWrappedPresale")
+        launch.usesBeachPlease = defaults.string(forKey: "FFShellBrand") == "beach"
         if let text = defaults.string(forKey: "FFShellSteps") {
             launch.steps = text.split(separator: ",").compactMap { part in
                 let pair = part.split(separator: "@")
