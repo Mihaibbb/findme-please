@@ -56,7 +56,7 @@ private struct BigNumberCard: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Privacy.text(now))
-                    .font(.system(size: 78, weight: .heavy, design: .rounded).monospacedDigit())
+                    .font(RegieFont.numeric(76))
                     .foregroundStyle(.white)
                                         .contentTransition(.numericText(value: Double(now)))
                     .animation(reduceMotion ? nil : .smooth, value: now)
@@ -68,7 +68,7 @@ private struct BigNumberCard: View {
             VStack(alignment: .trailing, spacing: 6) {
                 HStack(spacing: 8) {
                     LiveDot(isPlaying: store.isPlaying)
-                    Text(AnalyticsStrings.liveBadge).font(.caption.weight(.heavy)).tracking(2).foregroundStyle(Brand.live)
+                    Text(AnalyticsStrings.liveBadge).font(RegieFont.label(13)).tracking(2).foregroundStyle(Brand.live)
                     Text(Format.clock(Int(store.minute))).font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Brand.textDim)
                 }
                 Spacer(minLength: 0)

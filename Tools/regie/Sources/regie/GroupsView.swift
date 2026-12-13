@@ -54,7 +54,7 @@ private struct AloneOrTogether: View {
             .chartBackground { _ in
                 VStack(spacing: 2) {
                     Text(Format.percent(share))
-                        .font(.system(size: 48, weight: .heavy, design: .rounded).monospacedDigit())
+                        .font(RegieFont.numeric(46))
                     Text(AnalyticsStrings.withFriends.lowercased()).font(.title3).foregroundStyle(Brand.textDim)
                 }
             }

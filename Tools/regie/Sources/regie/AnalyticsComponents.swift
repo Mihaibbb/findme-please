@@ -12,7 +12,9 @@ struct DemoTag: View {
             Image(systemName: "testtube.2")
             Text(AnalyticsStrings.demoTag.uppercased()).tracking(1.5)
         }
-        .font(.callout.weight(.bold))
+        .font(RegieFont.label(12))
+        .lineLimit(1)
+        .fixedSize()
         .foregroundStyle(Brand.warning)
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
@@ -33,13 +35,13 @@ struct PageHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 16) {
-            SectionHeading(eyebrow: eyebrow, title: title)
+            SectionHeading(eyebrow: eyebrow, title: title).layoutPriority(2)
             if store.isDemo { DemoTag().padding(.bottom, 6) }
             Spacer(minLength: 12)
             trailing()
             if let dataset = store.dataset, dataset.days.count > 1 {
                 DayPicker(store: store, dataset: dataset)
-                    .frame(width: CGFloat(dataset.days.count) * 120)
+                    .frame(width: CGFloat(dataset.days.count) * 106)
             }
             ExportMenu(section: section, store: store)
         }
@@ -69,7 +71,7 @@ struct ExportMenu: View {
                 }
             } label: {
                 Label(AnalyticsStrings.exportCSV, systemImage: "square.and.arrow.up")
-                    .font(.body.weight(.semibold))
+                    .font(RegieFont.heading(14))
                     .padding(.horizontal, 6)
                     .background(Capsule().fill(Brand.ink.opacity(0.55)))
             }
@@ -110,11 +112,11 @@ struct StatCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased())
-                .font(.caption.weight(.bold))
-                .tracking(1.5)
+                .font(RegieFont.label(12))
+                .tracking(RegieFont.labelTracking)
                 .foregroundStyle(accent)
             Text(valueText ?? Privacy.text(value))
-                .font(.system(size: 40, weight: .heavy, design: .rounded).monospacedDigit())
+                .font(RegieFont.numeric(38))
                 .foregroundStyle(.white)
                 .contentTransition(.numericText(value: Double(value)))
                 .animation(reduceMotion ? nil : .smooth, value: value)
@@ -150,7 +152,7 @@ struct CardTitle: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(title).font(.title3.weight(.bold)).foregroundStyle(.white)
+            Text(title).font(RegieFont.heading(19)).foregroundStyle(.white)
             if let subtitle {
                 Text(subtitle).font(.callout).foregroundStyle(Brand.textDim)
             }

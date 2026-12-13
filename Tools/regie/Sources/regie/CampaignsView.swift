@@ -17,7 +17,7 @@ struct CampaignsView: View {
                 Button {
                     isComposing = true
                 } label: {
-                    Label(AnalyticsStrings.sendCampaign, systemImage: "paperplane.fill").font(.body.weight(.bold))
+                    Label(Strings.sendCampaignShort, systemImage: "paperplane.fill").font(RegieFont.heading(15)).lineLimit(1).fixedSize()
                 }
                 .buttonStyle(GlowButtonStyle())
                 .disabled(store.day == nil)
@@ -82,16 +82,17 @@ private struct CampaignList: View {
                         let isSelected = entry.id == selectedID
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
-                                Text(entry.title).font(.title3.weight(.semibold)).lineLimit(1)
-                                Spacer(minLength: 4)
-                                if entry.isLive { SimulatedTag() }
+                                Text(entry.title).font(RegieFont.heading(17)).lineLimit(1)
+                                Spacer(minLength: 0)
                             }
                             HStack(spacing: 8) {
+                                if entry.isLive { SimulatedTag() }
                                 Text(entry.clock).font(.callout).foregroundStyle(entry.isLive ? Brand.live : Brand.textDim)
-                                if let launch = entry.launch {
-                                    Text("· " + (launch.wasTransmitted ? AnalyticsStrings.transmitted : AnalyticsStrings.notTransmitted))
-                                        .font(.callout).foregroundStyle(Brand.textDim).lineLimit(1)
-                                }
+                                Spacer(minLength: 0)
+                            }
+                            if let launch = entry.launch {
+                                Text(launch.wasTransmitted ? AnalyticsStrings.transmitted : AnalyticsStrings.notTransmitted)
+                                    .font(.callout).foregroundStyle(Brand.textDim).lineLimit(1)
                             }
                             HStack {
                                 Text(Privacy.text(counts.delivered)).font(.body.weight(.bold).monospacedDigit())
@@ -136,7 +137,7 @@ private struct FunnelCards: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Text(entry.title).font(.title2.weight(.bold)).lineLimit(1)
+                Text(entry.title).font(RegieFont.heading(22)).lineLimit(1)
                 if entry.isLive { SimulatedTag() }
                 Spacer(minLength: 0)
             }
@@ -188,6 +189,7 @@ private struct FunnelChart: View {
                     .cornerRadius(6)
                     .annotation(position: .trailing, spacing: 6) {
                         Text(Privacy.text(row.1)).font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Brand.textDim)
+                            .lineLimit(1).fixedSize()
                     }
             }
             .chartYScale(domain: rows.map(\.0))
@@ -216,7 +218,7 @@ private struct RatesChart: View {
     }
 
     var body: some View {
-        let bars = entries.reversed().flatMap { entry -> [RateBar] in
+        let bars = entries.flatMap { entry -> [RateBar] in
             let c = store.counts(for: entry, at: now)
             let d = Double(max(c.delivered, 1))
             return [
@@ -228,31 +230,32 @@ private struct RatesChart: View {
         VStack(alignment: .leading, spacing: 8) {
             CardTitle(title: AnalyticsStrings.comparisonTitle, subtitle: AnalyticsStrings.ofDelivered)
             Chart(bars) { bar in
-                BarMark(x: .value("Campanie", bar.campaignID), y: .value("Rată", bar.rate))
+                BarMark(x: .value("Rată", bar.rate), y: .value("Campanie", bar.campaignID))
                     .position(by: .value("Tip", bar.kind))
                     .foregroundStyle(by: .value("Tip", bar.kind))
-                    .cornerRadius(4)
+                    .cornerRadius(3)
             }
             .chartForegroundStyleScale([
                 AnalyticsStrings.rateShown: Brand.seriesLight,
                 AnalyticsStrings.rateOpened: Brand.seriesDim,
                 AnalyticsStrings.rateConversion: Brand.accent,
             ])
-            .chartYScale(domain: 0...1)
-            .chartYAxis {
-                AxisMarks(position: .leading, values: [0, 0.25, 0.5, 0.75, 1]) { value in
+            .chartXScale(domain: 0...1)
+            .chartXAxis {
+                AxisMarks(values: [0, 0.25, 0.5, 0.75, 1]) { value in
                     AxisGridLine().foregroundStyle(Color.white.opacity(0.07))
                     AxisValueLabel {
                         if let r = value.as(Double.self) { Text(Format.percent(r)).foregroundStyle(Brand.textDim) }
                     }
                 }
             }
-            .chartXAxis {
-                AxisMarks { value in
+            // One line per campaign: the name on the left on its own line, cut with "…" when long.
+            .chartYAxis {
+                AxisMarks(position: .leading) { value in
                     AxisValueLabel {
                         if let id = value.as(String.self), let entry = entries.first(where: { $0.id == id }) {
-                            Text(entry.title).font(.caption).foregroundStyle(Brand.textDim)
-                                .multilineTextAlignment(.center).lineLimit(2).frame(width: 78)
+                            Text(entry.title).font(.callout.weight(.semibold)).foregroundStyle(Color.white)
+                                .lineLimit(1).truncationMode(.tail).frame(width: 150, alignment: .trailing)
                         }
                     }
                 }

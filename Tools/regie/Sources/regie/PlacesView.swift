@@ -44,7 +44,7 @@ private struct PlaceTable: View {
                 Text(AnalyticsStrings.dwellColumn).frame(width: 100, alignment: .trailing)
                 Text(AnalyticsStrings.peakColumn).frame(width: 100, alignment: .trailing)
             }
-            .font(.caption.weight(.bold))
+            .font(RegieFont.label(12))
             .tracking(1)
             .textCase(.uppercase)
             .foregroundStyle(Brand.textDim)
@@ -76,7 +76,7 @@ private struct PlaceRow: View {
         HStack {
             HStack(spacing: 10) {
                 Image.place(place.kind).frame(width: 22).foregroundStyle(isSelected ? Color.white : Brand.textDim)
-                Text(place.name).font(.title3.weight(.semibold)).lineLimit(1)
+                Text(place.name).font(RegieFont.heading(17)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(Privacy.text(visits)).frame(width: 90, alignment: .trailing)

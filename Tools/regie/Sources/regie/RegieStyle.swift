@@ -1,3 +1,5 @@
+import AppKit
+import CoreText
 import SwiftUI
 
 // The Regie's look, the festival's own: black ground, white type, near-black grey cards with a
@@ -43,6 +45,46 @@ enum Brand {
     static let seriesLight = Color(red: 0xF2 / 255, green: 0xF2 / 255, blue: 0xF2 / 255)
     static let seriesMid = Color(red: 0xB8 / 255, green: 0xB8 / 255, blue: 0xB8 / 255)
     static let seriesDim = Color(red: 0x8A / 255, green: 0x8A / 255, blue: 0x8A / 255)
+}
+
+// MARK: - Type
+
+/// The same type roles as the phone app (FriendFinderDemo/Sources/Components/Typography.swift):
+/// DISPLAY and big numbers in Montserrat Black, headings and button labels in Montserrat
+/// ExtraBold, small labels in the system mono face, uppercase and spaced, and everything read
+/// quickly (sentences, names) in the system font. The files are in Sources/regie/Fonts (SIL
+/// OFL, OFL.txt) and are registered once; if that failed the roles fall back to the system
+/// font at the same weight.
+enum RegieFont {
+    static let blackName = "Montserrat-Black"
+    static let extraBoldName = "Montserrat-ExtraBold"
+
+    /// Registers the two files from the bundle once; true when both load by PostScript name.
+    static let isAvailable: Bool = {
+        for file in ["Montserrat-Black", "Montserrat-ExtraBold"] {
+            if let url = Bundle.module.url(forResource: file, withExtension: "ttf", subdirectory: "Fonts") {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
+        }
+        return NSFont(name: blackName, size: 12) != nil && NSFont(name: extraBoldName, size: 12) != nil
+    }()
+
+    /// Montserrat Black: page titles and big numbers.
+    static func display(_ size: CGFloat) -> Font {
+        isAvailable ? .custom(blackName, fixedSize: size) : .system(size: size, weight: .black)
+    }
+
+    /// Montserrat ExtraBold: card titles, sidebar items, button labels.
+    static func heading(_ size: CGFloat) -> Font {
+        isAvailable ? .custom(extraBoldName, fixedSize: size) : .system(size: size, weight: .heavy)
+    }
+
+    /// Big figures: Montserrat Black with tabular digits.
+    static func numeric(_ size: CGFloat) -> Font { display(size).monospacedDigit() }
+
+    /// Small labels and chips: system mono, bold; callers upper-case the text and add `labelTracking`.
+    static func label(_ size: CGFloat = 12) -> Font { .system(size: size, weight: .semibold, design: .monospaced) }
+    static let labelTracking: CGFloat = 1.4
 }
 
 // MARK: - Background
@@ -328,11 +370,13 @@ struct SectionHeading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(eyebrow.uppercased())
-                .font(.caption.weight(.bold))
-                .tracking(2)
+                .font(RegieFont.label(13))
+                .tracking(RegieFont.labelTracking)
                 .foregroundStyle(Brand.accentText)
             Text(title)
-                .font(.title.weight(.heavy))
+                .font(RegieFont.display(32))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .foregroundStyle(.white)
         }
         .accessibilityElement(children: .combine)
@@ -365,10 +409,10 @@ struct GlowButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.title3.weight(.bold))
+                .font(RegieFont.heading(18))
                 .foregroundStyle(label)
-                .padding(.horizontal, 26)
-                .padding(.vertical, 11)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 10)
                 .controlGlass(
                     in: Capsule(),
                     tint: color.opacity(0.85),
@@ -406,7 +450,7 @@ struct GlassButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(isCompact ? .body.weight(.semibold) : .title3.weight(.semibold))
+                .font(isCompact ? RegieFont.heading(14) : RegieFont.heading(17))
                 .foregroundStyle(.white)
                 .padding(.horizontal, isCompact ? 14 : 18)
                 .padding(.vertical, isCompact ? 6 : 10)
@@ -443,8 +487,9 @@ struct GlassSegmented<Value: Hashable>: View {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { selection = option }
                 } label: {
                     Text(title(option))
-                        .font(.body.weight(.semibold))
+                        .font(RegieFont.heading(14))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .foregroundStyle(isSelected ? Color.black : Brand.textDim)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -463,10 +508,13 @@ struct GlassSegmented<Value: Hashable>: View {
             }
         }
         .padding(4)
+        // A solid surface behind the glass, so a sphere or a dot of the backdrop never shows
+        // through the unselected labels.
+        .background(Capsule().fill(Brand.card))
         .controlGlass(
             in: Capsule(),
             tint: Color.black.opacity(0.3),
-            fallbackFill: Color.black.opacity(0.3),
+            fallbackFill: Color.clear,
             fallbackStroke: Brand.hairline
         )
         .opacity(isEnabled ? 1 : 0.45)
@@ -496,7 +544,7 @@ struct StatusPill: View {
             }
             .frame(width: 20, height: 20)
             Text(label).foregroundStyle(Brand.textDim)
-            Text(value).font(.title3.weight(.bold).monospacedDigit()).foregroundStyle(.white)
+            Text(value).font(RegieFont.heading(18).monospacedDigit()).foregroundStyle(.white)
         }
         .font(.body)
         .padding(.horizontal, 14)
@@ -525,8 +573,11 @@ struct RegieTag: View {
     }
 
     var body: some View {
-        Text(text)
-            .font(.callout.weight(.bold))
+        Text(text.uppercased())
+            .font(RegieFont.label(12))
+            .tracking(1)
+            .lineLimit(1)
+            .fixedSize()
             .foregroundStyle(color)
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
@@ -585,9 +636,11 @@ struct Wordmark: View {
             LogoMark(size: markSize)
             VStack(alignment: .leading, spacing: 0) {
                 (Text("Find Me, ").foregroundStyle(Color.white) + Text("Please!").foregroundStyle(Brand.accentText))
-                    .font(.system(size: titleSize, weight: .heavy))
+                    .font(RegieFont.display(titleSize))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                 Text("REGIE")
-                    .font(.system(size: titleSize * 0.5, weight: .bold))
+                    .font(RegieFont.label(titleSize * 0.5))
                     .tracking(titleSize * 0.18)
                     .foregroundStyle(Brand.textFaint)
             }

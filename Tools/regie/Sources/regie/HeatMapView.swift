@@ -14,9 +14,11 @@ struct HeatMapView: View {
 
     var body: some View {
         Canvas { context, size in
-            let projection = Projection(dataset: dataset, size: size)
+            let projection = Projection(dataset: dataset, size: size, used: used)
             drawVenue(&context, projection)
             drawCells(&context, projection)
+            drawOutline(&context, projection)
+            drawCellNumbers(&context, projection)
             drawPlaces(&context, projection)
         }
         .accessibilityElement()
@@ -40,9 +42,27 @@ struct HeatMapView: View {
                 i == 0 ? path.move(to: p) : path.addLine(to: p)
             }
             path.closeSubpath()
-            context.stroke(path, with: .color(Color.white.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
         }
-        context.stroke(outline, with: .color(Color.white.opacity(0.6)), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+    }
+
+    /// The venue's outline, on top of the cells: about 60 percent white (as on the phone) and thick enough to read from a projector.
+    private func drawOutline(_ context: inout GraphicsContext, _ projection: Projection) {
+        var outline = Path()
+        for (i, point) in dataset.venue.outline.enumerated() {
+            let p = projection.point(point)
+            i == 0 ? outline.move(to: p) : outline.addLine(to: p)
+        }
+        outline.closeSubpath()
+        for zone in dataset.venue.zones {
+            var path = Path()
+            for (i, point) in zone.polygon.enumerated() {
+                let p = projection.point(point)
+                i == 0 ? path.move(to: p) : path.addLine(to: p)
+            }
+            path.closeSubpath()
+            context.stroke(path, with: .color(Color.white.opacity(0.6)), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+        }
+        context.stroke(outline, with: .color(Color.white.opacity(0.6)), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
     }
 
     private func drawCells(_ context: inout GraphicsContext, _ projection: Projection) {
@@ -57,18 +77,28 @@ struct HeatMapView: View {
                 let fill = HeatColor.color(count: count, maximum: maximum)
                 context.fill(shape, with: .color(fill))
                 context.stroke(shape, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
-                context.draw(
-                    Text(Format.number(count)).font(.system(size: max(9, min(14, side * 0.26)), weight: .bold).monospacedDigit()).foregroundColor(HeatColor.labelColor(count: count, maximum: maximum)),
-                    at: center
-                )
             } else {
                 context.stroke(shape, with: .color(Color.white.opacity(0.14)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                if side > 40 {
-                    context.draw(
-                        Text(Privacy.belowText).font(.system(size: max(8, min(11, side * 0.19)), weight: .medium)).foregroundColor(Brand.textFaint),
-                        at: center
-                    )
-                }
+            }
+        }
+    }
+
+    private func drawCellNumbers(_ context: inout GraphicsContext, _ projection: Projection) {
+        let used = used
+        let side = projection.cellSide
+        for (index, cell) in dataset.grid.cells.enumerated() where used[index] {
+            let center = projection.point(cell.center)
+            let count = counts[index]
+            if Privacy.isShown(count) {
+                context.draw(
+                    Text(Format.number(count)).font(.system(size: max(9, min(16, side * 0.28)), weight: .bold).monospacedDigit()).foregroundColor(HeatColor.labelColor(count: count, maximum: maximum)),
+                    at: center
+                )
+            } else if side > 40 {
+                context.draw(
+                    Text(Privacy.belowText).font(.system(size: max(8, min(12, side * 0.19)), weight: .medium)).foregroundColor(Brand.textFaint),
+                    at: center
+                )
             }
         }
     }
@@ -83,7 +113,7 @@ struct HeatMapView: View {
                            y: points.map(\.y).reduce(0, +) / CGFloat(points.count))
         }
         let byX = centroids.indices.sorted { centroids[$0].x < centroids[$1].x }
-        let leftCount = (centroids.count + 1) / 2
+        let leftCount = 0  // every hall name goes to the right margin: the grid keeps the width
         var lastY: [Bool: CGFloat] = [:]
         for index in centroids.indices.sorted(by: { centroids[$0].y < centroids[$1].y }) {
             let zone = dataset.venue.zones[index]
@@ -100,7 +130,7 @@ struct HeatMapView: View {
             context.stroke(leader, with: .color(Color.white.opacity(0.4)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             context.fill(Path(ellipseIn: CGRect(x: centroid.x - 3, y: centroid.y - 3, width: 6, height: 6)), with: .color(Color.white.opacity(0.8)))
             let resolved = context.resolve(
-                Text(zone.name.uppercased()).font(.system(size: 11, weight: .heavy)).foregroundColor(.white)
+                Text(zone.name.uppercased()).font(RegieFont.heading(12)).foregroundColor(.white)
             )
             let size = resolved.measure(in: CGSize(width: 400, height: 40))
             let width = size.width + 16
@@ -140,27 +170,38 @@ struct HeatMapView: View {
         let metersPerLongitude: Double
         let scale: CGFloat
         let offset: CGPoint
-        let heightMeters: Double
-        let columns: Int
         let cellMeters: Double
+        /// The visible window in metres east and north of the grid's origin: the cells ever used and the outline.
+        let minX: Double, maxX: Double, minY: Double, maxY: Double
 
-        init(dataset: AnalyticsDataset, size: CGSize) {
+        init(dataset: AnalyticsDataset, size: CGSize, used: [Bool]) {
             let grid = dataset.grid
             originLatitude = grid.origin.latitude
             originLongitude = grid.origin.longitude
             metersPerLongitude = 111_320 * cos(dataset.venue.center.latitude * .pi / 180)
             cellMeters = grid.cellMeters
-            let widthMeters = Double(grid.columns) * grid.cellMeters
-            heightMeters = Double(grid.rows) * grid.cellMeters
-            columns = grid.columns
-            let inset: CGFloat = 12
-            let fit = min((size.width - 2 * inset - 2 * 92) / widthMeters, (size.height - 2 * inset) / heightMeters)
+            var x0 = Double.infinity, x1 = -Double.infinity, y0 = Double.infinity, y1 = -Double.infinity
+            for index in used.indices where used[index] {
+                let cell = grid.cells[index]
+                x0 = min(x0, Double(cell.column) * grid.cellMeters); x1 = max(x1, Double(cell.column + 1) * grid.cellMeters)
+                y0 = min(y0, Double(cell.row) * grid.cellMeters); y1 = max(y1, Double(cell.row + 1) * grid.cellMeters)
+            }
+            if x0 > x1 { x0 = 0; x1 = Double(grid.columns) * grid.cellMeters; y0 = 0; y1 = Double(grid.rows) * grid.cellMeters }
+            for point in dataset.venue.outline {
+                let x = (point.longitude - grid.origin.longitude) * metersPerLongitude
+                let y = (point.latitude - grid.origin.latitude) * 111_320
+                x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+            }
+            minX = x0; maxX = x1; minY = y0; maxY = y1
+            let inset: CGFloat = 10
+            let labelMargin: CGFloat = 112
+            let fit = min((size.width - 2 * inset - labelMargin) / (x1 - x0), (size.height - 2 * inset) / (y1 - y0))
             scale = fit
-            offset = CGPoint(x: (size.width - widthMeters * fit) / 2, y: (size.height - heightMeters * fit) / 2)
+            offset = CGPoint(x: inset + (size.width - 2 * inset - labelMargin - (x1 - x0) * fit) / 2, y: (size.height - (y1 - y0) * fit) / 2)
         }
 
         var cellSide: CGFloat { cellMeters * scale }
-        var gridWidth: CGFloat { CGFloat(columns) * cellMeters * scale }
+        var gridWidth: CGFloat { (maxX - minX) * scale }
 
         func cell(of coordinate: LatLon) -> (row: Int, column: Int) {
             let x = (coordinate.longitude - originLongitude) * metersPerLongitude
@@ -169,15 +210,15 @@ struct HeatMapView: View {
         }
 
         func cellCenter(row: Int, column: Int) -> CGPoint {
-            CGPoint(x: offset.x + (Double(column) + 0.5) * cellMeters * scale,
-                    y: offset.y + (heightMeters - (Double(row) + 0.5) * cellMeters) * scale)
+            CGPoint(x: offset.x + ((Double(column) + 0.5) * cellMeters - minX) * scale,
+                    y: offset.y + (maxY - (Double(row) + 0.5) * cellMeters) * scale)
         }
 
         func point(_ coordinate: LatLon) -> CGPoint {
             let x = (coordinate.longitude - originLongitude) * metersPerLongitude
             let y = (coordinate.latitude - originLatitude) * 111_320
             // North is up: the view's y grows downwards.
-            return CGPoint(x: offset.x + x * scale, y: offset.y + (heightMeters - y) * scale)
+            return CGPoint(x: offset.x + (x - minX) * scale, y: offset.y + (maxY - y) * scale)
         }
     }
 }

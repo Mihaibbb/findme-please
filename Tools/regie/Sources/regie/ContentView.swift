@@ -286,7 +286,7 @@ private struct ActEditor: View {
         let result = session.selectedChange()
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(printed.name).font(.title2.weight(.heavy))
+                Text(printed.name).font(RegieFont.heading(22))
                 Spacer()
                 Button(Strings.closeSelection) {
                     withAnimation(.easeOut(duration: 0.2)) { session.selectedActID = nil }
@@ -392,6 +392,16 @@ private struct PresetsSection: View {
                     .buttonStyle(GlassButtonStyle())
                 }
             }
+            Button {
+                session.draft.kind = AnnouncementKindValue.information
+                session.draft.validity = .halfHour
+                session.draft.text = Strings.presetSponsorOfferText
+                session.sendResult = nil
+            } label: {
+                Label(Strings.presetSponsorOffer, systemImage: "tag")
+            }
+            .buttonStyle(GlassButtonStyle())
+            Text(Strings.presetSponsorNote).font(.callout).foregroundStyle(Brand.textFaint)
             Text(Strings.presetsHint).font(.body).foregroundStyle(Brand.textDim)
         }
     }
@@ -585,13 +595,13 @@ private struct FakePanel: View {
         VStack(alignment: .leading, spacing: 14) {
             // A red banner, so this panel cannot be taken for the real composer.
             Text(Strings.fakeBanner)
-                .font(.headline.weight(.heavy))
+                .font(RegieFont.label(15))
                 .tracking(1.5)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .background(Brand.dangerFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            Text(Strings.fakeTitle).font(.title2.weight(.heavy))
+            Text(Strings.fakeTitle).font(RegieFont.heading(22))
             Text(Strings.fakeExplanation)
                 .foregroundStyle(Brand.textDim)
                 .frame(maxWidth: 560, alignment: .leading)
