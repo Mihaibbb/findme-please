@@ -97,7 +97,7 @@ struct OrganizerPresetsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "tag.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(BrandTheme.active.accent)
             }
             .font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

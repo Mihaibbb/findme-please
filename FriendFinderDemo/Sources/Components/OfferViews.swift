@@ -44,6 +44,10 @@ struct OffersSection: View {
                     },
                     onShown: { center.noteShown(offer) }
                 )
+                // The card draws its own #1A1A1A surface: the row is only a frame for it.
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
             }
         } header: {
             Text(Strings.offersSection)
@@ -53,8 +57,9 @@ struct OffersSection: View {
     }
 }
 
-/// One offer: the place, the text, who it is for, and the time left. A card whose place is on
-/// the map is a button that shows it there.
+/// One offer: the place, the text, who it is for, and the time left, on a #1A1A1A card with a
+/// hairline: white text, the place and the hint in muted white, and at most one pink element (the
+/// group line when the group fits). A card whose place is on the map is a button that shows it there.
 struct OfferCard: View {
     let offer: Offer
     let placeName: String?
@@ -73,7 +78,10 @@ struct OfferCard: View {
                 content
             }
         }
-        .padding(.vertical, 4)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .shellCard(radius: 16)
+        .environment(\.colorScheme, .dark)
         .onAppear(perform: onShown)
     }
 
@@ -85,22 +93,23 @@ struct OfferCard: View {
                         .font(.subheadline.weight(.bold))
                 } icon: {
                     Image(systemName: "tag.fill")
-                        .foregroundStyle(.orange)
                 }
+                .foregroundStyle(ShellPalette.onHeroSecondary)
             }
             Text(offer.text)
                 .font(.headline)
+                .foregroundStyle(ShellPalette.onHero)
                 .fixedSize(horizontal: false, vertical: true)
             groupLine
             TimelineView(WholeSecondSchedule()) { timeline in
                 Text(Strings.offerCountdown(offer.remaining(at: timeline.date)))
                     .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ShellPalette.onHero)
             }
             if canShowOnMap {
                 Label(Strings.offerShowOnMap, systemImage: "map")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(ShellPalette.onHeroSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,23 +123,23 @@ struct OfferCard: View {
         case .anyone:
             EmptyView()
         case let .fits(minimum):
-            // White on the solid accent.
+            // The one pink element of the card: pink text on #111111 with a hairline.
             Label(Strings.offerGroupFits(minimum), systemImage: "person.3.fill")
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(ShellPalette.accent)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .glassRounded(14, tint: .accentColor)
+                .shellCard(radius: 14, fill: ShellPalette.cardLow)
         case let .needsMore(missing):
-            // Primary text on neutral glass.
+            // Muted white on the same chip: nothing pink while the group is too small.
             Label(Strings.offerGroupNeedsMore(missing), systemImage: "person.badge.plus")
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(ShellPalette.onHeroSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .glassRounded(14)
+                .shellCard(radius: 14, fill: ShellPalette.cardLow)
         }
     }
 

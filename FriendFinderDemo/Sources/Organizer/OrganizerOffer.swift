@@ -274,8 +274,6 @@ struct OrganizerOfferPreview: View {
                 fit: draft.isGroup ? .fits(minimum: draft.groupMinimum) : .anyone,
                 canShowOnMap: false, onOpen: {}, onShown: {}
             )
-            .padding(14)
-            .background(Color.organizerCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             Text(OrganizerOfferStrings.previewNote)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
