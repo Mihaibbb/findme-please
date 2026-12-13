@@ -5,6 +5,11 @@ executable, that runs the real `FriendFinderEngine` and CoreBluetooth link layer
 exactly as `Tools/ffnode` does, and sends signed announcements and programme changes to the
 phones over Bluetooth. Demo tool only: not part of the product. The UI is in Romanian.
 
+It is also the organizer's side of the FindMe module (SDK) of the Nibiru app: a wide window with
+a sidebar whose pages show AGGREGATED numbers (people in the festival, crowd cells, places,
+groups, promo campaigns) from demo data. The organizer sees numbers, never persons (DECISIONS 42,
+92–94). See "The numbers pages" below.
+
 ## Start
 
     cd Tools/regie
@@ -41,7 +46,68 @@ and quit.
   closes the window. `REGIE_DEMO=programme` selects Corina Val with 23:30 and fills the
   composer; `REGIE_DEMO=sent` also sends that change and a fake announcement.
 
-## The window
+## The numbers pages
+
+The sidebar has five pages. The first four read an `AnalyticsDataset` through the
+`AnalyticsSource` protocol and need no Bluetooth: they work with the engine stopped, so this Mac
+can show them without a Bluetooth permission. Every one carries the amber "date demo" tag while
+the source is a demo.
+
+- **Live**: people in the festival now (a big number that ticks), the day's curve with its peak,
+  the crowd cells over the HALO outline (hall names in the margins, the other places as icons in
+  their cell), the busiest places now, and a scrubber with play/pause and speed. Cells under
+  10 people say "sub 10".
+- **Locuri**: visits, mean dwell time and peak hour per place; hours per place for the chosen
+  place; the biggest flows A → B (a flow under 10 people is not listed).
+- **Grupuri**: alone against with friends, and the group-size bands 1, 2, 3–5, 6+ counted in
+  PERSONS (they add up to the attendance).
+- **Campanii**: the campaigns of the day with delivered, shown, opened, conversions and their
+  rates against delivered; "Trimite o campanie" opens the sender. A campaign sent from here
+  climbs live, but its counters are SIMULATED and say "contor simulat" (see below).
+- **Anunțuri**: what the Regie always did (start with the organizer code, the ready-made
+  announcements, the programme, the composer, the list of what was sent), unchanged in behaviour.
+- **Export CSV** (per page, in the page's header): numbers only, UTF-8 with a byte-order mark,
+  "sub 10" under ten, and the column `sursa` = "date demo" on every row while the source is a demo.
+
+### Data
+
+`backend/tools/generate-demo-data.js` (Node 20, no dependencies, fixed seed) writes
+`Sources/RegieCore/Resources/demo-halo-1-zi.json` (one day at HALO, 3.600 people) and
+`demo-nibiru-3-zile.json` (3 days, 25.000 unique people, the plan still HALO's). Regenerate with
+`node backend/tools/generate-demo-data.js`; test with `node --test backend/tools/test/` (it also
+checks that the committed files are what the generator writes now). The sidebar's "Set de date"
+menu picks a bundled set or opens a file with an open panel.
+
+File format (`schema` 1), aggregates only: `venue` (outline, halls), `grid` (`cellMeters`, rows,
+columns, cells with centre), `places` (id, name, kind `stage|food|bar|toilets|medical|entrance`,
+coordinate), `days[]` with `present[bucket]` (people inside at each quarter of an hour),
+`occupancy[place][bucket]`, `heat[bucket][cell]`, `placeStats` (visits, mean dwell), `flows`,
+`groups` (bands, persons and groups), `campaigns`; `festival` (unique people, groups). The rules
+the numbers keep are in DECISIONS 93, in `checkCoherence` (JavaScript) and `Coherence` (Swift,
+run when a file is loaded: a file that breaks one is refused).
+
+Seam for real data: implement `AnalyticsSource` (RegieCore/Analytics/AnalyticsDataset.swift) and
+return the same `AnalyticsDataset`; with `isDemo` false the "date demo" tags disappear. The
+demo's heat cells are 15 m (HALO is 90 m across); the product's are 50 m (DECISIONS 38 and 92).
+
+### The campaign counter is simulated
+
+The sender sends the campaign text as an ordinary signed announcement (kind `information`, valid
+one hour) when the Regie's Bluetooth link is started, and only shows the counter when it is not.
+The climbing counters come from `CampaignCountsSource`; its one implementation,
+`SimulatedCampaignCounts`, is a made-up curve and every place that shows it says "contor
+simulat". When the real reporting exists, a source that asks it replaces the simulation
+(`isSimulated` false) and no page changes (DECISIONS 94).
+
+### Screenshots
+
+`REGIE_SECTION` (`live|places|groups|campaigns|announcements`), `REGIE_SET=nibiru`, `REGIE_DAY`
+(index), `REGIE_AT=22:30` (the replay clock), `REGIE_PLAY=1`, `REGIE_CAMPAIGN=1` (launch a
+simulated campaign without sending anything) and `REGIE_WINDOW=1920x1080` set the window up for
+a capture; take it with `screencapture -o -l <window number printed on stderr>`. None of them
+starts the Bluetooth engine.
+
+## The window (the "Anunțuri" page)
 
 - Status strip: Bluetooth state (`currentStatus().bluetooth`), phones linked now (distinct
   `neighbourSession` values in `currentDiagnostics().links`, so a phone on two links counts

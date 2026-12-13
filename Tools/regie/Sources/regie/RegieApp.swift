@@ -9,7 +9,7 @@ struct RegieApp: App {
 
     var body: some Scene {
         Window(Strings.windowTitle, id: "regie") {
-            ContentView(session: appDelegate.session)
+            ContentView(session: appDelegate.session, store: appDelegate.store, initialSection: appDelegate.initialSection)
                 .frame(minWidth: 1280, minHeight: 820)
         }
         .defaultSize(width: 1440, height: 900)
@@ -21,7 +21,41 @@ struct RegieApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let session = Session()
+    let store: AnalyticsStore
+    /// REGIE_SECTION (live, places, groups, campaigns, announcements), for screenshots only.
+    let initialSection: RegieSection
     private var signalSources: [DispatchSourceSignal] = []
+
+    override init() {
+        let environment = ProcessInfo.processInfo.environment
+        let bundled: DemoFileSource.Bundled = environment["REGIE_SET"] == "nibiru" ? .nibiruThreeDays : .haloOneDay
+        store = AnalyticsStore(source: DemoFileSource(bundled: bundled))
+        initialSection = environment["REGIE_SECTION"].flatMap(RegieSection.init(rawValue:)) ?? .live
+        super.init()
+        applyScreenshotSetup(environment)
+    }
+
+    /// For screenshots only: REGIE_DAY (index), REGIE_AT ("23:00", the replay clock), REGIE_PLAY=1
+    /// (start playing), REGIE_CAMPAIGN=1 (launch a campaign with the simulated counter, without
+    /// sending anything over Bluetooth).
+    private func applyScreenshotSetup(_ environment: [String: String]) {
+        if let day = environment["REGIE_DAY"].flatMap(Int.init), store.dataset?.days.indices.contains(day) == true {
+            store.dayIndex = day
+        }
+        if let at = environment["REGIE_AT"], let day = store.day {
+            let parts = at.split(separator: ":").compactMap { Int($0) }
+            if parts.count == 2 {
+                var minute = parts[0] * 60 + parts[1]
+                if minute < day.openMinute { minute += 1440 }
+                store.seek(to: Double(minute))
+            }
+        }
+        if environment["REGIE_PLAY"] == "1" { store.togglePlaying() }
+        if environment["REGIE_CAMPAIGN"] == "1" {
+            let preset = AnalyticsStrings.campaignPresets[0]
+            store.launchCampaign(title: preset.title, text: preset.text, wasTransmitted: false)
+        }
+    }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // An unbundled executable starts as a background process: without this its window
@@ -45,7 +79,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             source.resume()
             signalSources.append(source)
         }
+        applyWindowSizeIfRequested()
         scheduleSnapshotIfRequested()
+    }
+
+    /// For screenshots only: REGIE_WINDOW=1920x1080 sets the content size of the window.
+    private func applyWindowSizeIfRequested() {
+        guard let raw = ProcessInfo.processInfo.environment["REGIE_WINDOW"] else { return }
+        let parts = raw.split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard let window = NSApplication.shared.windows.first(where: { $0.isVisible }) else { return }
+            window.setContentSize(NSSize(width: parts[0], height: parts[1]))
+            window.center()
+        }
+        // An inactive window draws its glass buttons grey: keep the window active for the capture.
+        for seconds in [1.5, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                NSApplication.shared.activate(ignoringOtherApps: true)
+                NSApplication.shared.windows.first(where: { $0.isVisible })?.makeKeyAndOrderFront(nil)
+            }
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

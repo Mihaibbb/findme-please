@@ -371,6 +371,9 @@ struct GlowButtonStyle: ButtonStyle {
                     fallbackFill: color,
                     fallbackStroke: Color.white.opacity(0.35)
                 )
+                // A window that is not the active one (the presenter clicked the phone mirror)
+                // draws tinted glass grey: the solid blue under it keeps the button blue.
+                .background(Capsule().fill(color.opacity(0.9)))
                 .shadow(color: color.opacity(isEnabled ? (isHovered ? 0.8 : 0.55) : 0), radius: isHovered ? 20 : 14)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .opacity(isEnabled ? 1 : 0.38)
