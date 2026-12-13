@@ -10,6 +10,7 @@ struct ShellHomeScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     recapReadyCard
@@ -21,10 +22,20 @@ struct ShellHomeScreen: View {
                     tile(ShellStrings.homeLineupTile, value: ShellStrings.homeLineupValue, symbol: "music.note.list", target: .lineup)
                     findMeTile
                     newsSection
+                    Color.clear.frame(height: 1).id("homeEnd")
                 }
                 .padding(.horizontal)
                 // The floating tab bar covers the last card without this.
                 .padding(.bottom, 110)
+            }
+            #if DEBUG
+            .task {
+                // Screenshots: `-FFShellHomeScroll bottom`.
+                guard UserDefaults.standard.string(forKey: "FFShellHomeScroll") == "bottom" else { return }
+                try? await Task.sleep(for: .milliseconds(800))
+                proxy.scrollTo("homeEnd", anchor: .bottom)
+            }
+            #endif
             }
             .background(ShellPalette.ground)
             .navigationTitle(ShellStrings.tabHome)
@@ -40,9 +51,17 @@ struct ShellHomeScreen: View {
     // MARK: Banner
 
     private var banner: some View {
-        ZStack(alignment: .bottomLeading) {
-            ShellPhoto(slot: ShellSlot.homeHero, symbol: "sun.haze")
-            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+        let brand = configuration.brand
+        return ZStack(alignment: .bottomLeading) {
+            if let photo = FestivalPhoto.image(named: brand.photos.cover) {
+                Color.black
+                    .overlay { photo.resizable().scaledToFill() }
+                    .clipped()
+            } else {
+                ShellPhoto(slot: ShellSlot.homeHero, symbol: "sun.haze")
+            }
+            // A dark scrim under the text, so it reads on any photo.
+            LinearGradient(colors: [.black.opacity(0.45), .black.opacity(0.15), .black.opacity(0.78)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 4) {
                 ShellLogo(height: 30)
                 Text(ShellStrings.homeSubtitle)
@@ -51,6 +70,14 @@ struct ShellHomeScreen: View {
             }
             .foregroundStyle(ShellPalette.onHero)
             .padding(18)
+            if !brand.photoCredit.isEmpty, FestivalPhoto.image(named: brand.photos.cover) != nil {
+                Text(brand.photoCredit.uppercased())
+                    .font(FFFont.label())
+                    .tracking(1)
+                    .foregroundStyle(ShellPalette.onHeroSecondary)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            }
         }
         .frame(height: 190)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))

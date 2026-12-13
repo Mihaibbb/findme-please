@@ -15,7 +15,7 @@ enum OfferDemoLaunch {
         "@o1;p:a000000000000001;30;g4\n4 beri pentru grupul tău, a patra e gratis, la Scena principală.",
         "@o1;t:Standul de la intrare;60;g8\n8 limonade pentru grup, două sunt gratis. Adu-ți prietenii.",
         // Sent last, so it is the newest and the first card: a partner's advert for the food court.
-        "@o1;t:Food court;15;-\nPartener: Meniu crispy cu 50% reducere la Cartofiserie.",
+        "@o1;p:a000000000000003;15;-\nPartener: Meniu crispy cu 50% reducere la Cartofiserie.",
     ]
 
     @MainActor
@@ -28,6 +28,9 @@ enum OfferDemoLaunch {
             model?.selectedTab = .announcements
             try? await Task.sleep(for: .seconds(1))
             for text in offers + (short ? ["@o1;-;1;-\nOfertă de un minut: dispare singură."] : []) {
+                // The list is newest first, in whole seconds: the partner's advert, sent last,
+                // needs a later second than the others to be the first card.
+                if text.hasPrefix("@o1;p:a000000000000003;15;-") { try? await Task.sleep(for: .milliseconds(1100)) }
                 demo.announceNow(kind: .information, text: text)
                 try? await Task.sleep(for: .milliseconds(200))
             }

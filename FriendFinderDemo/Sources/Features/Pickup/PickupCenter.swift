@@ -86,7 +86,12 @@ final class PickupCenter {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
         let request = UNNotificationRequest(identifier: Self.notificationID, content: content, trigger: trigger)
         Task {
-            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            #if DEBUG
+            let promptsOff = UserDefaults.standard.bool(forKey: "FFNoPrompts")
+            #else
+            let promptsOff = false
+            #endif
+            if !promptsOff { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
             try? await center.add(request)
         }
     }

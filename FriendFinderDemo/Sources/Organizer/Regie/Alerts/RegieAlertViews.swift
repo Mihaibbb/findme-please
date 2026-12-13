@@ -109,7 +109,11 @@ extension RegieAlert {
 
 /// The row of UNELTE that opens the read-only list of rules.
 struct RegieRulesRow: View {
+    #if DEBUG
+    @State private var shown = UserDefaults.standard.bool(forKey: "FFDemoData") && UserDefaults.standard.bool(forKey: "FFOrgRules")
+    #else
     @State private var shown = false
+    #endif
 
     var body: some View {
         Button { shown = true } label: {

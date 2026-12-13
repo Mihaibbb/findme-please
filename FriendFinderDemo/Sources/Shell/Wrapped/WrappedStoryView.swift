@@ -136,7 +136,8 @@ struct WrappedStoryView: View {
                         .overlay(Capsule().strokeBorder(.white.opacity(0.6), lineWidth: 1))
                 }
                 .accessibilityHint(ShellStrings.wrappedPresaleHint)
-                .padding(.bottom, 6)
+                // Above the "Date demonstrative" line the card draws at its foot.
+                .padding(.bottom, 34)
             }
             Button(action: putOnStory) {
                 Text(ShellStrings.wrappedStoryButton)

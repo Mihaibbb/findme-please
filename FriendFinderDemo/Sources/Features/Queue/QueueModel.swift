@@ -88,7 +88,12 @@ final class QueueCenter {
         let center = UNUserNotificationCenter.current()
         let placeID = ticket?.placeID
         Task {
-            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            #if DEBUG
+            let promptsOff = UserDefaults.standard.bool(forKey: "FFNoPrompts")
+            #else
+            let promptsOff = false
+            #endif
+            if !promptsOff { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
             // The prompt may have taken a while: the ticket may be gone, and the turn time is fixed.
             guard let ticket = QueueCenter.shared.ticket, ticket.placeID == placeID else { return }
             let seconds = max(1, Double(max(1, ticket.startPosition - 1)) * QueueModel.secondsPerStep

@@ -230,6 +230,10 @@ final class PingCenter: NSObject, UNUserNotificationCenterDelegate {
     /// Asks the system for notification permission. The system shows its prompt only once.
     func requestAuthorization() async {
         guard !isInPreview else { return }
+        #if DEBUG
+        // Screenshots: `-FFNoPrompts YES` keeps the system's permission box out of the picture.
+        if UserDefaults.standard.bool(forKey: "FFNoPrompts") { return }
+        #endif
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         await refreshPermission()
     }
