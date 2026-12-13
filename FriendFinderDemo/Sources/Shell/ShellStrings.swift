@@ -73,14 +73,35 @@ enum ShellStrings {
     static let newsScreenTitle = "Știri"
 
     // Wrapped
-    static let wrappedTitle = "Nibiru Wrapped"
+    static func wrappedTitle(_ festival: String) -> String { "\(festival) Wrapped" }
     static let wrappedClose = "Închide"
     static let wrappedShare = "Distribuie"
-    static let wrappedShareHint = "Trimite cartea ca imagine"
+    static let wrappedShareHint = "Trimite cartea ca imagine, cu hashtagul festivalului"
     static let wrappedPaused = "Pauză"
     static let wrappedPrivacy = "Calculat pe telefonul tău. Nimic nu pleacă de aici."
-    static let wrappedFooter = "Nibiru Wrapped"
-    static let wrappedMockNote = "Date de demonstrație"
+    static let wrappedPrivacyShort = "Calculat pe telefon"
+    static func wrappedFooter(_ festival: String) -> String { "\(festival) Wrapped" }
+    static let wrappedMockNote = "Date demonstrative"
+    static let wrappedMark = "Find Me, Please!"
+    static let wrappedMapLegend = "Locuri, în ordinea vizitei"
+    // The presale screen
+    static let wrappedPresaleButton = "Vezi oferta"
+    static let wrappedPresaleHint = "Deschide oferta organizatorului pentru sezonul următor"
+    static let wrappedPresaleSheetTitle = "Oferta vine de la organizator"
+    static let wrappedPresaleSheetText = "Aici se deschide pagina de presale a organizatorului, cu biletele sezonului următor. Organizatorul nu a trimis încă o ofertă: ce vezi aici e un exemplu."
+    static let wrappedPresaleSheetNote = "Demonstrație: nu se vinde nimic."
+    // What travels with a shared card, besides the image
+    static func wrappedCaption(_ kind: WrappedCard.Kind, festival: String, hashtag: String) -> String {
+        let text: String
+        switch kind {
+        case .nights: text = "Nopțile mele la \(festival)."
+        case .sets: text = "Seturile mele la \(festival)."
+        case .group: text = "Eu și gașca mea la \(festival)."
+        case .map: text = "Pe unde am fost la \(festival)."
+        case .presale: text = "Biletele pentru sezonul următor la \(festival)."
+        }
+        return hashtag.isEmpty ? text : "\(text) \(hashtag)"
+    }
     static let wrappedNext = "Următoarea carte"
     static let wrappedPrevious = "Cartea dinainte"
     static func wrappedCardPosition(_ index: Int, of count: Int) -> String { "Cartea \(index + 1) din \(count)" }
