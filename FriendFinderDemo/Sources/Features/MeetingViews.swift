@@ -3,7 +3,8 @@ import MapKit
 import SwiftUI
 
 enum MeetingStyle {
-    static let color = Color.green
+    /// White with the theme accent as the ring, a black flag: no second accent colour.
+    static let color = Color.white
 }
 
 /// The flag on the map and the radar: a round badge on a short stem, the stem's foot on the
@@ -19,10 +20,10 @@ struct MeetingFlag: View {
         VStack(spacing: 0) {
             ZStack {
                 Circle().fill(MeetingStyle.color)
-                Circle().strokeBorder(.white, lineWidth: 3)
+                Circle().strokeBorder(BrandTheme.active.primary, lineWidth: 3)
                 Image(systemName: "flag.fill")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.black)
             }
             .frame(width: 38, height: 38)
             .scaleEffect(isSelected ? 1.15 : 1)
@@ -179,10 +180,10 @@ struct MeetingBadge: View {
     var body: some View {
         ZStack {
             Circle().fill(MeetingStyle.color)
-            Circle().strokeBorder(.white, lineWidth: size * 0.08)
+            Circle().strokeBorder(BrandTheme.active.primary, lineWidth: size * 0.08)
             Image(systemName: "flag.fill")
                 .font(.system(size: size * 0.42, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.black)
         }
         .frame(width: size, height: size)
     }

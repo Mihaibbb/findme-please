@@ -25,6 +25,7 @@ enum ShellStrings {
     static let homeTicketTile = "Biletul tău"
     static let homeTicketValue = "Valabil 3 zile"
     static let homeCardTile = "Card cashless"
+    static let homeCardValue = "Plătești la baruri"
     static let homeLineupTile = "Line-up"
     static let homeLineupValue = "Scene și ore"
     static let findMeTitle = "FindMe"
@@ -65,7 +66,7 @@ enum ShellStrings {
     // Card
     static let cardTitle = "Card cashless"
     static let cardBalance = "Sold"
-    static let cardTopUp = "Încarcă 50 lei"
+    static let cardTopUp = "Încarcă cardul"
     static let cardTransactions = "Tranzacții"
     static let cardDemoNote = "Date de demonstrație. Încărcarea de aici nu mișcă bani."
     static func lei(_ value: Double) -> String {

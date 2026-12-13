@@ -11,7 +11,7 @@ struct RegieLiveSection: View {
     var body: some View {
         VStack(spacing: 16) {
             RegieBigNumberCard(store: store, dataset: dataset, day: day)
-            RegieAlertsCard(store: store, dataset: dataset, day: day)
+            RegieAlertsCard(store: store, dataset: dataset, day: day).id("regieAlerts")
             RegieHeatCard(store: store, dataset: dataset, day: day)
             RegieCurveCard(store: store, day: day)
             RegiePlacesNowCard(store: store, dataset: dataset, day: day)
@@ -30,8 +30,8 @@ private struct RegieBigNumberCard: View {
         let now = day.present(at: store.minute)
         RegieCard {
             HStack(spacing: 8) {
-                Circle().fill(Color.green).frame(width: 8, height: 8).accessibilityHidden(true)
-                Text(AnalyticsStrings.liveBadge).ffLabel(large: true).foregroundStyle(Color.green)
+                Circle().fill(Color.white).frame(width: 8, height: 8).accessibilityHidden(true)
+                Text(AnalyticsStrings.liveBadge).ffLabel(large: true).foregroundStyle(Color.white)
                 Spacer(minLength: 0)
                 Text(Format.clock(Int(store.minute))).ffLabel(large: true).foregroundStyle(ShellPalette.onHeroSecondary)
             }

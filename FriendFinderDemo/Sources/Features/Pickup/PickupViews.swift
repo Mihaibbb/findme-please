@@ -4,15 +4,23 @@ import SwiftUI
 struct PickupEntry: View {
     let placeID: String
     var title = Strings.pickupOrderHere
+    /// `.outlined`: beside the queue button, the same height, with a thin line and no fill.
+    var style: Style = .glass
+    enum Style { case glass, outlined }
     @State private var isOpen = false
 
     var body: some View {
         Button { isOpen = true } label: {
-            Label(title, systemImage: "bag.fill")
-                .font(.subheadline.weight(.bold))
+            if style == .outlined {
+                // Beside the queue button: text only, the same type, so both fit on one line.
+                Text(title).font(FFFont.heading(15)).lineLimit(1).fixedSize()
+            } else {
+                Label(title, systemImage: "bag.fill")
+                    .font(.subheadline.weight(.bold))
+            }
         }
-        .buttonStyle(.ffGlass)
-        .controlSize(.small)
+        .buttonStyle(style == .outlined ? .ffOutlined : .ffGlass)
+        .controlSize(style == .outlined ? .large : .small)
         .sheet(isPresented: $isOpen) { PickupSheet(placeID: placeID) }
     }
 }

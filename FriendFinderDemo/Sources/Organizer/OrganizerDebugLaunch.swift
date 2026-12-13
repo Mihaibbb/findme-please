@@ -10,7 +10,8 @@ import SwiftUI
 /// - `-FFOrgSheet addPlace|editPlace`: opens the place editor, new or on the busiest place.
 /// - `-FFOrgDraft <text>`, `-FFOrgKind information|scheduleChange|weather|urgent`,
 ///   `-FFOrgValidity 30|60|180|720`: fills the composer.
-/// - `-FFOrgSheet sponsor`: opens the "Ofertă sponsor" form.
+/// - `-FFOrgSheet sponsor`: opens the announcement composer with the "Ofertă sponsor" preset (use
+///   with `-FFDemoOrganizer YES -FFOrgSection tools`, which opens the organizer).
 /// - `-FFOrgRules YES`: opens the list of Regie rules (UNELTE).
 /// - `-FFOrgOffer YES`: opens the offer template, filled with a demo offer at the first place;
 ///   `-FFOrgOfferGroup YES` makes it a group offer for at least 4.
@@ -105,7 +106,10 @@ struct OrganizerDebugLaunch {
             switch sheet {
             case "addPlace": model.placeEditor = .new
             case "editPlace": model.placeEditor = model.places.places.first.map { .edit($0) }
-            case "sponsor": model.openSponsorOffer()
+            case "sponsor":
+                model.openSponsorOffer()
+                // The Regie opens its announcements screen, where the offer form is shown.
+                model.tab = .announcements
             default: break
             }
             if confirm { model.confirmsSend = true }

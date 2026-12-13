@@ -90,9 +90,10 @@ struct RegieCardTitle: View {
     }
 }
 
-/// The amber "DATE DEMO" chip every numbers page carries (the desktop's `DemoTag`).
+/// The white-and-grey "DATE DEMO" chip every numbers page carries (the desktop's `DemoTag`).
 struct RegieDemoChip: View {
-    private static let amber = BrandTheme.color(hex: "#FFB84D")
+    /// White and grey, like the rest of the themed look (no second accent colour).
+    private static let amber = Color.white.opacity(0.82)
 
     var body: some View {
         HStack(spacing: 5) {
@@ -103,8 +104,8 @@ struct RegieDemoChip: View {
         .foregroundStyle(Self.amber)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Capsule().fill(Self.amber.opacity(0.16)))
-        .overlay(Capsule().strokeBorder(Self.amber.opacity(0.5), lineWidth: 1))
+        .background(Capsule().fill(Self.amber.opacity(0.10)))
+        .overlay(Capsule().strokeBorder(Self.amber.opacity(0.35), lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AnalyticsStrings.demoTagLong)
     }

@@ -63,8 +63,8 @@ struct ShellTicketScreen: View {
                         .ffLabel()
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(ShellPalette.positive.opacity(0.14), in: Capsule())
-                        .foregroundStyle(ShellPalette.positive)
+                        .background(Color.white.opacity(0.10), in: Capsule())
+                        .foregroundStyle(Color.white.opacity(0.85))
                 }
             }
             Divider()

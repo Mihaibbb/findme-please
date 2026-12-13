@@ -19,14 +19,28 @@ struct RegieHomeScreen: View {
         VStack(spacing: 0) {
             RegieHeader(store: store, section: section, close: { dismiss() })
             RegieSectionBar(section: $section)
-            ScrollView {
-                page(for: section)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 24)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        page(for: section)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 8)
+                            .padding(.bottom, section == .live ? 28 : 24)  // the playback bar is a safe-area inset: the last card scrolls clear of it
+                        Color.clear.frame(height: 1).id("regieEnd")
+                    }
                     .id(section)
+                }
+                .scrollIndicators(.hidden)
+                #if DEBUG
+                .task(id: section) {
+                    // `-FFOrgScrollEnd YES` scrolls the page to its end, to see the last card clear of the bar.
+                    // `-FFOrgScrollEnd alerts` puts the ACUM card at the top instead.
+                    guard let end = UserDefaults.standard.string(forKey: "FFOrgScrollEnd") else { return }
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    if end == "alerts" { proxy.scrollTo("regieAlerts", anchor: .top) } else { proxy.scrollTo("regieEnd", anchor: .bottom) }
+                }
+                #endif
             }
-            .scrollIndicators(.hidden)
         }
         .background(ShellPalette.ground.ignoresSafeArea())
         .foregroundStyle(.white)

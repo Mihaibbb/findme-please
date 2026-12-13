@@ -89,7 +89,7 @@ struct GlassContainer<Content: View>: View {
 /// action a screen is about, `.ffGlass` for the others. At least 44 pt tall, a light haptic tap
 /// when pressed, dimmed when disabled; a destructive button is red.
 struct FFButtonStyle: ButtonStyle {
-    enum Kind { case prominent, plain }
+    enum Kind { case prominent, plain, outlined }
     let kind: Kind
 
     @Environment(\.isEnabled) private var isEnabled
@@ -103,7 +103,7 @@ struct FFButtonStyle: ButtonStyle {
         // text on glass, so no theme can leave a label below 4.5:1.
         let fill = configuration.isPressed ? BrandTheme.active.pressed : BrandTheme.active.primary
         let tint: Color? = prominent ? (destructive ? .red : fill) : nil
-        let label: Color = prominent ? (destructive ? .white : BrandTheme.active.onPrimary) : (destructive ? .red : .primary)
+        let label: Color = prominent ? (destructive ? .white : BrandTheme.active.onPrimary) : (destructive ? .red : (kind == .outlined ? .white : .primary))
         configuration.label
             .font(FFFont.heading(15, relativeTo: .headline))
             .minimumScaleFactor(0.8)
@@ -111,7 +111,7 @@ struct FFButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 22)
             .frame(minHeight: controlSize == .large ? 56 : 50)
-            .glassCapsule(tint: tint, interactive: true)
+            .modifier(OutlinedOrGlass(outlined: kind == .outlined, tint: tint))
             .contentShape(Capsule())
             .opacity(isEnabled ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -120,7 +120,24 @@ struct FFButtonStyle: ButtonStyle {
     }
 }
 
+/// Glass for the usual buttons; for `.ffOutlined` only a thin light line on the card behind it.
+private struct OutlinedOrGlass: ViewModifier {
+    let outlined: Bool
+    let tint: Color?
+
+    func body(content: Content) -> some View {
+        if outlined {
+            content.overlay { Capsule().strokeBorder(Color.white.opacity(0.55), lineWidth: 1.2) }
+        } else {
+            content.glassCapsule(tint: tint, interactive: true)
+        }
+    }
+}
+
 extension ButtonStyle where Self == FFButtonStyle {
+    /// A secondary button with a thin outline and no fill, for a card that already has one
+    /// prominent button.
+    static var ffOutlined: FFButtonStyle { FFButtonStyle(kind: .outlined) }
     /// The prominent button: the action the screen is about.
     static var ffProminent: FFButtonStyle { FFButtonStyle(kind: .prominent) }
     /// The plain glass button: every other action.

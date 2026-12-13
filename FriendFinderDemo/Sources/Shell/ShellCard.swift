@@ -54,7 +54,7 @@ struct ShellCardScreen: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(ShellPalette.onHeroSecondary)
             Text(ShellStrings.lei(balance))
-                .ffNumeric(36, relativeTo: .largeTitle)
+                .ffNumeric(24, relativeTo: .title2)
                 .monospacedDigit()
                 .contentTransition(.numericText(value: balance))
                 .minimumScaleFactor(0.6)
@@ -86,7 +86,7 @@ struct ShellCardScreen: View {
             Text(ShellStrings.leiSigned(transaction.amount))
                 .font(.body.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(transaction.amount > 0 ? ShellPalette.positive : Color.primary)
+                .foregroundStyle(Color.secondary)
         }
         .accessibilityElement(children: .combine)
     }

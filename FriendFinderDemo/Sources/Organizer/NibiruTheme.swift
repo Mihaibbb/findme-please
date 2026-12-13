@@ -18,10 +18,10 @@ enum Nibiru {
     /// Greys for charts and bars.
     static let barTrack = Color.white.opacity(0.12)
     static let barGrey = Color.white.opacity(0.34)
-    /// Semantic colours, muted, and always next to a word.
-    static let ok = Color(red: 0.43, green: 0.78, blue: 0.56)
-    static let busy = Color(red: 0.89, green: 0.69, blue: 0.30)
-    static let full = Color(red: 0.88, green: 0.40, blue: 0.36)
+    /// Status: grey and white, with the pink only for "full", always next to a word (no second accent).
+    static let ok = Color.white.opacity(0.7)
+    static let busy = Color.white
+    static let full = Color(red: 1, green: 160 / 255, blue: 209 / 255)
 }
 
 // MARK: Cards and icons

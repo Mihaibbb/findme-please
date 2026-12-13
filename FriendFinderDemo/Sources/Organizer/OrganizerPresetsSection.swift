@@ -98,11 +98,11 @@ struct OrganizerPresetsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "tag.fill")
-                    .foregroundStyle(BrandTheme.active.accent)
+                    .foregroundStyle(Color.white)
             }
             .font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .padding(.vertical, 4)
+            .padding(.vertical, 10)
         }
         .buttonStyle(.ffGlass)
         .accessibilityHint(OrganizerOfferStrings.presetOfferHint)
@@ -117,11 +117,11 @@ struct OrganizerPresetsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: "megaphone.fill")
-                    .foregroundStyle(BrandTheme.active.accent)
+                    .foregroundStyle(Color.white)
             }
             .font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .padding(.vertical, 4)
+            .padding(.vertical, 10)
         }
         .buttonStyle(.ffGlass)
         .accessibilityHint(OrganizerOfferStrings.presetSponsorHint)
@@ -147,11 +147,11 @@ struct OrganizerPresetsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: preset.kind.symbolName)
-                    .foregroundStyle(preset.kind.color)
+                    .foregroundStyle(Color.white)
             }
             .font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .padding(.vertical, 4)
+            .padding(.vertical, 10)
         }
         .buttonStyle(.ffGlass)
         .accessibilityHint(preset == .scheduleChange

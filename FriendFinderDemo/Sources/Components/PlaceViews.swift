@@ -242,8 +242,8 @@ struct SelectedPlaceCard: View {
                     compassButton
                 }
             }
-            QueueRow(place: spot.place, onShowRoute: onOpenCompass)
-            if spot.place.category == .restaurant { PickupEntry(placeID: spot.place.id) }
+            QueueRow(place: spot.place, orderPlaceID: orderPlaceID, onShowRoute: onOpenCompass)
+            if spot.place.category == .restaurant, !queueButtonShown { PickupEntry(placeID: spot.place.id) }
         }
         .padding(compact ? 12 : 16)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
@@ -268,13 +268,20 @@ struct SelectedPlaceCard: View {
         spot.place.count >= 2 ? Strings.placePhones(count: spot.place.count, total: total) : nil
     }
 
+    /// The pink "join the queue" button is in this card: the compass button steps back.
+    private var queueButtonShown: Bool {
+        QueueModel.hasQueue(spot.place.category) && QueueCenter.shared.ticket == nil
+    }
+
+    private var orderPlaceID: String? { spot.place.category == .restaurant ? spot.place.id : nil }
+
     private var compassButton: some View {
         Button(action: onOpenCompass) {
             Label(Strings.openCompass, systemImage: "location.north.line.fill")
                 .lineLimit(1)
                 .fixedSize()
         }
-        .buttonStyle(.ffProminent)
+        .buttonStyle(queueButtonShown ? .ffOutlined : .ffProminent)
         .controlSize(compact ? .regular : .large)
         .disabled(spot.distance == nil)
     }

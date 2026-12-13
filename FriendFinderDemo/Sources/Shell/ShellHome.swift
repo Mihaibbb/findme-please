@@ -17,9 +17,10 @@ struct ShellHomeScreen: View {
                     banner
                     HStack(spacing: 12) {
                         tile(ShellStrings.homeTicketTile, value: ShellStrings.homeTicketValue, symbol: "qrcode", target: .ticket)
-                        tile(ShellStrings.homeCardTile, value: ShellStrings.lei(ShellMock.openingBalance), symbol: "creditcard", target: .card)
+                        tile(ShellStrings.homeCardTile, value: ShellStrings.homeCardValue, symbol: "creditcard", target: .card)
                     }
                     tile(ShellStrings.homeLineupTile, value: ShellStrings.homeLineupValue, symbol: "music.note.list", target: .lineup)
+                        .id("homeLineup")
                     findMeTile
                     newsSection
                     Color.clear.frame(height: 1).id("homeEnd")
@@ -31,15 +32,20 @@ struct ShellHomeScreen: View {
             #if DEBUG
             .task {
                 // Screenshots: `-FFShellHomeScroll bottom`.
-                guard UserDefaults.standard.string(forKey: "FFShellHomeScroll") == "bottom" else { return }
+                // `-FFShellHomeScroll mid` scrolls the banner half under the bar.
+                let scroll = UserDefaults.standard.string(forKey: "FFShellHomeScroll")
                 try? await Task.sleep(for: .milliseconds(800))
-                proxy.scrollTo("homeEnd", anchor: .bottom)
+                if scroll == "bottom" { proxy.scrollTo("homeEnd", anchor: .bottom) }
+                if scroll == "mid" { proxy.scrollTo("homeLineup", anchor: .top) }
             }
             #endif
             }
             .background(ShellPalette.ground)
             .navigationTitle(ShellStrings.tabHome)
             .navigationBarTitleDisplayMode(.inline)
+            // An opaque bar, so the banner never slides under the title and both read at once.
+            .toolbarBackground(ShellPalette.ground, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .navigationDestination(for: ShellRoute.self) { route in
                 switch route {
                 case .news: ShellNewsScreen()
@@ -74,7 +80,9 @@ struct ShellHomeScreen: View {
                 Text(brand.photoCredit.uppercased())
                     .font(FFFont.label())
                     .tracking(1)
-                    .foregroundStyle(ShellPalette.onHeroSecondary)
+                    .foregroundStyle(Color.white.opacity(0.85))
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .padding(10)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }

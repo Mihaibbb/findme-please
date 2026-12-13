@@ -5,6 +5,8 @@ import SwiftUI
 /// ticket (this place) or a small pill (another place). Nothing for places without a queue.
 struct QueueRow: View {
     let place: Place
+    /// The place whose pickup menu the "Comandă" button opens, next to the join button.
+    var orderPlaceID: String?
     let onShowRoute: () -> Void
     private let center = QueueCenter.shared
 
@@ -32,13 +34,14 @@ struct QueueRow: View {
                 pill(ticket)
             }
         } else {
-            QueueWaitLine(place: place) { center.join(place) }
+            QueueWaitLine(place: place, orderPlaceID: orderPlaceID) { center.join(place) }
         }
     }
 }
 
 struct QueueWaitLine: View {
     let place: Place
+    var orderPlaceID: String?
     let onJoin: () -> Void
 
     var body: some View {
@@ -54,11 +57,16 @@ struct QueueWaitLine: View {
             }
             // The bar is full at 20 minutes.
             QueueBar(value: min(1, Double(minutes) / 20), tint: .white.opacity(0.6))
-            Button(action: onJoin) {
-                Text(QueueStrings.join).font(FFFont.heading(15)).frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 8) {
+                Button(action: onJoin) {
+                    Text(QueueStrings.join).font(FFFont.heading(15)).frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .buttonStyle(.ffProminent)
+                .controlSize(.large)
+                if let orderPlaceID {
+                    PickupEntry(placeID: orderPlaceID, style: .outlined)
+                }
             }
-            .buttonStyle(.ffProminent)
-            .controlSize(.large)
         }
         .padding(14)
         .shellCard(radius: 16, fill: ShellPalette.cardLow)
@@ -102,11 +110,10 @@ struct QueueTicketCard: View {
                         .font(.footnote).foregroundStyle(ShellPalette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button(QueueStrings.leave, action: onLeave)
-                    .buttonStyle(.plain)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(ShellPalette.onHeroSecondary)
-                    .frame(minHeight: 44, alignment: .leading)
+                Button(action: onLeave) {
+                    Text(QueueStrings.leave).frame(maxWidth: .infinity).lineLimit(1)
+                }
+                .buttonStyle(.ffOutlined)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)

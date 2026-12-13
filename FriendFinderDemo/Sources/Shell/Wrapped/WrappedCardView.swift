@@ -216,9 +216,9 @@ struct WrappedCardView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.top, topInset + 44 * u)
                 DotGrid(columns: 6, rows: 3, color: Color.white, radius: 3 * u)
-                    .frame(width: 96 * u, height: 44 * u)
+                    .frame(width: 96 * u, height: 36 * u)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.leading, 16 * u).padding(.top, 2 * u)
+                    .padding(.leading, 16 * u).padding(.top, max(36 * u, topInset - 100 * u))
             }
             .frame(width: size.width, height: fieldHeight)
             .offset(y: -topInset)
@@ -291,7 +291,7 @@ struct WrappedCardView: View {
             Spacer(minLength: 14 * u)
             ZStack(alignment: .topTrailing) {
                 photoBlock(width: size.width - 48 * u, height: 170 * u, u: u)
-                DotGrid(columns: 5, rows: 3, color: ShellPalette.yellow, radius: 3 * u)
+                DotGrid(columns: 5, rows: 3, color: Color.white, radius: 3 * u)
                     .frame(width: 70 * u, height: 40 * u)
                     .offset(x: -10 * u, y: -22 * u)
             }
@@ -520,7 +520,11 @@ struct WrappedCardView: View {
                     ForEach(Array(ties.enumerated()), id: \.offset) { index, tie in
                         let isIn = isStatic || barsGrown
                         HStack(spacing: 10 * u) {
-                            AvatarDisc(initials: tie.initials, color: FriendSearchPalette.color(at: tie.colorIndex), isOld: false, size: 30 * u)
+                            Text(tie.initials)
+                                .font(.system(size: 12 * u, weight: .bold, design: .rounded))
+                                .foregroundStyle(Color.black)
+                                .frame(width: 30 * u, height: 30 * u)
+                                .background(accent, in: Circle())
                                 .scaleEffect(isIn ? 1 : 0.2)
                                 .opacity(isIn ? 1 : 0)
                                 .animation(.bouncy(duration: 0.6).delay(Double(index) * 0.14), value: barsGrown)

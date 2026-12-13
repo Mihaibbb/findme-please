@@ -61,6 +61,7 @@ struct WrappedStoryView: View {
         }
         .ignoresSafeArea()
         .background(Color.black)
+        .statusBarHidden(true)
         .task(id: ClockKey(index: index, running: isRunning)) { await runClock() }
         .sheet(item: $sharing) { item in
             ActivityView(item: item)
