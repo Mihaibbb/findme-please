@@ -36,6 +36,7 @@ struct ProfileScreen: View {
                         .listRowInsets(EdgeInsets())
                         .id(Self.endAnchor)
                 }
+                .labelStyle(ProfileRowLabelStyle())
                 .scrollDismissesKeyboard(.interactively)
                 #if DEBUG
                 .task {
@@ -47,6 +48,7 @@ struct ProfileScreen: View {
                 #endif
             }
             .navigationTitle(Strings.profileTitle.uppercased())
+            .toolbarTitleDisplayMode(.inlineLarge)
             .task { await model.pings.refreshPermission() }
             .onChange(of: scenePhase) { _, phase in
                 // Back from Settings: show what the person just changed.
@@ -175,7 +177,7 @@ struct ProfileScreen: View {
                         if on { model.openCrowdConsent() } else { model.answerCrowdConsent(share: false) }
                     }
                 )) {
-                    Label(Strings.profileCrowdHelp, systemImage: "person.3.sequence")
+                    Label(Strings.profileCrowdHelp, systemImage: "person.2.fill")
                 }
                 .frame(minHeight: 44)
                 Button { model.openCrowdConsent() } label: {
@@ -326,4 +328,16 @@ struct ProfileScreen: View {
         $0.venueAvailable = false
         $0.announcementsAvailable = false
     }))
+}
+
+
+/// Every icon of a row in one column of the same width, so the texts start at the same x
+/// whatever the symbol's own width ("person.2.fill" is wider than "info.circle").
+private struct ProfileRowLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.icon.frame(width: 32, alignment: .center)
+            configuration.title
+        }
+    }
 }
