@@ -61,10 +61,22 @@ Aceeași sursă și licență ca mai sus (Unlicense). Căile din coloana a doua 
 
 Managerul de relee, Tor, mesajele directe și canalele pe geohash din Bitchat nu au fost preluate.
 
-## OpenStreetMap (conturul clădirii HALO Events Center)
+## OpenStreetMap (conturul clădirii HALO Events Center, aleile și parcările din jur)
 
 - Sursă: OpenStreetMap, way 202691012, © OpenStreetMap contributors
 - Licență: Open Database License (ODbL) 1.0, <https://www.openstreetmap.org/copyright>
-- Unde: `FriendFinderDemo/Sources/Venue/Resources/halo-events.json`, câmpurile `outline` și `outlineSource`; coordonatele sunt copiate ca atare, fără alte date OSM
+- Unde: `FriendFinderDemo/Sources/Venue/Resources/halo-events.json`, câmpurile `outline` și `outlineSource`; coordonatele sunt copiate ca atare
 - Schimbări: conturul e păstrat întreg (9 puncte); amplasarea sălilor (`zones`) nu vine din OSM, e o estimare marcată `estimated`
+- Interogare (13 dec 2026): API-ul Overpass, <https://overpass-api.de/api/interpreter>, `highway`, `building`, `amenity=parking`, `barrier`, `entrance`, `amenity` pe o rază de 450 m în jurul centrului (44,476485; 26,062552), cu identificare generică a clientului, fără date personale.
+- Preluat în plus față de contur (cheile `paths`, `parking`, `roads`, `entrances`): căile de serviciu (`highway=service`, fără `parking_aisle` și `driveway`) pe 235 m, cu nodurile păstrate doar la intersecții și la abateri peste 4 m de linie (o bază de 40 de noduri OSM, id-ul fiecărui nod OSM e în `paths.nodes[].id` cu prefixul `n`); poligoanele parcărilor Parcare D1 (way 202691013, 250 de locuri), Parcare D2 (way 202691019, 250) și Parcare C (way 202691391, 500), cu numele și capacitatea din etichete; liniile străzii Bulevardul Expoziției (șase way-uri `highway=tertiary`); trei bariere: nod 2126502975 (Poarta C), nod 2126502965 (poarta de nord), nod 10865788761 (poarta Romexpo sud). Fiecare element are `source: osm`.
+- Părțile din OSM sunt marcate `source: osm`; cele marcate `estimat` sunt ale proiectului. Atribuirea de mai jos acoperă ambele, fiindcă graful le amestecă.
 - Atribuire în aplicație: „© OpenStreetMap” în ecranul „Vedere 3D” și, cu textul complet, în ecranul de diagnosticare; nu pe harta principală
+
+## Surse publice despre HALO Events Center (fapte, nu cod)
+
+Numai fapte, citate cu sursa, fără text sau imagini copiate; la prezentare se spune doar ce e confirmat aici.
+
+- Universum, „Large Scale immersive events space”, <https://universum.ro/en/concepts/halo-events-center/> (vizitat 13 dec 2026): trei săli: Glow LED 360 (474 m², 7,3 m înălțime, 500 teatru, 800 cocktail, 290 mese rotunde), Aura Lounge (440 m², 7,3 m, 220 teatru, 650 cocktail, 120 mese) și Nexus Hall (1.165 m², 7,3 m, 1.000 teatru, 2.000 cocktail, 570 mese). Acces auto „Intrarea C” din Bulevardul Expoziției. Aceste cifre sunt cele din `zones`.
+- HALO, <https://halo.ro> (13 dec 2026): adresa Bulevardul Expoziției, 011465 București; trei spații: Glow LED 360° („cel mai mare spațiu LED 360° din Europa”), AURA Lounge și Nexus Hall („spațiu negru, fără decor fix”).
+- Presă: Revista Biz, <https://www.revistabiz.ro/investitie-de-peste-4-milioane-de-euro-in-deschiderea-halo-events-un-spatiu-de-evenimente-din-bucuresti/>; Forbes România, <https://www.forbes.ro/?p=477427>; Romania Insider, <https://www.romania-insider.com/halo-events-space-opens-bucharest-2025>; StartupCafe, <https://startupcafe.ro/?p=90892>: investiție de peste 4 milioane de euro, circa 2.371–2.400 m² în interior, capacitate maximă de 4.600 de persoane în interior (după presă), ecran panoramic de 465 m² și peste 38 de milioane de pixeli, terasă exterioară de 2.000 m² anunțată pentru anul următor. Unele articole numesc salonul „Orbix Lounge”; pagina operatorului și cea a Universum spun „Aura Lounge”, nume păstrat aici.
+- Nu există în surse: planul interior, pozițiile sălilor una față de alta, fațada, intrarea pietonală principală, localizarea barurilor, toaletelor, a punctului medical și a food court-ului. Vezi `docs/VENUE_HALO.md`.

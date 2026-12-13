@@ -36,6 +36,30 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         var id: String
         var draft: PlaceDraft
         var count: Int
+        /// Set for the venue file's places: the count then moves slowly around `count` over time.
+        var drift: CountDrift?
+
+        func liveCount(at date: Date) -> Int { drift?.count(base: count, at: date) ?? count }
+    }
+
+    /// A slow, repeatable swing of a place's count: `count * (1 + swing * sin(2 pi t / period + phase))`.
+    /// Derived from the place's id, so every run looks the same and no two places move together.
+    private struct CountDrift {
+        let swing: Double
+        let period: Double
+        let phase: Double
+
+        init(id: String, base: Int) {
+            let seed = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 100_003 }
+            swing = base >= 10 ? 0.18 : 0.35
+            period = Double(150 + seed % 90)
+            phase = Double(seed % 628) / 100
+        }
+
+        func count(base: Int, at date: Date) -> Int {
+            let angle = 2 * Double.pi * date.timeIntervalSinceReferenceDate / period + phase
+            return max(0, Int((Double(base) * (1 + swing * sin(angle))).rounded()))
+        }
     }
 
     private static let center = Coordinate(latitude: 44.4268, longitude: 26.1025)
@@ -64,6 +88,8 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     static let announcementArrivalDelay: Duration = .seconds(20)
     /// Anonymous phones in the whole demo venue; crowd cells and places count against it.
     private static let venueTotal = 80
+    /// How often the venue file's places get a new count.
+    private static let placeTick: Duration = .seconds(8)
 
     /// A well-formed invite with a fixed, meaningless key. The demo never encrypts anything.
     static let demoInvitePayload = "ffk1:AUBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fBERlbW8"
@@ -133,7 +159,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
             status: status,
             invite: invite,
             announcements: Self.initialAnnouncements(now: now),
-            places: Self.initialPlaces(around: Self.anchor(for: scene))
+            places: Self.initialPlaces(around: Self.anchor(for: scene), scene: scene)
         )
         if let announcesAfter {
             let arriving = Self.arrivingAnnouncement(now: now)
@@ -240,11 +266,19 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     /// A fixed crowd layer around Piața Universității, refreshed every 30 s like the real one.
     var crowd: AsyncStream<CrowdSnapshot> {
         let anchor = Self.anchor(for: scene)
+        let hasDrift = current { $0.places.contains { $0.drift != nil } }
+        let fromPlaces = scene == .venue && hasDrift
         return AsyncStream { continuation in
-            let task = Task {
+            let task = Task { [weak self] in
                 while !Task.isCancelled {
-                    continuation.yield(Self.crowdSnapshot(at: Date(), around: anchor))
-                    try? await Task.sleep(for: .seconds(30))
+                    if fromPlaces, let self {
+                        // The hotspots follow the places: the cell of each place holds its phones.
+                        continuation.yield(Self.crowdSnapshot(at: Date(), places: self.current { $0.places }))
+                        try? await Task.sleep(for: Self.placeTick)
+                    } else {
+                        continuation.yield(Self.crowdSnapshot(at: Date(), around: anchor))
+                        try? await Task.sleep(for: .seconds(30))
+                    }
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -269,12 +303,22 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
 
     var places: AsyncStream<PlacesSnapshot> {
         let id = UUID()
+        let hasDrift = current { $0.places.contains { $0.drift != nil } }
         return AsyncStream { continuation in
             lock.lock()
             continuation.yield(Self.snapshot(of: state.places))
             state.placeSubscribers[id] = continuation
             lock.unlock()
+            // The venue file's places have a count that moves slowly: a new snapshot every few seconds.
+            let ticker: Task<Void, Never>? = hasDrift ? Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: Self.placeTick)
+                    guard let self, !Task.isCancelled else { return }
+                    continuation.yield(Self.snapshot(of: self.current { $0.places }))
+                }
+            } : nil
             continuation.onTermination = { [weak self] _ in
+                ticker?.cancel()
                 guard let self else { return }
                 self.lock.lock()
                 self.state.placeSubscribers[id] = nil
@@ -322,7 +366,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
             if let index = places.firstIndex(where: { $0.id == placeID }) {
                 places[index].draft = valid
             } else {
-                places.append(DemoPlace(id: placeID, draft: valid, count: 0))
+                places.append(DemoPlace(id: placeID, draft: valid, count: 0, drift: nil))
             }
         }
         return placeID
@@ -462,13 +506,35 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         )
     }
 
+    /// The places of the scene: in the venue scene those of the venue file (so they work offline and
+    /// are the same on every run); otherwise, or when the file has none, the canned six.
+    private static func initialPlaces(around me: Coordinate, scene: Scene) -> [DemoPlace] {
+        if scene == .venue, let specs = VenueCatalog.plans.first?.places, !specs.isEmpty {
+            var seen = Set<String>()
+            return specs.compactMap { spec in
+                guard seen.insert(spec.id).inserted else { return nil }
+                return DemoPlace(
+                    id: spec.id,
+                    draft: PlaceDraft(
+                        name: spec.name, category: PlaceCategory(rawValue: spec.category) ?? .other,
+                        coordinate: spec.coordinate.coordinate, radiusMeters: spec.radius
+                    ),
+                    count: spec.demoCount,
+                    drift: CountDrift(id: spec.id, base: spec.demoCount)
+                )
+            }
+        }
+        return initialPlaces(around: me)
+    }
+
     /// Six places within 400 m of Piața Universității, with every crowd level among them.
     private static func initialPlaces(around me: Coordinate) -> [DemoPlace] {
         func place(_ id: String, _ name: String, _ category: PlaceCategory, meters: Double, bearing: Double, radius: Int, count: Int) -> DemoPlace {
             DemoPlace(
                 id: id,
                 draft: PlaceDraft(name: name, category: category, coordinate: offset(me, meters: meters, bearing: bearing), radiusMeters: radius),
-                count: count
+                count: count,
+                drift: nil
             )
         }
         return [
@@ -481,18 +547,29 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
         ]
     }
 
-    private static func snapshot(of places: [DemoPlace]) -> PlacesSnapshot {
+    private static func snapshot(of places: [DemoPlace], at now: Date = Date()) -> PlacesSnapshot {
         PlacesSnapshot(
             places: places.map { place in
                 Place(
                     id: place.id, name: place.draft.name, category: place.draft.category,
                     coordinate: place.draft.coordinate, radiusMeters: place.draft.radiusMeters,
-                    count: place.count, total: venueTotal
+                    count: place.liveCount(at: now), total: venueTotal
                 )
             },
             total: venueTotal,
-            updatedAt: Date()
+            updatedAt: now
         )
+    }
+
+    /// The crowd layer of the venue scene: each place's phones in the cell that holds the place.
+    private static func crowdSnapshot(at now: Date, places: [DemoPlace]) -> CrowdSnapshot {
+        var counts: [CrowdCell: Int] = [:]
+        for place in places {
+            let count = place.liveCount(at: now)
+            if count > 0 { counts[CrowdCell.containing(place.draft.coordinate), default: 0] += count }
+        }
+        let cells = counts.map { CrowdCellState(cell: $0.key, count: $0.value, total: venueTotal) }
+        return CrowdSnapshot(cells: cells, total: venueTotal, updatedAt: now)
     }
 
     /// Fifteen cells, all four levels against a total of 80: offsets (rows, columns) from the
