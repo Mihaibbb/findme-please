@@ -8,7 +8,7 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     enum Scene {
         /// One friend walks slowly in a circle, one is stale, one is close by, one paused.
         case classic
-        /// For the map: me at Piața Universității in Bucharest with a slowly turning heading;
+        /// For the map: me at Piața Universității in Bucharest with the phone's own heading;
         /// friends live at 40 m (moving) and 180 m, recent at 450 m, old at 900 m, and one paused.
         case downtown
         /// At the first venue in the app (HALO Events Center): friends in each hall, in the car park
@@ -86,6 +86,9 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     private var state: State
     /// Meeting point, seeking and precision fakes; see `DemoFriendFinder+Features.swift`.
     let features = DemoFeatures()
+    /// My heading: the phone's real compass, or a fixed direction where there is none. It never
+    /// turns by itself.
+    private let compass = DemoCompass()
 
     /// - Parameters:
     ///   - name: Initial display name; empty shows the name screen.
@@ -547,21 +550,27 @@ final class DemoFriendFinder: FriendFinder, @unchecked Sendable {
     // MARK: Canned data
 
     private func selfState(at now: Date) -> SelfState {
+        // The heading is the phone's own (see `DemoCompass`); nothing here turns by itself.
         if scene == .venue {
-            let heading = (now.timeIntervalSinceReferenceDate * 3).truncatingRemainder(dividingBy: 360)
-            return SelfState(coordinate: Self.venueMe, accuracyMeters: 5, headingDegrees: heading, updatedAt: now)
+            let heading = compass.reading()
+            return SelfState(
+                coordinate: Self.venueMe, accuracyMeters: 5, headingDegrees: heading.degrees, updatedAt: now,
+                headingAccuracyDegrees: heading.accuracy
+            )
         }
+        let heading = hasHeading ? compass.reading() : nil
         if scene == .downtown {
-            // A slow turn, one lap every two minutes.
-            let heading = hasHeading ? (now.timeIntervalSinceReferenceDate * 3).truncatingRemainder(dividingBy: 360) : nil
-            return SelfState(coordinate: Self.downtownMe, accuracyMeters: 5, headingDegrees: heading, updatedAt: now)
+            return SelfState(
+                coordinate: Self.downtownMe, accuracyMeters: 5, headingDegrees: heading?.degrees, updatedAt: now,
+                headingAccuracyDegrees: heading?.accuracy
+            )
         }
-        let heading = hasHeading ? (now.timeIntervalSinceReferenceDate * 8).truncatingRemainder(dividingBy: 360) : nil
         return SelfState(
             coordinate: Coordinate(latitude: Self.center.latitude + 0.0006, longitude: Self.center.longitude - 0.0004),
             accuracyMeters: 5,
-            headingDegrees: heading,
-            updatedAt: now
+            headingDegrees: heading?.degrees,
+            updatedAt: now,
+            headingAccuracyDegrees: heading?.accuracy
         )
     }
 

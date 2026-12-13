@@ -810,6 +810,8 @@ Testul arată că tot ce se rotește cu telefonul (cadranul și săgeata din bus
 
 **Dispozitive:** 1 iPhone legat prin cablu la Mac, cu o aplicație de **depanare** (Debug) pornită din Xcode (nu din magazin), în aer liber sau lângă o fereastră (GPS), cu un prieten din grup care apare pe hartă. Un iPhone fără busolă nu poate face testul.
 
+**Demonstrația (`-FFDemoData YES`).** Direcția din demonstrație e cea reală a telefonului (pe simulator, o direcție fixă): cu telefonul nemișcat nimic nu se rotește singur. Dacă vezi cadranul, săgeata sau conul învârtindu-se cu telefonul pe masă, testul a picat.
+
 **Jurnalul.** În Xcode: **Product → Scheme → Edit Scheme… → Run → Arguments → Arguments Passed On Launch**, adaugi `-FFLogHeading` și, pe rândul următor, `YES`; rulezi aplicația (Run). Fiecare citire a busolei scrie în consola Xcode (sau în **Console.app**, telefonul ales în stânga, filtru: `category:heading`) o linie de forma:
 
 `heading raw=212.4 accuracy=10.0 shown=212.4 continuous=212.4 state=good`
@@ -819,7 +821,7 @@ Doar numere: `raw` e direcția citită de iPhone (0–360), `accuracy` precizia 
 | Pas | Ce faci | Ce trebuie să vezi |
 | --- | --- | --- |
 | 1 | Deschizi busola spre un prieten (atingi prietenul pe hartă → **Busola**). Ții telefonul nemișcat 10 secunde | Săgeata și cadranul stau pe loc, nu tremură. În jurnal `raw` se schimbă cu 1–2° din când în când, `shown` rămâne **neschimbat** |
-| 2 | Te întorci încet pe loc, o tură completă spre dreapta, apoi una spre stânga, trecând prin nord (N) | Cadranul se rotește lin, fără să se răsucească înapoi când N trece prin sus. În jurnal, la trecerea prin nord, `raw` merge 359 → 0 → 1, `continuous` merge 359 → 360 → 361 (sau invers, 1 → 0 → −1), niciodată un salt de aproape 360 |
+| 2 | Te întorci încet pe loc, o tură completă spre dreapta, apoi una spre stânga, trecând prin nord (N) | Cadranul se rotește lin, fără opriri și porniri (o întoarcere lentă, de câteva grade pe secundă, nu merge în salturi), fără să se răsucească înapoi când N trece prin sus. În jurnal, la trecerea prin nord, `raw` merge 359 → 0 → 1, `continuous` merge 359 → 360 → 361 (sau invers, 1 → 0 → −1), niciodată un salt de aproape 360 |
 | 3 | Întoarce-te brusc cu 180° | Săgeata ajunge în cel mult o jumătate de secundă și nu face ocolul invers. În jurnal `continuous` crește (sau scade) cu aproape 180 în câteva linii |
 | 4 | Mișcă telefonul în opt (cum cere iOS calibrarea), apoi ține-l lângă un magnet sau un difuzor mare, 6–8 secunde | Cât timp `accuracy` e negativ sau peste 30, `state=frozen`, iar săgeata **stă** pe ultima direcție bună (nu sare la nord). După 5 secunde de citiri rele busola spune „busola nu e disponibilă” (`state=none`); când `accuracy` revine sub 25 și iOS dă direcție, săgeata revine fără salt |
 | 5 | Pune telefonul cu ecranul în jos pe masă 5 secunde, apoi ridică-l | În jurnal `state=frozen` cât e cu ecranul în jos; săgeata nu se mișcă; la ridicare revine la `good`, fără salt. Cu ecranul în sus, culcat, săgeata merge normal |
