@@ -839,3 +839,23 @@ Doar numere: `raw` e direcția citită de iPhone (0–360), `accuracy` precizia 
 | 6 | Pe hartă apeși butonul „în sus = direcția telefonului” (săgeata cu linie) și te întorci repede de două ori (întâi spre stânga, apoi spre dreapta, trecând prin nord) | Harta se rotește după tine, dar cel mult cam un sfert de tură pe secundă (nu se zbate) și fără răsucire de 360° la nord. Conul de pe punctul „Tu” stă aproape drept în sus, fiindcă harta se aliniază cu telefonul. Apeși din nou butonul: harta se întoarce la nord |
 
 Testul trece dacă pașii 1, 2, 4 și 6 trec. Ce îmi trimiți: 20–30 de linii de jurnal din jurul unui pas 2 prin nord și din pasul 4, și dacă vreo linie a avut `accuracy` mare cu `state=good`. Fără coordonate: jurnalul nu are.
+
+## Numele punctului de întâlnire (card nou)
+
+### Testul 26 · Punct de întâlnire cu nume
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pe hartă apeși „+” (sau ții apăsat pe hartă) | Un card negru peste hartă: „Punct de întâlnire”, fraza „Mută harta sub steag și dă-i un nume.”, un câmp înalt cu steag, cinci sugestii pe un rând, butonul roz „Ne vedem aici” și „Renunță” alb. Fără verde, fără albastru, fără cuvântul „octeți” |
+| 2 | Atingi câmpul | Chenarul câmpului devine roz; cardul urcă deasupra tastaturii, cele două butoane stau pe un rând, steagul de pe hartă se vede și nimic nu sare |
+| 3 | Atingi „La bar”, apoi „La scenă” | Numele din câmp se înlocuiește de fiecare dată; apare butonul de ștergere (x) |
+| 4 | Scrii un nume lung cu diacritice („Întâlnirea șăptămânii de după scenă”) | Câmpul se oprește singur și fraza de sub titlu devine „Numele e destul de lung.”; cardul nu își schimbă înălțimea; o vibrație ușoară la fiecare literă refuzată |
+| 5 | Atingi (x) | Câmpul se golește; fraza de ajutor revine |
+| 6 | Atingi harta | Tastatura se închide; cardul rămâne; harta se mișcă și ea |
+| 7 | Atingi „Gata” pe tastatură | Tastatura se închide |
+| 8 | Setări → Accesibilitate → Mărime text → cea mai mare (cu „Mărimi mai mari pentru accesibilitate”), deschizi cardul din nou | Titlul și butoanele nu sunt tăiate; butoanele stau unul sub altul |
+| 9 | Pornești VoiceOver și treci prin card | Câmpul se citește „Numele punctului de întâlnire, opțional”, butonul de ștergere „Șterge textul”, fiecare sugestie „Sugestie: La bar” |
+| 10 | Apeși „Ne vedem aici” | Cardul dispare; steagul stă pe hartă cu numele ales |
+| 11 | Ecranul cu numele, profilul și codul de organizator | Același stil de câmp (negru, chenar gri, chenar roz la editare); nimic tăiat |
+
+Testul trece dacă pașii 2, 4, 6 și 10 trec. Fără coordonate în ce îmi trimiți: doar o captură de ecran pentru pașii 1, 2 și 4.
