@@ -96,7 +96,7 @@ enum PacketSealer {
             case .meetingPoint: return .packet(.meetingPoint(try MeetingPointPacket(decoding: plaintext)))
             case .seek: return .packet(.seek(try SeekPacket(decoding: plaintext)))
             case .precision: return .packet(.precision(try PrecisionPacket(decoding: plaintext)))
-            case .hello, .announcement: return .notOurGroup
+            case .hello, .announcement, .drop, .dropPass, .timeSync: return .notOurGroup
             }
         } catch {
             return .malformed

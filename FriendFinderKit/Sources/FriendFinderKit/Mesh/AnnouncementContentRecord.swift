@@ -1,14 +1,33 @@
 import CryptoKit
 import Foundation
 
-/// The content key of an announcement frame (WIRE_FORMAT §6 rule 4a): the first 12 bytes of
-/// SHA-256(payload), whoever sent the frame and whenever. The payload is the whole signed
-/// part, so a forged variant of a real part has another key and cannot shadow it.
+/// The content key of a signed frame (WIRE_FORMAT §6 rule 4a): the first 12 bytes of
+/// SHA-256(payload), whoever sent the frame and whenever, together with the kind of frame.
+/// The payload is the whole signed part, so a forged variant of a real part has another key
+/// and cannot shadow it. Announcement parts, Drop Sync drops and DJ passes (WIRE_FORMAT §19)
+/// are all signed this way; the kind keeps their keys apart.
 struct AnnouncementContentKey: Hashable, Sendable {
+    enum Kind: UInt8, Sendable {
+        case announcement = 0
+        case drop = 1
+        case dropPass = 2
+
+        init?(frameType: MeshFrameType) {
+            switch frameType {
+            case .announcement: self = .announcement
+            case .drop: self = .drop
+            case .dropPass: self = .dropPass
+            default: return nil
+            }
+        }
+    }
+
+    let kind: Kind
     let high: UInt64
     let low: UInt32
 
-    init(payload: Data) {
+    init(payload: Data, kind: Kind = .announcement) {
+        self.kind = kind
         let digest = Array(SHA256.hash(data: payload))
         var high: UInt64 = 0
         for byte in digest[0..<8] { high = high << 8 | UInt64(byte) }
@@ -18,10 +37,11 @@ struct AnnouncementContentKey: Hashable, Sendable {
         self.low = low
     }
 
-    /// The key of `frame`'s payload; nil for every frame type but `announcement`.
+    /// The key of `frame`'s payload; nil for every frame type but `announcement`, `drop` and
+    /// `dropPass`.
     init?(frame: MeshFrame) {
-        guard frame.header.type == .announcement else { return nil }
-        self.init(payload: frame.payload)
+        guard let kind = Kind(frameType: frame.header.type) else { return nil }
+        self.init(payload: frame.payload, kind: kind)
     }
 }
 

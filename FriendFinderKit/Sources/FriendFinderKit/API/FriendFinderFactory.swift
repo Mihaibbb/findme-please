@@ -47,7 +47,8 @@ public enum FriendFinderFactory {
                 scheduler: DispatchMeshScheduler(queue: timerQueue),
                 internet: internet,
                 crowd: crowd,
-                venue: venue
+                venue: venue,
+                dropClockSync: true
             )
         )
     }

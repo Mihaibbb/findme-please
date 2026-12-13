@@ -60,6 +60,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.appBecameActive() }
         }
+        // Drop Sync: countdown and light overlay, DJ screen (Sources/DropSync).
+        .dropSync(finder: model.finder)
     }
 
     /// One banner at a time for "someone is looking for you". A search and a "Vino la mine"

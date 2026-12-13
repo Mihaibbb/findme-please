@@ -314,7 +314,15 @@ final class MeshRelay: @unchecked Sendable {
     /// engine calls this once the part's signature verified, with the part's expiry: a part
     /// still valid then never comes through again, in any frame, while it is held.
     func holdAnnouncementContent(_ payload: Data, until: Date) {
-        let key = AnnouncementContentKey(payload: payload)
+        holdSignedContent(payload, of: .announcement, until: until)
+    }
+
+    /// Holds a signed payload of a frame of `type` (`announcement`, `drop`, `dropPass`) as seen
+    /// until `until` (never shortens it). Drop Sync calls this once a drop or a pass verified:
+    /// until the drop ends, until the pass expires. Any other `type` is ignored.
+    func holdSignedContent(_ payload: Data, of type: MeshFrameType, until: Date) {
+        guard let kind = AnnouncementContentKey.Kind(frameType: type) else { return }
+        let key = AnnouncementContentKey(payload: payload, kind: kind)
         perform { announcementContent.hold(key, until: until, now: clock.now()) }
     }
 
@@ -340,8 +348,9 @@ final class MeshRelay: @unchecked Sendable {
     }
 
     /// When the announcement part `payload` stops counting as seen; nil when it is not held.
-    func announcementContentExpiry(_ payload: Data) -> Date? {
-        let key = AnnouncementContentKey(payload: payload)
+    func announcementContentExpiry(_ payload: Data, of type: MeshFrameType = .announcement) -> Date? {
+        guard let kind = AnnouncementContentKey.Kind(frameType: type) else { return nil }
+        let key = AnnouncementContentKey(payload: payload, kind: kind)
         return perform { announcementContent.expiry(of: key, now: clock.now()) }
     }
 
@@ -479,11 +488,12 @@ final class MeshRelay: @unchecked Sendable {
             }
             return
         }
-        // Rule 4a. Announcement parts are signed, so any phone may send the same part again in
-        // a fresh frame (WIRE_FORMAT §2). A part already seen, in whatever frame, is a
-        // duplicate: not delivered and not relayed, so re-sends never flood the mesh again. A
-        // new part counts as seen for `unverifiedLifetime`; the engine extends that to the
-        // part's expiry once it verified (`holdAnnouncementContent`).
+        // Rule 4a. Announcement parts, drops and DJ passes are signed, so any phone may send
+        // the same one again in a fresh frame (WIRE_FORMAT §2, §19). One already seen, in
+        // whatever frame, is a duplicate: not delivered and not relayed, so re-sends never
+        // flood the mesh again. A new one counts as seen for `unverifiedLifetime`; its owner
+        // extends that once it verified (`holdAnnouncementContent`, `holdSignedContent`):
+        // the engine to the part's expiry, Drop Sync to the end of the drop or of the pass.
         if let key = AnnouncementContentKey(frame: frame) {
             if announcementContent.contains(key, now: now) {
                 counterValues.duplicates += 1
@@ -542,6 +552,10 @@ final class MeshRelay: @unchecked Sendable {
             isDirectedFragment: false,
             isHandshake: false,
             isAnnounce: false,
+            // Drop Sync clock exchanges are link-local, whatever ttl a sender claims.
+            isRequestSync: frame.header.type == .timeSync,
+            // Drops and DJ passes are time-critical: the TTL headroom of urgent posts.
+            isUrgentBoardPost: frame.header.type == .drop || frame.header.type == .dropPass,
             degree: degree,
             highDegreeThreshold: config.highDegreeThreshold,
             config: config

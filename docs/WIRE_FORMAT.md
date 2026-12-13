@@ -1,6 +1,6 @@
 # Wire format v1
 
-Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 57), section 14 the seek notice (DECISIONS 58) and section 15 the precision finding packet (DECISIONS 59), section 16 joining a group by bringing two phones together (DECISIONS 62), section 17 the Bluetooth distance bands and the borrowed position (DECISIONS 65 and 66), and section 18 the programme change line (DECISIONS 69 and 70). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
+Status: sections 1 to 9 are frozen for M1–M3 and implemented. Sections 10 to 12 were added on 12 Dec 2026 for the crowd, places and announcement features (DECISIONS 37 to 42); section 13 describes the meeting point (DECISIONS 52 and 57), section 14 the seek notice (DECISIONS 58) and section 15 the precision finding packet (DECISIONS 59), section 16 joining a group by bringing two phones together (DECISIONS 62), section 17 the Bluetooth distance bands and the borrowed position (DECISIONS 65 and 66), section 18 the programme change line (DECISIONS 69 and 70), and section 19 Drop Sync (DECISIONS 74 to 82). The announcement frame (`0x30`, section 2) is implemented; section 12 names what is not implemented yet. Any change needs a new entry in [DECISIONS.md](DECISIONS.md).
 
 All integers are big-endian. Sizes are in bytes.
 
@@ -34,6 +34,9 @@ Header size: 22. Maximum frame size for any type: **180** (enforced by a unit te
 | `0x15` | `seek` | `GroupTag` + sealed box (section 14) | 80 | Yes |
 | `0x20` | `pairing` | one pairing packet (section 16), no `GroupTag`, not sealed with a group key | 58–157 | Never. Link-local. Sent with `ttl = 0`. |
 | `0x30` | `announcement` | one signed announcement part (section 11), no `GroupTag` | 104–180 | Yes, unless the same part was already seen (rule 4a) |
+| `0x31` | `drop` | one signed drop (section 19), no `GroupTag` | 127–167 | Yes, unless the same drop was already seen (section 19) |
+| `0x32` | `dropPass` | one DJ pass signed by the organizer (section 19), no `GroupTag` | 128–152 | Yes, unless the same pass was already seen (section 19) |
+| `0x33` | `timeSync` | one clock exchange with a neighbour (section 19), no `GroupTag` | 56 | Never. Link-local. Sent with `ttl = 0`. |
 
 Group payload layout (`0x10`–`0x12`, `0x14`):
 
@@ -541,3 +544,76 @@ A writer (the organizer's composer) follows these rules; a phone does not check 
 - **The budget counts the whole text,** machine line and `\n` included (76-byte slices, 4 slices, section 11). A line is at most 15 bytes.
 - **The human text** says what changes from what people see now ("începe la 23:45, nu la 23:30"), not from the built-in programme.
 
+
+## 19. Drop Sync
+
+At a moment chosen by the organizer or by a DJ the organizer allowed, every phone lights up together: full-screen colour, torch, a vibration (DECISIONS 74 to 82). Three frame types, none with a `GroupTag`, none encrypted, none ever published or bridged to the internet: anyone may read a drop, and only the organizer or a DJ holding a pass can sign one. A phone of an older build drops these types as unknown and does not relay them. The type numbers collide with nothing: `0x13` is precision finding (section 15), `0x14` the meeting point (section 13), `0x15` the seek notice (section 14), `0x20` pairing (section 16), `0x30` the announcement (section 11).
+
+| Type | Name | Payload | Frame size | Relayed |
+| --- | --- | --- | --- | --- |
+| `0x31` | `drop` | one signed drop | 127–167 | Yes, unless the same drop was already seen (content key, as rule 4a) |
+| `0x32` | `dropPass` | one DJ pass, signed by the organizer | 128–152 | Yes, unless the same pass was already seen (content key, as rule 4a) |
+| `0x33` | `timeSync` | one clock request or reply | 56 | Never: sent with `ttl = 0`; a copy with another `ttl` is neither relayed nor used |
+
+`0x31` and `0x32` are relayed like any accepted frame (rules 1 to 4), whether or not the relaying phone can verify them, with the TTL headroom Bitchat gives urgent posts. Both have a content key as in rule 4a (DECISIONS 76): the frame kind (drop or pass) and the first 12 bytes of SHA-256(payload), whoever sent the frame and whenever. A drop or pass not seen before counts as seen for 300 s; once its signature has verified, the phone holds the key until the drop **ends** (`fireAt` + duration), or until the pass's `validUntil`. A copy sent again in a fresh frame inside that time is neither delivered nor relayed, so the copies every 0.5 s and the re-sends to each new neighbour never flood the mesh again. A forged variant of a real drop has another payload, so another key, and cannot shadow it. The key is held even when the drop is refused later (too close to another, no room): the bytes are genuine.
+
+### Drop (`0x31`), 105–145 bytes
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 8 | `dropID` | Random. |
+| 9 | 8 | `sentAt` | Milliseconds since Unix epoch, in mesh time (the signing phone's wall clock plus its clock offset). |
+| 17 | 8 | `fireAt` | Milliseconds since Unix epoch, in mesh time: when to light up. |
+| 25 | 2 | `durationMillis` | 1000–30000. |
+| 27 | 3 | `red`, `green`, `blue` | sRGB. |
+| 30 | 1 | `effect` | 0 solid colour, 1 slow fade. Nothing else: there is no blink. |
+| 31 | 1 | `signer` | 0 organizer key, 1 DJ key from a pass. |
+| 32 | 8 | `keyID` | Signer 1: the first 8 bytes of the DJ public key. Signer 0: zero. |
+| 40 | 1 | `messageLength` | 0–40. |
+| 41 | n | `message` | UTF-8. Control characters, separators and bidirectional marks are removed and white space trimmed on both sides. |
+| 41 + n | 64 | `signature` | Ed25519 over the ASCII bytes of `friendfinder/v1/drop` followed by bytes 0 to 41 + n − 1. |
+
+### DJ pass (`0x32`), 106–130 bytes
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 32 | `djPublicKey` | Ed25519. |
+| 33 | 4 | `validFrom` | Seconds since Unix epoch. |
+| 37 | 4 | `validUntil` | Seconds since Unix epoch; more than `validFrom`, at most 6 h after it (the app offers 1, 2, 4 and 6 h; default 2 h, one set). |
+| 41 | 1 | `nameLength` | 0–24. |
+| 42 | n | `artistName` | UTF-8, cleaned like the drop message. |
+| 42 + n | 64 | `signature` | Ed25519 with the organizer key over the ASCII bytes of `friendfinder/v1/drop-pass` followed by bytes 0 to 42 + n − 1. |
+
+The organizer's phone makes the DJ key pair and the pass, and gives the DJ the **DJ code**: `ffdj1:` followed by unpadded base64url of the 32-byte DJ private key seed and the signed pass. It is shown as a QR code. Whoever holds it can send drops until the pass expires, so it is kept in the Keychain, shown with its expiry and not copied to the clipboard. There is no revocation list: to withdraw access the organizer issues no new pass and the old one dies at `validUntil` (DECISIONS 78).
+
+### Rules
+
+- **Accepting a pass.** It verifies against the configured organizer key and `validUntil` has not passed. A phone keeps at most 32 passes.
+- **Accepting a drop.** In this order: not already held; not late (received more than **1 s** after `fireAt`: skipped, so no phone lights up after the moment); `fireAt` at most 3600 s + 120 s ahead (a drop signed with a pass: 600 s + 120 s) and `sentAt` at most 120 s ahead; the signature verifies (signer 0 with the organizer key; signer 1 with the key of a held pass whose `keyID` matches and whose validity, from `validFrom` − 120 s to `validUntil`, covers `fireAt`); at least **3 s** between its interval `[fireAt, fireAt + duration]` and that of every drop held; at most 16 drops held, where an organizer drop is never refused as too close or full because of pass-signed drops (it replaces the ones it is too close to and, when full, evicts the pass-signed drop farthest in the future), and pass-signed drops are at most 4 per pass and 12 in all (DECISIONS 81). A signer-1 drop whose pass is not held yet waits for it (at most 16 waiting) until it would be late.
+- **Sending.** The sender requires `fireAt` 2 s to 3600 s ahead (600 s when signing with a pass) and applies the same rules to itself. It sends the drop at once and again after 0.5 s and 1.5 s, each copy a fresh frame; a DJ sends its pass before each copy of the drop. Every phone that holds a drop whose `fireAt` has not passed sends it, after its pass, to each new neighbour right after `hello`, on that link only, so phones that arrive later still get scheduled drops; it also sends every verified pass still valid, drop or no drop, since the mesh relays a pass only once (DECISIONS 80). Each drop or pass goes to a link at most once, never to the link that delivered it, at most 24 per link.
+- **Lighting up.** At `fireAt` by its own clock, a phone with the app in the foreground shows the colour full screen at full brightness for `durationMillis`, with a small "×" to dismiss it, and vibrates once; a phone that accepted the drop after `fireAt` (within the 1 s grace) lights up for what is left. A slow fade goes in and out over at most 1.5 s each (a third of a shorter drop), computed from the wall clock. The torch comes on only if the person switched on "Și lanterna" (off by default). With the app in the background nothing happens. Afterwards brightness, idle timer and torch are as they were. A phone takes part when the build has an organizer public key and the person has not switched "Particip la Drop Sync" off (DECISIONS 79).
+- **No strobe.** The light changes at most twice per drop (on, off), a drop lasts at least 1 s and two drops are at least 3 s apart, so it changes at most once per second, whatever is signed (`DropRules.maximumChangesPerSecond`, tested). The `effect` byte has two values; any other is refused.
+- **Clock.** Every time on the wire (`sentAt`, `fireAt`, pass validity) is **mesh time**: the phone's wall clock plus its clock offset (below). A phone converts to its own clock only to arm its timers.
+
+### Clock correction (`0x33`), 34 bytes
+
+A simplified NTP with no server and no leader. Times are microseconds of mesh time since the Unix epoch, signed.
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 1 | `version` | `1` |
+| 1 | 1 | `kind` | 0 request, 1 reply. |
+| 2 | 8 | `requestID` | Random, chosen by the asking phone; copied into the reply. |
+| 10 | 8 | `t1` | When the request was sent (asking phone); copied into the reply. |
+| 18 | 8 | `t2` | When the request arrived (answering phone). `0` in a request. |
+| 26 | 8 | `t3` | When the reply was sent (answering phone). `0` in a request. |
+
+- **When rounds run** (DECISIONS 77). A phone asks its neighbours for the time only while it takes part and the engine runs, and only while **a drop is held that has not ended**, or within **10 minutes** (`DropRules.clockSyncWindow`) of the last *organizer activity*: a drop or a pass that verified, sent or received, or a DJ code entered or a pass made on this phone. Outside that, a phone sends no request and starts no timer; it still answers requests of others (at most 30 replies a second). A phone that never hears of Drop Sync never runs a round.
+- **Rounds.** The first round starts 0.3 to 1 s after a drop arrives, or 1 to 3 s after other activity; the next ones every 4 s plus 0 to 2 s while a drop is pending, every 20 s plus 0 to 5 s otherwise. A round sends a request to all links, another 0.4 s later, and ends 1.5 s after it started. Replies to a request of an earlier round are ignored. From 1 s before the `fireAt` of a held drop until it ends, a phone sends no request and applies no correction (the round in progress is discarded): sync never competes with a drop on the radio and never moves a drop that is about to fire.
+- **Answering.** A phone answers every request (ttl 0) on the link it came over, with `t2` = when it heard the request and `t3` = now, both in its mesh time; at most 30 replies a second.
+- **Measuring.** With `t4` = when the reply arrived: round-trip delay `(t4 − t1) − (t3 − t2)`, neighbour offset `((t2 − t1) + (t3 − t4)) / 2`. A sample with a delay over 250 ms is dropped; per neighbour, the one with the smallest delay in the round is kept.
+- **Correcting.** One sample per link per round (the smallest delay), so a neighbour cannot vote twice. With three or more samples, those farther than 0.4 s from the median of the samples are ignored as outliers. Nothing is applied from fewer than two samples, unless the phone has only one neighbour in all (the mesh's neighbour count, not only those that answered). The phone then adds the median of {0, the remaining offsets} to its own offset, at most **0.5 s per round**, and keeps the offset within **±2 s**. Every phone moves towards its neighbours, so the mesh converges to one time. One lying neighbour cannot move a phone that has others; liars that are as many as the honest neighbours (two against one) win the median. A phone whose clock is set wrong by hand by more than 2 s is not fully corrected (DECISIONS 82).
+- **Precision.** Without correction two phones disagree by their clock error, 1 to 2 s in the worst case. With rounds running for a few rounds the expectation is **tens of milliseconds** between phones one or two hops apart, plus the jitter of the Bluetooth connection interval (15 to 30 ms per direction, which the symmetric formula cannot see) and per-hop relay delays that the drop does not depend on: the drop carries an absolute `fireAt`, so relaying only has to arrive before it. The first drop of a night, with no rounds before it, is corrected by at most the rounds that fit in its lead (a 4 s lead fits about two). Not measured on devices (docs/DROP_SYNC.md).
+- **What an attacker in range can do** (DECISIONS 82). The frames are unsigned. An attacker in Bluetooth range who controls at least as many of a phone's direct links as there are honest ones can shift that phone's drop moment by at most 2 s (0.5 s per round, 2 s in all). It cannot light the phone, since every drop is signed, and it cannot suppress a drop, since the drop travels in other frames that do not depend on the clock rounds and the app's lead for a live drop is 4 s, more than the shift. This is a show effect, not a security boundary. An attacker can answer or ask without end: replies are limited to 30 a second and a phone ignores replies to requests it did not make.

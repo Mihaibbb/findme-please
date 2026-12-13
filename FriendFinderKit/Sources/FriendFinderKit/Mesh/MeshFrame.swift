@@ -46,12 +46,18 @@ enum MeshFrameType: UInt8, Sendable, CaseIterable {
     case seek = 0x15
     /// One signed organizer announcement part (WIRE_FORMAT §2 and §11). No group tag.
     case announcement = 0x30
+    /// One signed Drop Sync drop (WIRE_FORMAT §19). No group tag.
+    case drop = 0x31
+    /// One DJ pass signed by the organizer (WIRE_FORMAT §19). No group tag.
+    case dropPass = 0x32
+    /// Drop Sync clock exchange with a neighbour (WIRE_FORMAT §19). Link-local: sent with ttl 0.
+    case timeSync = 0x33
 
     /// Frames whose payload starts with a `GroupTag` followed by a sealed box.
     var isGroupFrame: Bool {
         switch self {
         case .position, .profile, .ping, .precision, .meetingPoint, .seek: return true
-        case .hello, .announcement: return false
+        case .hello, .announcement, .drop, .dropPass, .timeSync: return false
         }
     }
 
@@ -60,6 +66,12 @@ enum MeshFrameType: UInt8, Sendable, CaseIterable {
     /// never put on the internet.
     var travelsOverInternet: Bool {
         isGroupFrame && self != .precision
+    }
+
+    /// Drop Sync frames: handled by `DropSyncHub`. Drops and passes are relayed with priority;
+    /// `timeSync` has ttl 0 and is never relayed.
+    var isDropSync: Bool {
+        self == .drop || self == .dropPass || self == .timeSync
     }
 }
 
