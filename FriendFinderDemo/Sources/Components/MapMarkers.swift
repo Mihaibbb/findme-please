@@ -157,7 +157,7 @@ struct MeMarker: View {
         ZStack {
             HeadingConeView(heading: heading, mapRotation: mapRotation)
             Circle()
-                .fill(.blue)
+                .fill(BrandTheme.active.me)
                 .frame(width: 20, height: 20)
                 .overlay { Circle().strokeBorder(.white, lineWidth: 3.5) }
                 .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
@@ -199,7 +199,7 @@ private struct HeadingConeView: View {
                 HeadingCone()
                     .fill(
                         RadialGradient(
-                            colors: [.blue.opacity(0.55), .blue.opacity(0)],
+                            colors: [BrandTheme.active.me.opacity(0.55), BrandTheme.active.me.opacity(0)],
                             center: .center, startRadius: 6, endRadius: 58
                         )
                     )

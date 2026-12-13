@@ -161,7 +161,7 @@ struct OrganizerPlaceEditor: View {
             if let mine = model.myPosition {
                 Annotation(OrganizerStrings.me, coordinate: Self.location(mine), anchor: .center) {
                     Circle()
-                        .fill(.blue)
+                        .fill(BrandTheme.active.me)
                         .frame(width: 14, height: 14)
                         .overlay { Circle().stroke(.white, lineWidth: 3) }
                         .shadow(radius: 1)
@@ -170,8 +170,8 @@ struct OrganizerPlaceEditor: View {
             }
             if let centre {
                 MapCircle(center: Self.location(centre), radius: radius)
-                    .foregroundStyle(Color.accentColor.opacity(0.2))
-                    .stroke(Color.accentColor, lineWidth: 2)
+                    .foregroundStyle(BrandTheme.active.primary.opacity(0.2))
+                    .stroke(BrandTheme.active.primary, lineWidth: 2)
             }
         }
         .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
@@ -187,7 +187,7 @@ struct OrganizerPlaceEditor: View {
         .overlay {
             Image(systemName: "plus")
                 .font(.title.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(BrandTheme.active.primary)
                 .shadow(color: .white, radius: 2)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

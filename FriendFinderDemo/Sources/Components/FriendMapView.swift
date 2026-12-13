@@ -249,8 +249,8 @@ struct FriendMapView: View {
             if let mine = me.coordinate {
                 if let accuracy = me.accuracyMeters, accuracy > Self.accuracyCircleThreshold {
                     MapCircle(center: Self.location(mine), radius: accuracy)
-                        .foregroundStyle(.blue.opacity(0.12))
-                        .stroke(.blue.opacity(0.4), lineWidth: 1)
+                        .foregroundStyle(BrandTheme.active.me.opacity(0.12))
+                        .stroke(BrandTheme.active.me.opacity(0.4), lineWidth: 1)
                 }
             }
         }

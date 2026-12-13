@@ -190,12 +190,12 @@ struct OrganizerDashboardScreen: View {
                         x: .value(OrganizerStrings.chartAxisTime, sample.time),
                         y: .value(OrganizerStrings.chartAxisPhones, sample.activeTokens)
                     )
-                    .foregroundStyle(Color.accentColor.opacity(0.18).gradient)
+                    .foregroundStyle(BrandTheme.active.primary.opacity(0.18).gradient)
                     LineMark(
                         x: .value(OrganizerStrings.chartAxisTime, sample.time),
                         y: .value(OrganizerStrings.chartAxisPhones, sample.activeTokens)
                     )
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(BrandTheme.active.primary)
                     .lineStyle(StrokeStyle(lineWidth: 2))
                 }
                 .chartXAxis {
@@ -315,7 +315,7 @@ struct OrganizerDashboardScreen: View {
                     Text(OrganizerStrings.announcementsInForce)
                 } icon: {
                     // The same tint as the icons of the rows above.
-                    Image(systemName: "megaphone").foregroundStyle(Color.accentColor)
+                    Image(systemName: "megaphone").foregroundStyle(BrandTheme.active.primary)
                 }
                 Spacer()
                 Text(OrganizerStrings.number(model.announcements.count))
@@ -381,7 +381,7 @@ private struct LocalRow: View {
         IconRowLayout {
             Image(systemName: systemImage)
                 .font(.title3)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(BrandTheme.active.primary)
                 .frame(width: iconWidth)
                 .accessibilityHidden(true)
         } content: {

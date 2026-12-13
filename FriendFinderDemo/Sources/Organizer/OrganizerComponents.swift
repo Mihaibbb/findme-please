@@ -102,7 +102,7 @@ struct PlaceCategoryIcon: View {
             .font(.system(size: size * 0.48))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Color.accentColor.gradient, in: Circle())
+            .background(BrandTheme.active.primary.gradient, in: Circle())
             .accessibilityHidden(true)
     }
 }

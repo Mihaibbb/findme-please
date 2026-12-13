@@ -69,7 +69,7 @@ struct PingSwipeAction: View {
         } label: {
             Label(sent ? Strings.pingSent : Strings.pingButton, systemImage: sent ? "checkmark" : "hand.wave.fill")
         }
-        .tint(.blue)
+        .tint(BrandTheme.active.highlight)
         .disabled(sent)
     }
 }
