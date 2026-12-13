@@ -26,6 +26,8 @@ final class CrowdMapModel {
     var selectedZone: Int?
     /// Festival peak the presenter can move (Nibiru only).
     var nibiruPeak = CrowdLayout.nibiru.defaultPeak
+    /// Which page of the organizer's map screen is open: the map, "Trafic" or "Raport sponsor".
+    var section: OrganizerMapSection = .map
 
     // Search
     var settings: MeshSettings
@@ -42,6 +44,7 @@ final class CrowdMapModel {
     private(set) var field: CrowdField
     private let haloLayout: CrowdLayout?
     private var fields: [String: CrowdField] = [:]
+    @ObservationIgnored private var trafficCache: (field: CrowdField, traffic: CrowdTraffic)?
     private var playTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var meshTask: Task<Void, Never>?
@@ -80,6 +83,16 @@ final class CrowdMapModel {
             .sorted { $0.element > $1.element }
             .prefix(3)
             .map { CrowdHotspot(zone: $0.offset, count: $0.element) }
+    }
+
+    /// The places of "Trafic" and "Raport sponsor", from the same field as the map (demo data).
+    var traffic: CrowdTraffic {
+        if let cache = trafficCache, cache.field === field { return cache.traffic }
+        let capacities = VenueCatalog.plans.first { $0.id == layout.id }
+            .map { Dictionary($0.zones.map { ($0.id, $0.capacity) }, uniquingKeysWith: { first, _ in first }) } ?? [:]
+        let made = CrowdTraffic(field: field, realCapacity: capacities)
+        trafficCache = (field, made)
+        return made
     }
 
     // MARK: Venue

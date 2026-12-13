@@ -27,6 +27,30 @@ struct CrowdMapScreen: View {
     }
 
     var body: some View {
+        // A stable container: the clock and the streams started below must survive a page change.
+        ZStack {
+            switch model.section {
+            case .map:
+                mapPage
+            case .traffic:
+                TrafficScreen(model: model) { dismiss() }
+            case .sponsor:
+                SponsorReportScreen(model: model) { dismiss() }
+            }
+        }
+        .task {
+            organizer.start()
+            #if DEBUG
+            CrowdMapDebug.apply(to: model)
+            #endif
+            if !isDemo { await organizer.refreshStats() }
+        }
+        .onDisappear { model.stop(); organizer.stop() }
+        .onChange(of: model.venue) { _, _ in recenter() }
+    }
+
+    /// The map itself: the first of the three pages ("Hartă", "Trafic", "Raport sponsor").
+    private var mapPage: some View {
         VStack(spacing: 0) {
             topBar
             if model.layer == .crowd { statsHeader }
@@ -42,15 +66,6 @@ struct CrowdMapScreen: View {
         .background(CrowdPalette.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .task {
-            organizer.start()
-            #if DEBUG
-            CrowdMapDebug.apply(to: model)
-            #endif
-            if !isDemo { await organizer.refreshStats() }
-        }
-        .onDisappear { model.stop(); organizer.stop() }
-        .onChange(of: model.venue) { _, _ in recenter() }
     }
 
     // MARK: Top
@@ -85,6 +100,7 @@ struct CrowdMapScreen: View {
                     .transition(.opacity)
                 }
             }
+            OrganizerSectionPicker(selection: $model.section)
             HStack(spacing: 8) {
                 if model.haloAvailable {
                     pill(CrowdMapStrings.venueHalo, selected: model.venue == .halo) { model.venue = .halo }
