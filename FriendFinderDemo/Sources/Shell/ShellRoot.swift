@@ -83,9 +83,15 @@ struct ShellRoot: View {
         }
         .onAppear {
             findMe.installHostHooks()
+            findMe.model.pings.openRecap = { showsWrapped = true }
             configuration.model.isHostShowingFindMe = tab == .findMe
         }
         #if DEBUG
+        .task {
+            // `-FFRecapNotify YES`: the "recap is ready" notification, a few seconds after launch.
+            guard launch.recapNotifies else { return }
+            await RecapNotice.schedule(festival: findMe.brand.displayName, in: 8, pings: findMe.model.pings)
+        }
         .task { await launch.runSteps { newTab in withAnimation(.smooth) { tab = newTab } } }
         #endif
     }
@@ -100,6 +106,8 @@ struct ShellRoot: View {
 /// - `-FFShellWrapped <n>`: opens Wrapped on its n-th card, paused (`-FFShellWrappedPlay YES`
 ///   lets it run), and `-FFShellWrappedShare YES` opens the share sheet on it.
 /// - `-FFShellWrappedPresale YES`: opens the presale demo sheet of the last card.
+/// - `-FFRecapNotify YES`: schedules the notification "Recap-ul tău <festival> e gata" 8 seconds
+///   after launch; a tap on it opens the recap.
 /// - `-FFShellBrand beach`: the host brand "Beach, Please!" / "#BeachPlease" instead of NIBIRU.
 /// - `-FFShellWrappedExport YES`: writes the PNG of every card to `Documents/wrapped-<n>.png`.
 /// - `-FFShellSteps "findme@0,home@6,findme@10"`: moves between tabs at those seconds.
@@ -112,6 +120,7 @@ struct ShellLaunch {
     var wrappedShares = false
     var wrappedExports = false
     var wrappedPresale = false
+    var recapNotifies = false
     var usesBeachPlease = false
     var steps: [(tab: ShellTab, at: Double)] = []
 
@@ -133,6 +142,7 @@ struct ShellLaunch {
         launch.wrappedShares = defaults.bool(forKey: "FFShellWrappedShare")
         launch.wrappedExports = defaults.bool(forKey: "FFShellWrappedExport")
         launch.wrappedPresale = defaults.bool(forKey: "FFShellWrappedPresale")
+        launch.recapNotifies = defaults.bool(forKey: "FFRecapNotify")
         launch.usesBeachPlease = defaults.string(forKey: "FFShellBrand") == "beach"
         if let text = defaults.string(forKey: "FFShellSteps") {
             launch.steps = text.split(separator: ",").compactMap { part in

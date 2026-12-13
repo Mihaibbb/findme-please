@@ -12,6 +12,7 @@ struct ShellHomeScreen: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    recapReadyCard
                     banner
                     HStack(spacing: 12) {
                         tile(ShellStrings.homeTicketTile, value: ShellStrings.homeTicketValue, symbol: "qrcode", target: .ticket)
@@ -19,7 +20,6 @@ struct ShellHomeScreen: View {
                     }
                     tile(ShellStrings.homeLineupTile, value: ShellStrings.homeLineupValue, symbol: "music.note.list", target: .lineup)
                     findMeTile
-                    wrappedTile
                     newsSection
                 }
                 .padding(.horizontal)
@@ -53,7 +53,6 @@ struct ShellHomeScreen: View {
         }
         .frame(height: 190)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.top, 8)
         .accessibilityElement(children: .combine)
     }
 
@@ -132,33 +131,41 @@ struct ShellHomeScreen: View {
         return unread > 0 ? "\(friends) · \(ShellStrings.findMeUnread(unread))" : friends
     }
 
-    private var wrappedTile: some View {
-        Button {
-            showsWrapped = true
-        } label: {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(ShellStrings.wrappedTile).font(.title3.bold())
-                    Text(ShellStrings.wrappedTileText)
-                        .font(.subheadline)
-                        .foregroundStyle(ShellPalette.onHeroSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Label(ShellStrings.wrappedOpen, systemImage: "play.fill")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(ShellPalette.accent)
-                        .padding(.top, 2)
+    /// "Recap-ul tău e gata": the first thing on the screen, with the one pink button.
+    private var recapReadyCard: some View {
+        let brand = configuration.brand
+        return ZStack(alignment: .topTrailing) {
+            ArcField(corner: .topTrailing, rings: 4, ring: 9, color: ShellPalette.hairline)
+                .frame(width: 84, height: 84)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(brand.festivalName.uppercased())
+                    .font(FFFont.label())
+                    .tracking(2)
+                    .foregroundStyle(ShellPalette.onHeroSecondary)
+                Text(ShellStrings.recapReadyTitle)
+                    .font(FFFont.display(26))
+                    .tracking(-0.8)
+                    .foregroundStyle(ShellPalette.onHero)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(ShellStrings.recapReadyText)
+                    .font(.subheadline)
+                    .foregroundStyle(ShellPalette.onHeroSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    showsWrapped = true
+                } label: {
+                    Text(ShellStrings.recapReadyButton).frame(maxWidth: .infinity)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "sparkles")
-                    .font(.system(size: 40))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Color.white.opacity(0.6))
+                .buttonStyle(.ffProminent)
+                .padding(.top, 4)
             }
-            .foregroundStyle(.white)
-            .padding(16)
-            .shellCard(radius: 22)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
         }
-        .buttonStyle(.plain)
+        .shellCard(radius: 22)
+        .padding(.top, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(ShellStrings.recapReadyAccessibility(brand.festivalName))
     }
 
     // MARK: News

@@ -38,9 +38,17 @@ enum ShellStrings {
     static func findMeUnread(_ count: Int) -> String {
         count == 1 ? "1 anunț nou" : "\(count) anunțuri noi"
     }
-    static var wrappedTile: String { "\(FestivalBrand.active.displayName) Wrapped" }
-    static let wrappedTileText = "Povestea festivalului tău, în câteva cărți. Calculată pe telefonul tău."
-    static let wrappedOpen = "Vezi povestea"
+    // The recap is ready: the card on the home screen, the row in Profil, the notification
+    static let recapReadyTitle = "Recap-ul tău e gata"
+    static let recapReadyText = "Unde ai fost, cu cine, ce ai văzut. Pune-l la story."
+    static let recapReadyButton = "Vezi recap-ul"
+    static func recapReadyAccessibility(_ festival: String) -> String { "\(festival). Recap-ul tău e gata. Deschide recap-ul." }
+    static func recapNotificationTitle(_ festival: String) -> String { "Recap-ul tău \(festival) e gata" }
+    static let recapNotificationBody = "Unde ai fost, cu cine, ce ai văzut. Pune-l la story."
+    static let recapProfileRow = "Recap-ul tău"
+    static let recapProfileRowDetail = "Pune-l la story"
+    static let recapSendNotification = "Trimite notificarea de recap"
+    static let recapSendNotificationFooter = "Pentru demonstrație: peste câteva secunde vine notificarea, iar atingerea ei deschide recap-ul."
     static let newsTitle = "Știri"
     static let newsAll = "Toate știrile"
 
@@ -74,14 +82,12 @@ enum ShellStrings {
     static let newsScreenTitle = "Știri"
 
     // Wrapped
-    static func wrappedTitle(_ festival: String) -> String { "\(festival) Wrapped" }
+    static func wrappedTitle(_ festival: String) -> String { "\(festival) Recap" }
     static let wrappedClose = "Închide"
-    static let wrappedShare = "Distribuie"
-    static let wrappedShareHint = "Trimite cartea ca imagine, cu hashtagul festivalului"
     static let wrappedPaused = "Pauză"
     static let wrappedPrivacy = "Calculat pe telefonul tău. Nimic nu pleacă de aici."
     static let wrappedPrivacyShort = "Calculat pe telefon"
-    static func wrappedFooter(_ festival: String) -> String { "\(festival) Wrapped" }
+    static func wrappedFooter(_ festival: String) -> String { "\(festival) Recap" }
     static let wrappedMockNote = "Date demonstrative"
     static let wrappedMark = "Find Me, Please!"
     static let wrappedMapLegend = "Locuri, în ordinea vizitei"
@@ -95,14 +101,32 @@ enum ShellStrings {
     static func wrappedCaption(_ kind: WrappedCard.Kind, festival: String, hashtag: String) -> String {
         let text: String
         switch kind {
-        case .nights: text = "Nopțile mele la \(festival)."
-        case .sets: text = "Seturile mele la \(festival)."
+        case .cover: text = "Recap-ul meu de la \(festival)."
+        case .number: text = "Cât am stat la \(festival)."
+        case .top: text = "Top locurile mele de la \(festival)."
+        case .photo: text = "Locul meu preferat de la \(festival)."
         case .group: text = "Eu și gașca mea la \(festival)."
         case .map: text = "Pe unde am fost la \(festival)."
         case .presale: text = "Biletele pentru sezonul următor la \(festival)."
         }
         return hashtag.isEmpty ? text : "\(text) \(hashtag)"
     }
+    // The recap: the cards and the way it goes to a story
+    static let wrappedCoverKicker = "Recap"
+    static func wrappedCoverSubtitle(_ edition: String) -> String { "Ediția \(edition)" }
+    static let wrappedCoverTitle = "Recap-ul tău"
+    static let wrappedNumberKicker = "Cât ai stat"
+    static let wrappedTopKicker = "Cele mai lungi opriri"
+    static let wrappedTopTitle = "Top locuri"
+    static let wrappedPhotoKicker = "Locul tău preferat"
+    static let wrappedGroupTitle = "Tu și gașca ta"
+    static let wrappedMapTitle = "Pe unde ai fost"
+    static let wrappedStoryButton = "Pune la story"
+    static let wrappedStoryLabel = "Pune la story pe Instagram"
+    static let wrappedStoryHint = "Deschide Instagram cu imaginea cărții ca fundal de story. Dacă Instagram nu e pe telefon, se deschide lista de aplicații."
+    static let wrappedOthersButton = "Alte aplicații"
+    static let wrappedOthersHint = "Trimite imaginea cărții, cu hashtagul festivalului, prin altă aplicație sau salveaz-o"
+    static let wrappedHashtagNote = "Hashtagul e scris pe imagine"
     static let wrappedNext = "Următoarea carte"
     static let wrappedPrevious = "Cartea dinainte"
     static func wrappedCardPosition(_ index: Int, of count: Int) -> String { "Cartea \(index + 1) din \(count)" }
