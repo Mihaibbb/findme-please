@@ -4,8 +4,9 @@ import Foundation
 enum CrowdMapStrings {
     static let title = "Harta live"
     static let close = "Închide"
-    static let simulated = "simulare"
-    static let venueHalo = "HALO · live"
+    static let simulated = "Simulare"
+    static let simulatedAccessibility = "Simulare: numerele sunt generate, nu măsurate"
+    static let venueHalo = "HALO · simulare"
     static let venueNibiru = "Nibiru · Costinești (simulare)"
     static let layerCrowd = "Aglomerație"
     static let layerMesh = "Rețea"
@@ -13,7 +14,7 @@ enum CrowdMapStrings {
     static let entryTitle = "Harta live"
     static let entrySubtitle = "Unde se strâng oamenii și cum ajunge o cerere din telefon în telefon, fără semnal."
 
-    static let privacyLine = "Fiecare punct e desenat dintr-un număr, nu e o persoană și nu e o poziție. Locurile cu prea puțini oameni nu apar (sub prag)."
+    static let privacyLine = "Fiecare punct e desenat dintr-un număr, nu e o persoană și nu e o poziție. Locurile cu mai puțin de 10 oameni nu apar („sub 10”)."
     static let meshNote = "Simulare: telefoanele sunt trase la întâmplare din numărul de oameni de pe hartă, nu sunt telefoane reale."
     static let layoutNote = "amplasare aproximativă, nu planul oficial"
     static let haloNote = "Conturul clădirii e real; halele sunt o estimare."
@@ -32,14 +33,14 @@ enum CrowdMapStrings {
     static func dotValue(_ n: Int) -> String { n <= 1 ? "1 punct ≈ 1 persoană" : "1 punct ≈ \(n) persoane" }
     static let fewer = "puțini"
     static let more = "mulți"
-    static let underThreshold = "sub prag"
+    static let underThreshold = "sub 10"
     static func serverLive(_ n: Int) -> String { "Server, acum: \(CrowdMapFormat.number(n)) de telefoane active" }
 
     static let zoneNow = "Acum"
     static let zoneTrend = "Ultima oră"
     static let zoneDwell = "Timp mediu de stat"
     static func zoneDwellValue(_ n: Int) -> String { "≈ \(n) min (estimare demo)" }
-    static let zoneBelow = "sub prag: prea puțini ca să fie arătați"
+    static let zoneBelow = "sub 10: prea puțini ca să fie arătați"
     static let zoneClose = "Închide cardul"
 
     // Mesh
@@ -50,7 +51,7 @@ enum CrowdMapStrings {
     static let legendSaw = "L-a văzut pe prieten (ultimele 10 min)"
     static let legendSignal = "Are semnal"
     static let move = "Mută"
-    static let tapHint = "Atinge harta"
+    static let tapHint = "Atinge harta ca să muți punctul ales."
     static let adoption = "Câți au aplicația"
     static let range = "Raza Bluetooth"
     static let search = "Caută"

@@ -26,6 +26,10 @@ struct MeshResult: Sendable {
     var parent: [Int32] = []
     /// 0 plain, 1 saw the friend in the last 10 minutes, 2 has signal.
     var kind: [UInt8] = []
+    /// The phones the wave turns blue (reached, not orange or green), in the order it reaches them,
+    /// and their arrival seconds in the same order: the wave layer draws a prefix.
+    var waveOrder: [Int32] = []
+    var waveArrival: [Float] = []
     var reachedCount = 0
     var delivered = false
     var target = -1
@@ -173,6 +177,12 @@ enum CrowdMapMesh {
         }
         result.hop = hop; result.arrival = arrival; result.parent = parent
         result.reachedCount = reached
+        var wave: [(Float, Int32)] = []
+        wave.reserveCapacity(reached)
+        for i in 2..<count where hop[i] >= 0 && kind[i] == 0 { wave.append((arrival[i], Int32(i))) }
+        wave.sort { $0.0 < $1.0 }
+        result.waveOrder = wave.map(\.1)
+        result.waveArrival = wave.map(\.0)
         result.lastArrival = arrival.enumerated().filter { hop[$0.offset] >= 0 }.map(\.element).max() ?? 0
 
         // Delivered when the friend, or a phone that saw the friend recently, got the request.

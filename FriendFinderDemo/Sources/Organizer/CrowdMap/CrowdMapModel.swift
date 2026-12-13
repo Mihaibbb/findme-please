@@ -50,6 +50,8 @@ final class CrowdMapModel {
     private var meshTask: Task<Void, Never>?
     /// The wave plays over about this many seconds, however fast the real thing is.
     static let waveSeconds: Float = 2.6
+    /// One step of the wave: the blue layer redraws this often, about 33 times in all.
+    static let waveStepMillis = 80
 
     init() {
         let halo = VenueCatalog.plans.first { $0.id == "halo-events" }.map(CrowdLayout.halo(from:))
@@ -72,17 +74,6 @@ final class CrowdMapModel {
     var zoneCounts: [Int] { field.zoneCounts(minute: minute) }
     var busiest: (name: String, count: Int)? {
         field.busiestZone(minute: minute).map { (layout.zones[$0.index].name, $0.count) }
-    }
-
-    /// Zones that get a glow and a number: the busiest, when they hold a real share.
-    var hotspots: [CrowdHotspot] {
-        let counts = zoneCounts
-        let total = max(1, counts.reduce(0, +))
-        return counts.enumerated()
-            .filter { Double($0.element) / Double(total) >= 0.08 }
-            .sorted { $0.element > $1.element }
-            .prefix(3)
-            .map { CrowdHotspot(zone: $0.offset, count: $0.element) }
     }
 
     /// The places of "Trafic" and "Raport sponsor", from the same field as the map (demo data).
@@ -194,17 +185,25 @@ final class CrowdMapModel {
         }
     }
 
-    func startSearch() {
+    /// Plays the search. The wave steps every 80 ms (it used to be 40 ms); with `animated` false
+    /// (Reduce Motion) the end state shows at once.
+    func startSearch(animated: Bool = true) {
         guard let mesh, !isSearching else { return }
         searchTask?.cancel()
+        let end = max(mesh.lastArrival, 0.05)
+        guard animated else {
+            reveal = end + 0.01
+            isSearching = false
+            searchDone = true
+            return
+        }
         isSearching = true
         searchDone = false
         reveal = 0
-        let end = max(mesh.lastArrival, 0.05)
         let started = Date()
         searchTask = Task { [weak self] in
             while let self, !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(40))
+                try? await Task.sleep(for: .milliseconds(CrowdMapModel.waveStepMillis))
                 let t = Float(Date().timeIntervalSince(started)) / CrowdMapModel.waveSeconds * end
                 if t >= end {
                     self.reveal = end + 0.01

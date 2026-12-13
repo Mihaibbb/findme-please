@@ -52,7 +52,7 @@ extension CrowdLayout {
         let middle = outline.reduce(CrowdPoint.zero, +) / Float(outline.count)
         func inside(_ p: CrowdPoint) -> CrowdPoint { p + simd_normalize(middle - p) * 14 }
         return CrowdLayout(
-            id: plan.id, name: plan.name, pickerName: "HALO · live",
+            id: plan.id, name: plan.name, pickerName: "HALO · simulare",
             provenance: "conturul e real (OpenStreetMap); halele sunt o estimare",
             isDemoLayout: false, bounds: bounds, ground: outline, sea: [], beach: [], zones: zones,
             bars: [], paths: [], markers: markers, halls: zones.map { zone in
