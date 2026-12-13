@@ -14,6 +14,7 @@ Toate cele trei fișiere sunt în rădăcina depozitului.
 | --- | --- | --- |
 | Prezentarea (PDF, 14 slide-uri) | `FindMePlease-presentation.pdf` | rădăcina depozitului |
 | Filmul de prezentare (MP4, 3:09, 1080p) | `FindMePlease-film.mp4` | rădăcina depozitului |
+| Demo live al aplicației (MP4, 1:38, înregistrare din simulatorul iOS, date demonstrative, fără sunet) | `FindMePlease-live-demo.mp4` | rădăcina depozitului |
 | Istoricul conversației cu AI-ul (prompturile) | `AI_CONVERSATION.md` | rădăcina depozitului |
 
 - Prezentarea urmează aceeași ordine ca filmul.
