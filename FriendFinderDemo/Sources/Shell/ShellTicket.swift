@@ -13,7 +13,7 @@ struct ShellTicketScreen: View {
                     pass
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+                .overlay { RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(ShellPalette.hairline, lineWidth: 1) }
                 .padding()
 
                 Label(ShellStrings.ticketHint, systemImage: "wifi.slash")
@@ -22,7 +22,7 @@ struct ShellTicketScreen: View {
                     .padding(.horizontal, 24)
                     .padding(.bottom, 24)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(ShellPalette.ground)
             .navigationTitle(ShellStrings.ticketTitle)
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -74,12 +74,12 @@ struct ShellTicketScreen: View {
                     Text(ticket.wristband).font(.callout.monospaced().weight(.semibold))
                 }
                 Spacer()
-                Image(systemName: "wave.3.right").font(.title2).foregroundStyle(ShellPalette.accent)
+                Image(systemName: "wave.3.right").font(.title2).foregroundStyle(Color.white)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 18)
         }
         .frame(maxWidth: .infinity)
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(ShellPalette.card)
     }
 }

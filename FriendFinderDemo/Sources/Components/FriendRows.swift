@@ -69,7 +69,9 @@ struct PingSwipeAction: View {
         } label: {
             Label(sent ? Strings.pingSent : Strings.pingButton, systemImage: sent ? "checkmark" : "hand.wave.fill")
         }
-        .tint(BrandTheme.active.primary)
+        // The system draws a swipe action's label in white: on the pink it would be 1.87:1, so
+        // the action is dark grey (white on #303030 is 12:1) and the pink stays for small things.
+        .tint(BrandTheme.color(hex: "#303030"))
         .disabled(sent)
     }
 }

@@ -14,9 +14,9 @@ enum AnnouncementStyle {
 
     static func color(_ kind: AnnouncementKind) -> Color {
         switch kind {
-        case .information: .blue
-        case .scheduleChange: .indigo
-        case .weather: .teal
+        case .information: BrandTheme.active.accent
+        case .scheduleChange: BrandTheme.active.warm
+        case .weather: Color.primary.opacity(0.7)
         case .urgent: .red
         }
     }

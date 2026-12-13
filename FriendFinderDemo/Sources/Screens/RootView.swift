@@ -93,7 +93,7 @@ struct RootView: View {
         let place = FriendPlaces.make(friends: model.friends, me: model.me).first { $0.id == friend }
         return TopBannerView(
             initials: place?.initials ?? String(name.prefix(1)).uppercased(),
-            color: place?.color ?? .indigo,
+            color: place?.color ?? .gray,
             title: title, subtitle: Strings.bannerTapHint, onTap: onTap, onDismiss: onDismiss
         )
         .transition(.move(edge: .top).combined(with: .opacity))

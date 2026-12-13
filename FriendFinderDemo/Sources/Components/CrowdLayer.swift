@@ -290,5 +290,5 @@ struct RadarCrowdLayer: View {
         ForEach(CrowdStyle.drawnLevels, id: \.self) { CrowdBadge(level: $0) }
     }
     .padding()
-    .background(Color.teal.opacity(0.3))
+    .background(Color.gray.opacity(0.3))
 }

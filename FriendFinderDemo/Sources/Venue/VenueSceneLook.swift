@@ -84,7 +84,7 @@ final class VenueSceneLook {
 
     /// The colour the ground fades into in the distance.
     static func horizonColor(night: Bool) -> UIColor {
-        night ? UIColor(red: 0.12, green: 0.15, blue: 0.27, alpha: 1) : UIColor(red: 0.80, green: 0.88, blue: 0.95, alpha: 1)
+        night ? UIColor(red: 0.09, green: 0.09, blue: 0.10, alpha: 1) : UIColor(red: 0.80, green: 0.88, blue: 0.95, alpha: 1)
     }
 
     private static func drawSky(night: Bool) -> UIImage {
@@ -95,9 +95,9 @@ final class VenueSceneLook {
         let space = CGColorSpaceCreateDeviceRGB()
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
             let cg = context.cgContext
-            let zenith = night ? UIColor(red: 0.015, green: 0.025, blue: 0.09, alpha: 1) : UIColor(red: 0.16, green: 0.38, blue: 0.80, alpha: 1)
+            let zenith = night ? UIColor(red: 0.01, green: 0.01, blue: 0.015, alpha: 1) : UIColor(red: 0.16, green: 0.38, blue: 0.80, alpha: 1)
             let horizon = horizonColor(night: night)
-            let below = night ? UIColor(red: 0.04, green: 0.05, blue: 0.09, alpha: 1) : UIColor(red: 0.42, green: 0.46, blue: 0.42, alpha: 1)
+            let below = night ? UIColor(red: 0.03, green: 0.03, blue: 0.035, alpha: 1) : UIColor(red: 0.42, green: 0.46, blue: 0.42, alpha: 1)
             let colors = [zenith.cgColor, horizon.cgColor, horizon.cgColor, below.cgColor] as CFArray
             if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.47, 0.5, 1]) {
                 cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
@@ -106,7 +106,7 @@ final class VenueSceneLook {
             // Sun or moon, low enough to light the south-west faces.
             let glowCenter = CGPoint(x: size.width * 0.62, y: size.height * 0.22)
             let glowColors = (night
-                ? [UIColor(white: 0.95, alpha: 0.95), UIColor(red: 0.55, green: 0.65, blue: 1, alpha: 0.30), UIColor(white: 1, alpha: 0)]
+                ? [UIColor(white: 0.95, alpha: 0.95), UIColor(red: 0.85, green: 0.85, blue: 0.90, alpha: 0.30), UIColor(white: 1, alpha: 0)]
                 : [UIColor(white: 1, alpha: 1), UIColor(red: 1, green: 0.93, blue: 0.75, alpha: 0.55), UIColor(white: 1, alpha: 0)]
             ).map(\.cgColor) as CFArray
             if let glow = CGGradient(colorsSpace: space, colors: glowColors, locations: [0, 0.12, 1]) {

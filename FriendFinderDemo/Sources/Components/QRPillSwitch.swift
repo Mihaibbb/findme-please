@@ -48,7 +48,6 @@ struct QRPillSwitch: View {
                             if isSelected {
                                 Capsule()
                                     .fill(BrandTheme.active.primary)
-                                    .shadow(color: BrandTheme.active.primary.opacity(0.35), radius: 8, y: 3)
                                     .matchedGeometryEffect(id: "thumb", in: thumb)
                             }
                         }

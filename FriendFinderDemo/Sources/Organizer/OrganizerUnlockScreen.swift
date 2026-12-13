@@ -18,7 +18,7 @@ struct OrganizerUnlockScreen: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Image(systemName: "person.badge.key.fill")
                             .font(.largeTitle)
-                            .foregroundStyle(BrandTheme.active.primary)
+                            .foregroundStyle(Color.primary)
                             .accessibilityHidden(true)
                         Text(model.status.announcementsAvailable ? OrganizerStrings.unlockPurpose : OrganizerStrings.noKeyMessage)
                             .fixedSize(horizontal: false, vertical: true)

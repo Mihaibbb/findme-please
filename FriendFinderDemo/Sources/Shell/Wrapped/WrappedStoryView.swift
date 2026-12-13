@@ -85,7 +85,7 @@ struct WrappedStoryView: View {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 17, weight: .semibold))
                         .frame(width: 40, height: 40)
-                        .background(.black.opacity(0.28), in: Circle())
+                        .background(.white.opacity(0.14), in: Circle())
                 }
                 .accessibilityLabel(ShellStrings.wrappedShare)
                 .accessibilityHint(ShellStrings.wrappedShareHint)
@@ -93,7 +93,7 @@ struct WrappedStoryView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 17, weight: .semibold))
                         .frame(width: 40, height: 40)
-                        .background(.black.opacity(0.28), in: Circle())
+                        .background(.white.opacity(0.14), in: Circle())
                 }
                 .accessibilityLabel(ShellStrings.wrappedClose)
             }

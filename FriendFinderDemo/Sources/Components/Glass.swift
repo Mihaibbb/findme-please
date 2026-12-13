@@ -101,7 +101,8 @@ struct FFButtonStyle: ButtonStyle {
         // Prominent: a label on the SOLID brand colour (`onPrimary`: white or near-black, 4.5:1
         // at least) or white on red. Plain: primary text on neutral glass, never brand-coloured
         // text on glass, so no theme can leave a label below 4.5:1.
-        let tint: Color? = prominent ? (destructive ? .red : BrandTheme.active.primary) : nil
+        let fill = configuration.isPressed ? BrandTheme.active.pressed : BrandTheme.active.primary
+        let tint: Color? = prominent ? (destructive ? .red : fill) : nil
         let label: Color = prominent ? (destructive ? .white : BrandTheme.active.onPrimary) : (destructive ? .red : .primary)
         configuration.label
             .font(.headline.weight(.bold))

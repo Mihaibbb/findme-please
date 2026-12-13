@@ -88,7 +88,7 @@ struct VenueCameraButton: View {
                         Text(isTilted ? Strings.tilt3D : Strings.tilt2D)
                             .font(.footnote.weight(.heavy))
                             .monospacedDigit()
-                            .foregroundStyle(isTilted ? Color.white : Color.primary)
+                            .foregroundStyle(isTilted ? BrandTheme.active.onPrimary : Color.primary)
                             .contentTransition(.opacity)
                     } else {
                         Image(systemName: "building.2.fill").foregroundStyle(VenueStyle.text)
@@ -96,7 +96,7 @@ struct VenueCameraButton: View {
                 }
                 .frame(width: 22, height: 22)
             }
-            .buttonStyle(.ffFloatingCircle(tint: model.mapView == .map && isTilted ? .accentColor : nil))
+            .buttonStyle(.ffFloatingCircle(tint: model.mapView == .map && isTilted ? BrandTheme.active.primary : nil))
             .contextMenu {
                 if plan != nil {
                     Button { ui.shows3D = true } label: { Label(Strings.venue3D, systemImage: "cube.transparent") }

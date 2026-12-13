@@ -25,7 +25,7 @@ struct ShellHomeScreen: View {
                 .padding(.horizontal)
                 .padding(.bottom, 24)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(ShellPalette.ground)
             .navigationTitle(ShellStrings.tabHome)
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: ShellRoute.self) { route in
@@ -66,7 +66,7 @@ struct ShellHomeScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: symbol)
                     .font(.title2)
-                    .foregroundStyle(ShellPalette.accent)
+                    .foregroundStyle(Color.white)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
                     Text(value)
@@ -77,7 +77,7 @@ struct ShellHomeScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shellCard(radius: 20)
         }
         .buttonStyle(.plain)
     }
@@ -91,7 +91,9 @@ struct ShellHomeScreen: View {
                 Image(systemName: "mappin.and.ellipse")
                     .font(.title)
                     .frame(width: 52, height: 52)
-                    .background(.white.opacity(0.18), in: Circle())
+                    .foregroundStyle(Color.white)
+                    .background(ShellPalette.cardLow, in: Circle())
+                    .overlay { Circle().strokeBorder(ShellPalette.hairline, lineWidth: 1) }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(ShellStrings.findMeTitle).font(.title3.bold())
@@ -100,7 +102,8 @@ struct ShellHomeScreen: View {
                             .tracking(1)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .background(.white.opacity(0.22), in: Capsule())
+                            .foregroundStyle(ShellPalette.accent)
+                            .overlay { Capsule().strokeBorder(ShellPalette.accent, lineWidth: 1) }
                     }
                     Text(ShellStrings.findMeTagline)
                         .font(.subheadline)
@@ -116,7 +119,7 @@ struct ShellHomeScreen: View {
             }
             .foregroundStyle(ShellPalette.onHero)
             .padding(16)
-            .background(ShellPalette.heroGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shellCard(radius: 22)
         }
         .buttonStyle(.plain)
         .accessibilityHint(ShellStrings.findMeOpen)
@@ -138,26 +141,22 @@ struct ShellHomeScreen: View {
                     Text(ShellStrings.wrappedTile).font(.title3.bold())
                     Text(ShellStrings.wrappedTileText)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(ShellPalette.onHeroSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Label(ShellStrings.wrappedOpen, systemImage: "play.fill")
                         .font(.footnote.weight(.bold))
+                        .foregroundStyle(ShellPalette.accent)
                         .padding(.top, 2)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "sparkles")
                     .font(.system(size: 40))
                     .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(Color.white.opacity(0.6))
             }
             .foregroundStyle(.white)
             .padding(16)
-            .background(
-                LinearGradient(
-                    colors: [ShellPalette.wrapped[1].top, ShellPalette.wrapped[5].top],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-            )
+            .shellCard(radius: 22)
         }
         .buttonStyle(.plain)
     }
@@ -180,7 +179,7 @@ struct ShellHomeScreen: View {
                 }
             }
             .padding(.vertical, 4)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shellCard(radius: 20)
         }
     }
 }

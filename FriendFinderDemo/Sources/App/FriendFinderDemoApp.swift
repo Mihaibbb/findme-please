@@ -7,7 +7,10 @@ struct FriendFinderDemoApp: App {
     var body: some Scene {
         WindowGroup {
             appRoot
-                .tint(BrandTheme.active.primary)
+                .tint(BrandTheme.active.accent)
+                // Nibiru is a black app: dark whatever the phone's setting is (other themes: nil,
+                // the system's choice). Sheets and covers presented from here inherit it.
+                .preferredColorScheme(BrandTheme.active.preferredColorScheme)
         }
     }
 

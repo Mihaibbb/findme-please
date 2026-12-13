@@ -1,3 +1,4 @@
+import UIKit
 import FriendFinderKit
 import SwiftUI
 
@@ -39,9 +40,9 @@ extension AnnouncementKind {
 
     var color: Color {
         switch self {
-        case .information: .blue
-        case .scheduleChange: .purple
-        case .weather: .teal
+        case .information: BrandTheme.active.accent
+        case .scheduleChange: BrandTheme.active.warm
+        case .weather: Color.primary.opacity(0.7)
         case .urgent: .red
         }
     }
@@ -49,7 +50,12 @@ extension AnnouncementKind {
 
 extension Color {
     /// Card fill on a grouped background; unlike `.background`, it stays visible in dark mode.
-    static let organizerCard = Color(.secondarySystemGroupedBackground)
+    /// In the dark appearance it is #1A1A1A, Nibiru's own card grey.
+    static let organizerCard = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 26 / 255, green: 26 / 255, blue: 26 / 255, alpha: 1)
+            : .secondarySystemGroupedBackground
+    })
 }
 
 /// A coloured dot, the level's word and the count, for example "● aglomerat · 12 telefoane",
@@ -100,9 +106,9 @@ struct PlaceCategoryIcon: View {
         let size = min(scaledSize, Self.maximumSize)
         Image(systemName: category.symbolName)
             .font(.system(size: size * 0.48))
-            .foregroundStyle(BrandTheme.active.onPrimary)
+            .foregroundStyle(Color.primary)
             .frame(width: size, height: size)
-            .background(BrandTheme.active.primary.gradient, in: Circle())
+            .background(Color.primary.opacity(0.12), in: Circle())
             .accessibilityHidden(true)
     }
 }

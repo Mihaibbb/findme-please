@@ -27,13 +27,12 @@ struct WrappedCardView: View {
     private var isStatic: Bool { mode == .share || reduceMotion }
     private func revealed(_ n: Int) -> Bool { isStatic || step >= n }
     private var shownValue: Double { isStatic ? card.value : shown }
-    private var palette: (top: Color, bottom: Color) { ShellPalette.wrapped[position % ShellPalette.wrapped.count] }
     private var highlight: Color { ShellPalette.wrappedHighlight[position % ShellPalette.wrappedHighlight.count] }
     private var isShare: Bool { mode == .share }
 
     var body: some View {
         ZStack {
-            WrappedBackground(top: palette.top, bottom: palette.bottom, highlight: highlight, isStatic: isStatic)
+            WrappedBackground()
             VStack(alignment: .leading, spacing: 14) {
                 Spacer(minLength: isShare ? 24 : 96)
                 symbol
@@ -74,12 +73,21 @@ struct WrappedCardView: View {
 
     // MARK: Parts
 
+    /// ONE accent element per card: the symbol, or, when the card draws bars or a chart, that
+    /// data (the symbol is then white).
+    private var symbolColor: Color {
+        switch card.kind {
+        case .place, .peak, .compare: .white
+        default: highlight
+        }
+    }
+
     @ViewBuilder
     private var symbol: some View {
         let image = Image(systemName: card.symbol)
             .font(.system(size: 60, weight: .semibold))
             .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(highlight)
+            .foregroundStyle(symbolColor)
         if isStatic {
             image
         } else {
@@ -308,40 +316,10 @@ private struct BarFill: View {
     }
 }
 
-/// The background: a gradient and two soft light discs. Live, the discs drift slowly
-/// (`PhaseAnimator`); static, they stay where they start.
+/// The background: black, nothing else (no gradient, no glow).
 private struct WrappedBackground: View {
-    let top: Color
-    let bottom: Color
-    let highlight: Color
-    let isStatic: Bool
-
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if isStatic {
-                discs(phase: false)
-            } else {
-                PhaseAnimator([false, true]) { phase in
-                    discs(phase: phase)
-                } animation: { _ in .easeInOut(duration: 5) }
-            }
-        }
-        .ignoresSafeArea()
-    }
-
-    private func discs(phase: Bool) -> some View {
-        GeometryReader { proxy in
-            ZStack {
-                Circle().fill(highlight.opacity(0.28)).frame(width: proxy.size.width * 0.9)
-                    .blur(radius: 60)
-                    .offset(x: phase ? proxy.size.width * 0.25 : proxy.size.width * 0.05, y: phase ? -proxy.size.height * 0.05 : proxy.size.height * 0.02)
-                Circle().fill(.white.opacity(0.10)).frame(width: proxy.size.width * 0.7)
-                    .blur(radius: 50)
-                    .offset(x: phase ? -proxy.size.width * 0.1 : proxy.size.width * 0.15, y: proxy.size.height * (phase ? 0.62 : 0.7))
-            }
-        }
-        .allowsHitTesting(false)
+        Color.black.ignoresSafeArea()
     }
 }
 

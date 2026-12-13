@@ -1,41 +1,45 @@
 import SwiftUI
 
-/// The colours of the shell, in one place. The brand colours of Nibiru come through `BrandTheme`
-/// (another lane); when it lands, swap the values here for its values and nothing else changes.
-/// Until then the shell is neutral: the app's accent colour and system backgrounds, plus a deep
-/// sea gradient for the few hero surfaces.
+/// The colours of the shell, in one place. The look is the festival's own (nibiru.net): a black
+/// ground, white type, cards in near-black greys with thin grey borders, and a soft light pink
+/// used SPARINGLY (the one action of a screen, the selected state, a small label, one number).
+/// The values come from `BrandTheme.active`; the greys are the site's own (#111, #1A1A1A, #303030).
 enum ShellPalette {
-    static let accent = Color.accentColor
+    /// Pink for text, glyphs and thin lines on black (`BrandTheme.accent`, 10:1 on #000).
+    static let accent = BrandTheme.active.accent
+    /// Solid pink for the one filled element of a screen; the label on it is `onAccent` (black).
+    static let accentFill = BrandTheme.active.primary
+    static let onAccent = BrandTheme.active.onPrimary
+    /// The site's rare second accent, warm yellow, for at most one Wrapped card.
+    static let yellow = BrandTheme.active.warm
 
-    /// Hero surfaces (home banner, ticket header, cashless card): top and bottom of the gradient.
-    static let heroTop = Color(red: 0.07, green: 0.18, blue: 0.42)
-    static let heroBottom = Color(red: 0.02, green: 0.07, blue: 0.20)
-    static var heroGradient: LinearGradient {
-        LinearGradient(colors: [heroTop, heroBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
+    /// The ground of every shell screen.
+    static let ground = Color.black
+    /// Cards: #1A1A1A, and #111111 for a card on a card.
+    static let card = BrandTheme.color(hex: "#1A1A1A")
+    static let cardLow = BrandTheme.color(hex: "#111111")
+    /// The 1 pt border of a card.
+    static let hairline = BrandTheme.color(hex: "#303030")
 
-    /// Text on a hero surface: always light, whatever the system appearance.
+    /// Text on a card or on a photo: white, and white at 60 percent (the site's muted text).
     static let onHero = Color.white
-    static let onHeroSecondary = Color.white.opacity(0.78)
+    static let onHeroSecondary = Color.white.opacity(0.6)
 
     static let positive = Color.green
     static let negative = Color.red
 
-    /// Backgrounds of the Wrapped cards: each card has its own pair, all dark so white text reads.
-    static let wrapped: [(top: Color, bottom: Color)] = [
-        (Color(red: 0.10, green: 0.12, blue: 0.40), Color(red: 0.03, green: 0.04, blue: 0.18)),
-        (Color(red: 0.55, green: 0.12, blue: 0.40), Color(red: 0.18, green: 0.03, blue: 0.20)),
-        (Color(red: 0.05, green: 0.40, blue: 0.45), Color(red: 0.02, green: 0.13, blue: 0.22)),
-        (Color(red: 0.60, green: 0.25, blue: 0.05), Color(red: 0.20, green: 0.06, blue: 0.08)),
-        (Color(red: 0.12, green: 0.38, blue: 0.20), Color(red: 0.03, green: 0.14, blue: 0.10)),
-        (Color(red: 0.30, green: 0.14, blue: 0.55), Color(red: 0.08, green: 0.04, blue: 0.24)),
-        (Color(red: 0.05, green: 0.30, blue: 0.60), Color(red: 0.02, green: 0.08, blue: 0.26)),
-    ]
-    /// The light accent of each Wrapped card, for bars and highlights.
-    static let wrappedHighlight: [Color] = [
-        Color(red: 0.55, green: 0.70, blue: 1.0), Color(red: 1.0, green: 0.55, blue: 0.80),
-        Color(red: 0.45, green: 0.95, blue: 0.85), Color(red: 1.0, green: 0.78, blue: 0.40),
-        Color(red: 0.60, green: 1.0, blue: 0.60), Color(red: 0.80, green: 0.65, blue: 1.0),
-        Color(red: 0.55, green: 0.85, blue: 1.0),
-    ]
+    /// The accent of each Wrapped card. The cards are black with white type; each has ONE accent
+    /// element in this colour: the pink, and on the fourth card the yellow for variety.
+    static let wrappedHighlight: [Color] = [accent, accent, accent, yellow, accent, accent, accent]
+}
+
+extension View {
+    /// A shell card: `ShellPalette.card` with a hairline of `ShellPalette.hairline`.
+    func shellCard(radius: CGFloat = 20, fill: Color = ShellPalette.card) -> some View {
+        background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(ShellPalette.hairline, lineWidth: 1)
+            }
+    }
 }

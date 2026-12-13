@@ -156,7 +156,7 @@ struct ProximityView: View {
                 .scaleEffect(pulsing ? fraction * 1.25 : fraction)
                 .opacity(pulsing ? 0 : 0.8)
             Circle()
-                .fill(.tint.opacity(0.12))
+                .fill(Color.primary.opacity(0.06))
                 .overlay { Circle().stroke(.tint, lineWidth: 6) }
                 .scaleEffect(fraction)
                 .animation(.spring(duration: 0.6), value: fraction)

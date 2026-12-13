@@ -170,7 +170,7 @@ struct OrganizerPlaceEditor: View {
             }
             if let centre {
                 MapCircle(center: Self.location(centre), radius: radius)
-                    .foregroundStyle(BrandTheme.active.primary.opacity(0.2))
+                    .foregroundStyle(Color.primary.opacity(0.12))
                     .stroke(BrandTheme.active.primary, lineWidth: 2)
             }
         }
@@ -187,8 +187,8 @@ struct OrganizerPlaceEditor: View {
         .overlay {
             Image(systemName: "plus")
                 .font(.title.weight(.semibold))
-                .foregroundStyle(BrandTheme.active.primary)
-                .shadow(color: .white, radius: 2)
+                .foregroundStyle(Color.white)
+                .shadow(color: .black, radius: 2)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

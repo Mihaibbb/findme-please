@@ -25,30 +25,43 @@ struct CrowdViewport: Equatable {
     }
 }
 
-/// The colours of the map: a dark ground in the family of the reference image.
+/// The colours of the map: the Nibiru look, a black ground with white and grey.
+///
+/// The density ramp, few to many, in 5 steps: grey #6E6E6E, light grey #B4B4B4, warm yellow
+/// #FFD268 (the middle), pale yellow #FFE6A6, and the pink #FFA0D1 for the hottest cells only.
+/// The lightness (CIE L*) goes 46, 73, 86, 92 and then 76: it rises by itself up to the pale
+/// yellow, and the last step is the pink, which is a little darker but is the only pink on the
+/// map, so it reads as the hottest. No blue anywhere. Every step is at least 3:1 on the ground.
 enum CrowdPalette {
-    static let background = Color(red: 0.045, green: 0.075, blue: 0.066)
-    static let ground = Color(red: 0.075, green: 0.115, blue: 0.105)
-    static let beach = Color(red: 0.145, green: 0.130, blue: 0.105)
-    static let seaTop = Color(red: 0.050, green: 0.115, blue: 0.200)
-    static let seaBottom = Color(red: 0.040, green: 0.080, blue: 0.150)
-    static let path = Color(red: 0.62, green: 0.72, blue: 0.66)
-    static let bar = Color(red: 0.94, green: 0.89, blue: 0.80)
+    static let background = Color(red: 0, green: 0, blue: 0)
+    static let ground = Color(red: 0.047, green: 0.047, blue: 0.047)      // #0C0C0C
+    static let beach = Color(red: 0.102, green: 0.102, blue: 0.102)       // #1A1A1A
+    static let seaTop = Color(red: 0.067, green: 0.067, blue: 0.067)      // #111111
+    static let seaBottom = Color(red: 0.035, green: 0.035, blue: 0.035)   // #090909
+    static let path = Color(red: 0.62, green: 0.62, blue: 0.62)
+    static let bar = Color(red: 0.92, green: 0.92, blue: 0.92)
+    /// Brand colours of the map, from the theme (pink #FFA0D1, warm yellow #FFD268).
+    static let pink = BrandTheme.active.primary
+    static let yellow = BrandTheme.active.warm
     // Crowd density, few to many.
     static let heat: [Color] = [
-        Color(red: 0.36, green: 0.55, blue: 0.94),
-        Color(red: 0.24, green: 0.78, blue: 0.76),
-        Color(red: 0.96, green: 0.77, blue: 0.26),
-        Color(red: 0.96, green: 0.52, blue: 0.24),
-        Color(red: 0.94, green: 0.30, blue: 0.42),
+        Color(red: 0.431, green: 0.431, blue: 0.431),   // #6E6E6E
+        Color(red: 0.706, green: 0.706, blue: 0.706),   // #B4B4B4
+        yellow,                                         // #FFD268
+        Color(red: 1.0, green: 0.902, blue: 0.651),     // #FFE6A6
+        pink,                                           // #FFA0D1
     ]
     // The search.
-    static let phone = Color(red: 0.55, green: 0.60, blue: 0.66)
-    static let received = Color(red: 0.31, green: 0.54, blue: 0.93)
-    static let saw = Color(red: 0.90, green: 0.63, blue: 0.20)
-    static let signal = Color(red: 0.22, green: 0.76, blue: 0.58)
+    static let phone = Color(red: 0.431, green: 0.431, blue: 0.431)   // #6E6E6E
+    static let received = Color(red: 0.88, green: 0.88, blue: 0.88)   // #E0E0E0
+    static let saw = yellow
+    static let signal = Color(red: 0.22, green: 0.76, blue: 0.58)     // live green, kept
     static let you = Color.white
-    static let friend = Color(red: 0.85, green: 0.30, blue: 0.55)
+    static let friend = pink
+    /// The path of the search: the pink, thin.
+    static let route = pink
+    /// The label of the sea.
+    static let seaLabel = Color.white.opacity(0.6)
 }
 
 /// What the dots layer shows.
@@ -205,7 +218,7 @@ struct CrowdDotsLayer: View, Equatable {
         .allowsHitTesting(false)
     }
 
-    /// A soft glow under each hotspot, from the zone's shape.
+    /// A faint white halo under each hotspot, from the zone's shape.
     private func drawGlow(_ context: GraphicsContext, _ vp: CrowdViewport) {
         for spot in hotspots {
             let zone = field.layout.zones[spot.zone]
@@ -214,7 +227,7 @@ struct CrowdDotsLayer: View, Equatable {
             let radius = CGFloat(max(b.max.x - b.min.x, b.max.y - b.min.y)) * vp.scale * 0.62
             let rect = CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2)
             context.fill(Path(ellipseIn: rect), with: .radialGradient(
-                Gradient(colors: [Color(red: 0.96, green: 0.52, blue: 0.30).opacity(0.38), .clear]),
+                Gradient(colors: [Color.white.opacity(0.10), .clear]),
                 center: c, startRadius: 0, endRadius: radius))
         }
     }
@@ -316,7 +329,7 @@ struct CrowdOverlayLayer: View, Equatable {
                 label("Plajă", at: vp.screen((layout.beach[0].x + layout.beach[2].x) / 2 - 150, (layout.beach[0].y + layout.beach[2].y) / 2),
                       size: fontSize, weight: .semibold, color: .white.opacity(0.85))
                 label("Marea Neagră", at: vp.screen((layout.sea[0].x + layout.sea[2].x) / 2, (layout.sea[0].y + layout.sea[2].y) / 2),
-                      size: fontSize, weight: .semibold, color: Color(red: 0.7, green: 0.82, blue: 1))
+                      size: fontSize, weight: .semibold, color: CrowdPalette.seaLabel)
             }
 
             guard mode == .mesh else { return }
@@ -338,8 +351,8 @@ struct CrowdOverlayLayer: View, Equatable {
                     drawn += 1
                 }
                 if drawn > 1 {
-                    context.stroke(line, with: .color(.black.opacity(0.55)), style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
-                    context.stroke(line, with: .color(Color(red: 0.42, green: 0.66, blue: 1)), style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
+                    context.stroke(line, with: .color(.black.opacity(0.55)), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    context.stroke(line, with: .color(CrowdPalette.route), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                 }
                 if drawn == mesh.path.count, mesh.target != 1 {
                     var leg = Path()

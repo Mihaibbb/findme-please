@@ -10,8 +10,8 @@ struct ShellNewsRow: View {
             Image(systemName: item.symbol)
                 .font(.title3)
                 .frame(width: 42, height: 42)
-                .foregroundStyle(ShellPalette.accent)
-                .background(ShellPalette.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .foregroundStyle(Color.white)
+                .background(ShellPalette.cardLow, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title).font(.headline).fixedSize(horizontal: false, vertical: true)
                 if !compact {
@@ -44,13 +44,14 @@ struct ShellNewsScreen: View {
                         ShellNewsRow(item: item)
                             .padding(.vertical, 6)
                     }
-                    .background(Color(.secondarySystemGroupedBackground))
+                    .background(ShellPalette.card)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(ShellPalette.hairline, lineWidth: 1) }
                 }
             }
             .padding()
         }
-        .background(Color(.systemGroupedBackground))
+        .background(ShellPalette.ground)
         .navigationTitle(ShellStrings.newsScreenTitle)
         .navigationBarTitleDisplayMode(.inline)
     }

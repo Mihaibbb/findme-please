@@ -54,7 +54,7 @@ struct ShellPhoto: View {
                 .accessibilityHidden(true)
         } else {
             ZStack {
-                ShellPalette.heroGradient
+                ShellPalette.card
                 Image(systemName: symbol)
                     .font(.system(size: 44, weight: .light))
                     .foregroundStyle(.white.opacity(0.22))

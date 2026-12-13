@@ -313,7 +313,7 @@ struct CrowdMapScreen: View {
                     Slider(value: Binding(get: { Double(model.nibiruPeak) }, set: { model.nibiruPeak = Int(($0 / 5000).rounded()) * 5000 }),
                            in: Double(CrowdLayout.nibiru.peakRange.lowerBound)...Double(CrowdLayout.nibiru.peakRange.upperBound),
                            onEditingChanged: { editing in if !editing { model.commitPeak() } })
-                        .tint(CrowdPalette.heat[2])
+                        .tint(.white)
                     Text(CrowdMapStrings.peakSource)
                         .font(.system(size: 10.5, design: .rounded))
                         .foregroundStyle(.white.opacity(0.5))
@@ -389,7 +389,7 @@ struct CrowdMapScreen: View {
 
     private var resultColor: Color {
         guard let mesh = model.mesh, model.searchDone else { return .white.opacity(0.7) }
-        return mesh.delivered ? .white : Color(red: 1, green: 0.62, blue: 0.5)
+        return mesh.delivered ? .white : Color.orange
     }
 
     private func placingPill(_ title: String, color: Color, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -498,9 +498,9 @@ struct CrowdZoneCard: View {
                     .foregroundStyle(.white.opacity(0.55))
                 Chart(series, id: \.minute) { point in
                     AreaMark(x: .value("min", point.minute), y: .value("oameni", point.count))
-                        .foregroundStyle(LinearGradient(colors: [CrowdPalette.heat[1].opacity(0.45), .clear], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(LinearGradient(colors: [Color.white.opacity(0.16), .clear], startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("min", point.minute), y: .value("oameni", point.count))
-                        .foregroundStyle(CrowdPalette.heat[1])
+                        .foregroundStyle(CrowdPalette.route)
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
                 }
                 .chartXAxis(.hidden)

@@ -171,7 +171,7 @@ struct OrganizerDashboardScreen: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         return layout {
-            BigNumber(value: stats.activeTokens, label: OrganizerStrings.activePhones(stats.activeTokens))
+            BigNumber(value: stats.activeTokens, label: OrganizerStrings.activePhones(stats.activeTokens), emphasized: true)
             BigNumber(value: stats.activeGroups, label: OrganizerStrings.activeGroups(stats.activeGroups))
             BigNumber(
                 value: stats.occupiedCells, label: OrganizerStrings.occupiedZones(stats.occupiedCells),
@@ -191,12 +191,12 @@ struct OrganizerDashboardScreen: View {
                         x: .value(OrganizerStrings.chartAxisTime, sample.time),
                         y: .value(OrganizerStrings.chartAxisPhones, sample.activeTokens)
                     )
-                    .foregroundStyle(BrandTheme.active.primary.opacity(0.18).gradient)
+                    .foregroundStyle(Color.primary.opacity(0.08))
                     LineMark(
                         x: .value(OrganizerStrings.chartAxisTime, sample.time),
                         y: .value(OrganizerStrings.chartAxisPhones, sample.activeTokens)
                     )
-                    .foregroundStyle(BrandTheme.active.primary)
+                    .foregroundStyle(BrandTheme.active.accent)
                     .lineStyle(StrokeStyle(lineWidth: 2))
                 }
                 .chartXAxis {
@@ -316,7 +316,7 @@ struct OrganizerDashboardScreen: View {
                     Text(OrganizerStrings.announcementsInForce)
                 } icon: {
                     // The same tint as the icons of the rows above.
-                    Image(systemName: "megaphone").foregroundStyle(BrandTheme.active.primary)
+                    Image(systemName: "megaphone").foregroundStyle(Color.primary)
                 }
                 Spacer()
                 Text(OrganizerStrings.number(model.announcements.count))
@@ -349,11 +349,14 @@ private struct BigNumber: View {
     let value: Int
     let label: String
     var hint: String?
+    /// The one key number of the screen, in the brand's pink; the others are white.
+    var emphasized = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(OrganizerStrings.number(value))
                 .font(.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit())
+                .foregroundStyle(emphasized ? BrandTheme.active.accent : Color.primary)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
             Text(label)
@@ -382,7 +385,7 @@ private struct LocalRow: View {
         IconRowLayout {
             Image(systemName: systemImage)
                 .font(.title3)
-                .foregroundStyle(BrandTheme.active.primary)
+                .foregroundStyle(Color.primary)
                 .frame(width: iconWidth)
                 .accessibilityHidden(true)
         } content: {

@@ -18,7 +18,7 @@ struct ShellCardScreen: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ffProminent)
                     .controlSize(.large)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -26,6 +26,7 @@ struct ShellCardScreen: View {
                 Section(ShellStrings.cardTransactions) {
                     ForEach(transactions) { transaction in
                         row(transaction)
+                            .listRowBackground(ShellPalette.card)
                     }
                 }
                 Section {
@@ -34,6 +35,8 @@ struct ShellCardScreen: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(ShellPalette.ground)
             .navigationTitle(ShellStrings.cardTitle)
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -64,16 +67,7 @@ struct ShellCardScreen: View {
         .foregroundStyle(ShellPalette.onHero)
         .padding(20)
         .frame(maxWidth: .infinity, minHeight: 190, alignment: .leading)
-        .background(ShellPalette.heroGradient, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            Circle()
-                .fill(.white.opacity(0.06))
-                .frame(width: 180, height: 180)
-                .offset(x: 50, y: -60)
-                .clipped()
-                .allowsHitTesting(false)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shellCard(radius: 24)
         .accessibilityElement(children: .combine)
     }
 
@@ -81,8 +75,9 @@ struct ShellCardScreen: View {
         HStack(spacing: 12) {
             Image(systemName: Self.symbol(transaction.kind))
                 .frame(width: 34, height: 34)
-                .foregroundStyle(ShellPalette.accent)
-                .background(ShellPalette.accent.opacity(0.12), in: Circle())
+                .foregroundStyle(Color.white)
+                .background(ShellPalette.cardLow, in: Circle())
+                .overlay { Circle().strokeBorder(ShellPalette.hairline, lineWidth: 1) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(transaction.place).font(.body.weight(.semibold))
                 Text(transaction.when).font(.footnote).foregroundStyle(.secondary)
