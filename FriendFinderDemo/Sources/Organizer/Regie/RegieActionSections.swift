@@ -39,6 +39,7 @@ struct RegieToolsSection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             row(.announcements, "megaphone", RegieStrings.toolAnnouncements, RegieStrings.toolAnnouncementsDetail)
             row(.places, "mappin.and.ellipse", RegieStrings.toolPlaces, RegieStrings.toolPlacesDetail)
+            RegieRulesRow()
             row(.dashboard, "chart.bar.xaxis", RegieStrings.toolDashboard, RegieStrings.toolDashboardDetail)
         }
     }
