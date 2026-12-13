@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store = AnalyticsStore(source: DemoFileSource(bundled: bundled))
         initialSection = environment["REGIE_SECTION"].flatMap(RegieSection.init(rawValue:)) ?? .live
         super.init()
+        _ = RegieFont.isAvailable
         applyScreenshotSetup(environment)
     }
 
@@ -51,9 +52,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if environment["REGIE_PLAY"] == "1" { store.togglePlaying() }
-        if environment["REGIE_CAMPAIGN"] == "1" {
-            let preset = AnalyticsStrings.campaignPresets[0]
-            store.launchCampaign(title: preset.title, text: preset.text, wasTransmitted: false)
+        if let count = environment["REGIE_CAMPAIGN"].flatMap(Int.init), count > 0 {
+            // REGIE_CAMPAIGN=6 launches six (cycling the presets), to see a crowded comparison.
+            for index in 0..<count {
+                let preset = AnalyticsStrings.campaignPresets[index % AnalyticsStrings.campaignPresets.count]
+                store.launchCampaign(title: preset.title, text: preset.text, wasTransmitted: false)
+            }
         }
     }
 

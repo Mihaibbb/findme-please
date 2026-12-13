@@ -49,7 +49,13 @@ struct AnnouncementsPage: View {
     var body: some View {
         Group {
             switch session.phase {
-            case .start: StartView(session: session)
+            case .start:
+                // REGIE_PREVIEW=1, for screenshots only: the composer without starting Bluetooth. Nothing can be sent.
+                if ProcessInfo.processInfo.environment["REGIE_PREVIEW"] == "1" {
+                    RunningView(session: session)
+                } else {
+                    StartView(session: session)
+                }
             case .running: RunningView(session: session)
             }
         }
@@ -68,7 +74,7 @@ private struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Wordmark(markSize: 40, titleSize: 22)
+            Wordmark(markSize: 38, titleSize: 19)
                 .padding(.top, 40)
             Text(AnalyticsStrings.moduleLine)
                 .font(.callout.weight(.semibold))
@@ -109,7 +115,7 @@ private struct SidebarItem: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).frame(width: 24)
-            Text(section.title).font(.title3.weight(.semibold))
+            Text(section.title.uppercased()).font(RegieFont.label(15)).tracking(RegieFont.labelTracking)
             Spacer(minLength: 0)
         }
         .foregroundStyle(isSelected ? Color.white : Brand.textDim)
@@ -152,7 +158,7 @@ private struct DataSetPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(AnalyticsStrings.setLabel.uppercased())
-                .font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(Brand.textDim)
+                .font(RegieFont.label(12)).tracking(RegieFont.labelTracking).foregroundStyle(Brand.textDim)
             Menu {
                 ForEach(DemoFileSource.Bundled.allCases, id: \.rawValue) { bundled in
                     Button(bundled.title) { store.use(DemoFileSource(bundled: bundled)) }

@@ -48,19 +48,19 @@ private struct AloneOrTogether: View {
                     .foregroundStyle(Brand.seriesMid)
                 SectorMark(angle: .value("Persoane", Double(day.withFriendsPersons) * grow + 0.0001), innerRadius: .ratio(0.64), angularInset: 3)
                     .cornerRadius(8)
-                    .foregroundStyle(Brand.accent)
+                    .foregroundStyle(Brand.seriesLight)
             }
             .chartLegend(.hidden)
             .chartBackground { _ in
                 VStack(spacing: 2) {
                     Text(Format.percent(share))
-                        .font(.system(size: 48, weight: .heavy, design: .rounded).monospacedDigit())
+                        .font(RegieFont.numeric(46))
                     Text(AnalyticsStrings.withFriends.lowercased()).font(.title3).foregroundStyle(Brand.textDim)
                 }
             }
             .frame(maxHeight: .infinity)
             VStack(spacing: 8) {
-                legendRow(color: Brand.accent, label: AnalyticsStrings.withFriends, persons: day.withFriendsPersons)
+                legendRow(color: Brand.seriesLight, label: AnalyticsStrings.withFriends, persons: day.withFriendsPersons)
                 legendRow(color: Brand.seriesMid, label: AnalyticsStrings.alone, persons: day.alonePersons)
             }
         }
@@ -92,7 +92,7 @@ private struct SizeBands: View {
             CardTitle(title: AnalyticsStrings.groupsBySize, subtitle: AnalyticsStrings.groupsBySizeHint)
             Chart(day.groups) { band in
                 BarMark(x: .value("Mărime", band.label), y: .value("Persoane", Double(band.persons) * grow))
-                    .foregroundStyle(Brand.accent)
+                    .foregroundStyle(band.persons == (day.groups.map(\.persons).max() ?? 0) ? Brand.accent : Brand.seriesLight)
                     .cornerRadius(8)
                     .annotation(position: .top, spacing: 4) {
                         VStack(spacing: 0) {

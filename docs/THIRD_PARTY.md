@@ -85,6 +85,6 @@ Numai fapte, citate cu sursa, fără text sau imagini copiate; la prezentare se 
 
 - Sursă: <https://github.com/JulietaUla/Montserrat>, ramura `master`, fișierele `fonts/ttf/Montserrat-ExtraBold.ttf` și `fonts/ttf/Montserrat-Black.ttf`, descărcate pe 13 dec 2026
 - Licență: SIL Open Font License 1.1; textul e în `FriendFinderDemo/Sources/Fonts/OFL.txt`, copiat din același depozit
-- Unde: `FriendFinderDemo/Sources/Fonts/`, în aplicație prin grupul sincronizat cu sistemul de fișiere; înregistrate la prima folosire în `Components/Typography.swift`
+- Unde: `FriendFinderDemo/Sources/Fonts/`, în aplicație prin grupul sincronizat cu sistemul de fișiere; înregistrate la prima folosire în `Components/Typography.swift`. Aceleași două fișiere, nemodificate, și în Regie: `Tools/regie/Sources/regie/Fonts/` (cu `OFL.txt`), resursă a țintei `regie`, înregistrate la pornire în `RegieStyle.swift`
 - Schimbări: niciuna, fișierele sunt cele originale
 - Folosire: titluri, numere mari și etichete de buton; textul de citit rămâne în fontul sistemului

@@ -31,6 +31,8 @@ let package = Package(
                 "RegieCore",
                 .product(name: "FriendFinderKit", package: "FriendFinderKit")
             ],
+            // Montserrat Black and ExtraBold (SIL OFL, Fonts/OFL.txt), the same files and roles as the phone app.
+            resources: [.copy("Fonts")],
             swiftSettings: [
                 .enableExperimentalFeature("StrictConcurrency")
             ]

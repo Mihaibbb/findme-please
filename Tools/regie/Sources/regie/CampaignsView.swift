@@ -17,7 +17,7 @@ struct CampaignsView: View {
                 Button {
                     isComposing = true
                 } label: {
-                    Label(AnalyticsStrings.sendCampaign, systemImage: "paperplane.fill").font(.body.weight(.bold))
+                    Label(Strings.sendCampaignShort, systemImage: "paperplane.fill").font(RegieFont.heading(15)).lineLimit(1).fixedSize()
                 }
                 .buttonStyle(GlowButtonStyle())
                 .disabled(store.day == nil)
@@ -58,7 +58,7 @@ struct CampaignsView: View {
     }
 }
 
-/// The red "contor simulat" tag: amber, like "date demo", because it is the same kind of warning.
+/// The "contor simulat" tag: white on grey, like "date demo", because it is the same kind of warning.
 struct SimulatedTag: View {
     var body: some View {
         RegieTag(AnalyticsStrings.simulatedCounter, color: Brand.warning)
@@ -82,16 +82,17 @@ private struct CampaignList: View {
                         let isSelected = entry.id == selectedID
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
-                                Text(entry.title).font(.title3.weight(.semibold)).lineLimit(1)
-                                Spacer(minLength: 4)
-                                if entry.isLive { SimulatedTag() }
+                                Text(entry.title).font(RegieFont.heading(17)).lineLimit(1)
+                                Spacer(minLength: 0)
                             }
                             HStack(spacing: 8) {
+                                if entry.isLive { SimulatedTag() }
                                 Text(entry.clock).font(.callout).foregroundStyle(entry.isLive ? Brand.live : Brand.textDim)
-                                if let launch = entry.launch {
-                                    Text("· " + (launch.wasTransmitted ? AnalyticsStrings.transmitted : AnalyticsStrings.notTransmitted))
-                                        .font(.callout).foregroundStyle(Brand.textDim).lineLimit(1)
-                                }
+                                Spacer(minLength: 0)
+                            }
+                            if let launch = entry.launch {
+                                Text(launch.wasTransmitted ? AnalyticsStrings.transmitted : AnalyticsStrings.notTransmitted)
+                                    .font(.callout).foregroundStyle(Brand.textDim).lineLimit(1)
                             }
                             HStack {
                                 Text(Privacy.text(counts.delivered)).font(.body.weight(.bold).monospacedDigit())
@@ -136,7 +137,7 @@ private struct FunnelCards: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Text(entry.title).font(.title2.weight(.bold)).lineLimit(1)
+                Text(entry.title).font(RegieFont.heading(22)).lineLimit(1)
                 if entry.isLive { SimulatedTag() }
                 Spacer(minLength: 0)
             }
@@ -188,6 +189,7 @@ private struct FunnelChart: View {
                     .cornerRadius(6)
                     .annotation(position: .trailing, spacing: 6) {
                         Text(Privacy.text(row.1)).font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Brand.textDim)
+                            .lineLimit(1).fixedSize()
                     }
             }
             .chartYScale(domain: rows.map(\.0))
@@ -208,60 +210,61 @@ private struct RatesChart: View {
     let now: Date
     let selectedID: String
 
-    private struct RateBar: Identifiable {
-        let id: String
-        let campaignID: String
-        let kind: String
-        let rate: Double
-    }
-
     var body: some View {
-        let bars = entries.reversed().flatMap { entry -> [RateBar] in
-            let c = store.counts(for: entry, at: now)
-            let d = Double(max(c.delivered, 1))
-            return [
-                RateBar(id: entry.id + "s", campaignID: entry.id, kind: AnalyticsStrings.rateShown, rate: Double(c.shown) / d),
-                RateBar(id: entry.id + "o", campaignID: entry.id, kind: AnalyticsStrings.rateOpened, rate: Double(c.opened) / d),
-                RateBar(id: entry.id + "c", campaignID: entry.id, kind: AnalyticsStrings.rateConversion, rate: Double(c.conversions) / d),
-            ]
-        }
         VStack(alignment: .leading, spacing: 8) {
             CardTitle(title: AnalyticsStrings.comparisonTitle, subtitle: AnalyticsStrings.ofDelivered)
-            Chart(bars) { bar in
-                BarMark(x: .value("Campanie", bar.campaignID), y: .value("Rată", bar.rate))
-                    .position(by: .value("Tip", bar.kind))
-                    .foregroundStyle(by: .value("Tip", bar.kind))
-                    .cornerRadius(4)
-            }
-            .chartForegroundStyleScale([
-                AnalyticsStrings.rateShown: Brand.seriesLight,
-                AnalyticsStrings.rateOpened: Brand.seriesDim,
-                AnalyticsStrings.rateConversion: Brand.accent,
-            ])
-            .chartYScale(domain: 0...1)
-            .chartYAxis {
-                AxisMarks(position: .leading, values: [0, 0.25, 0.5, 0.75, 1]) { value in
-                    AxisGridLine().foregroundStyle(Color.white.opacity(0.07))
-                    AxisValueLabel {
-                        if let r = value.as(Double.self) { Text(Format.percent(r)).foregroundStyle(Brand.textDim) }
-                    }
+            do {
+                HStack(spacing: 14) {
+                    legend(AnalyticsStrings.rateShown, Brand.seriesLight)
+                    legend(AnalyticsStrings.rateOpened, Brand.seriesDim)
+                    legend(AnalyticsStrings.rateConversion, Brand.accent)
                 }
             }
-            .chartXAxis {
-                AxisMarks { value in
-                    AxisValueLabel {
-                        if let id = value.as(String.self), let entry = entries.first(where: { $0.id == id }) {
-                            Text(entry.title).font(.caption).foregroundStyle(Brand.textDim)
-                                .multilineTextAlignment(.center).lineLimit(2).frame(width: 78)
+            // One block per campaign, a fixed height each: the name left-aligned on its own line, then three bars.
+            ScrollView {
+                VStack(spacing: 10) {
+                    ForEach(entries) { entry in
+                        let c = store.counts(for: entry, at: now)
+                        let d = Double(max(c.delivered, 1))
+                        let isSelected = entry.id == selectedID
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                Text(entry.title).font(.callout.weight(.semibold)).foregroundStyle(Color.white)
+                                    .lineLimit(1).truncationMode(.tail)
+                                Spacer(minLength: 0)
+                                Text(Privacy.isShown(c.conversions) ? Format.percent(Double(c.conversions) / d) : Privacy.belowText)
+                                    .font(.callout.monospacedDigit()).foregroundStyle(Brand.textDim)
+                            }
+                            rateBar(Double(c.shown) / d, Brand.seriesLight)
+                            rateBar(Double(c.opened) / d, Brand.seriesDim)
+                            rateBar(Double(c.conversions) / d, isSelected && Privacy.isShown(c.conversions) ? Brand.accent : Brand.seriesMid)
                         }
+                        .frame(height: 52, alignment: .top)
                     }
                 }
             }
-            .chartLegend(position: .top, alignment: .trailing)
+            .scrollIndicators(.hidden)
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .liquidGlass(cornerRadius: 26)
+    }
+
+    private func legend(_ label: String, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            Capsule().fill(color).frame(width: 14, height: 6)
+            Text(label).font(.callout).foregroundStyle(Brand.textDim).lineLimit(1)
+        }
+    }
+
+    private func rateBar(_ rate: Double, _ color: Color) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.06))
+                Capsule().fill(color).frame(width: max(rate > 0 ? 3 : 0, proxy.size.width * min(rate, 1)))
+            }
+        }
+        .frame(height: 6)
     }
 }
 

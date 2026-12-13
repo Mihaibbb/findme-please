@@ -37,6 +37,12 @@ public enum Strings {
 
     // Presets
     public static let presetsTitle = "Anunțuri gata făcute"
+    // Sponsor offer: a sponsor reaches the people who walk past its own stand. Same offer line (@o1) as the phone's offers.
+    public static let presetSponsorOffer = "Ofertă sponsor"
+    public static let presetSponsorOfferText = "@o1;t:Cartofiserie;15;-\nMeniu crispy cu 50% reducere la Cartofiserie, food court, în următoarele 15 minute."
+    public static let presetSponsorNote = "Partenerul din exemplu (Cartofiserie) e doar un exemplu; prima linie (@o1) face din anunț o ofertă pe telefoane."
+    /// The shorter label of the campaign button, so the page header fits at 1280 wide.
+    public static let sendCampaignShort = "Trimite campanie"
     public static let presetsHint = "Un buton doar completează mesajul; nu trimite nimic."
     public static let presetScheduleHint = "Alege concertul în secțiunea Program, din stânga."
 
