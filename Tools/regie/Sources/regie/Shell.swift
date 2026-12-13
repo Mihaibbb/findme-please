@@ -72,7 +72,7 @@ private struct Sidebar: View {
                 .padding(.top, 40)
             Text(AnalyticsStrings.moduleLine)
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(Brand.accentSoft)
+                .foregroundStyle(Brand.textDim)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
                 .padding(.bottom, 26)
@@ -95,8 +95,8 @@ private struct Sidebar: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 20)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.black.opacity(0.18))
-        .overlay(alignment: .trailing) { Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1) }
+        .background(Brand.night)
+        .overlay(alignment: .trailing) { Rectangle().fill(Brand.hairline).frame(width: 1) }
     }
 }
 
@@ -117,12 +117,15 @@ private struct SidebarItem: View {
         .padding(.vertical, 11)
         .background {
             if isSelected {
+                // The selected row: a raised grey row, white label, and the one pink marker.
                 RoundedRectangle(cornerRadius: 14)
-                    .fill(Brand.buttonGradient)
-                    .shadow(color: Brand.accent.opacity(0.55), radius: 10)
+                    .fill(Brand.raised)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Brand.accent).frame(width: 4).padding(.vertical, 9).padding(.leading, 5)
+                    }
                     .matchedGeometryEffect(id: "sidebar-pill", in: namespace)
             } else if isHovered {
-                RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.07))
+                RoundedRectangle(cornerRadius: 14).fill(Brand.card)
             }
         }
         .contentShape(Rectangle())
@@ -149,7 +152,7 @@ private struct DataSetPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(AnalyticsStrings.setLabel.uppercased())
-                .font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(Brand.accentSoft)
+                .font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(Brand.textDim)
             Menu {
                 ForEach(DemoFileSource.Bundled.allCases, id: \.rawValue) { bundled in
                     Button(bundled.title) { store.use(DemoFileSource(bundled: bundled)) }

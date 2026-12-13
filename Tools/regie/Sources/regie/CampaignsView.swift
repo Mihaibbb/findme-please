@@ -107,8 +107,8 @@ private struct CampaignList: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background {
                             RoundedRectangle(cornerRadius: 16)
-                                .fill(isSelected ? Brand.accent.opacity(0.55) : Color.white.opacity(0.04))
-                                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(isSelected ? 0.35 : 0.08), lineWidth: 1))
+                                .fill(isSelected ? Brand.raised : Brand.card)
+                                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(isSelected ? Brand.accentText : Brand.hairline, lineWidth: isSelected ? 1.5 : 1))
                         }
                         .contentShape(Rectangle())
                         .onTapGesture { withAnimation(.smooth(duration: 0.3)) { store.selectedCampaignID = entry.id } }
@@ -142,10 +142,10 @@ private struct FunnelCards: View {
             }
             Text(entry.text).font(.body).foregroundStyle(Brand.textDim).lineLimit(2)
             HStack(spacing: 12) {
-                card(AnalyticsStrings.delivered, counts.delivered, rate: nil, accent: Brand.accentSoft)
-                card(AnalyticsStrings.shown, counts.shown, rate: rate(counts.shown), accent: Brand.accentLight)
-                card(AnalyticsStrings.opened, counts.opened, rate: rate(counts.opened), accent: Brand.warning)
-                card(AnalyticsStrings.conversions, counts.conversions, rate: rate(counts.conversions), accent: Brand.live)
+                card(AnalyticsStrings.delivered, counts.delivered, rate: nil, accent: Brand.seriesLight)
+                card(AnalyticsStrings.shown, counts.shown, rate: rate(counts.shown), accent: Brand.seriesMid)
+                card(AnalyticsStrings.opened, counts.opened, rate: rate(counts.opened), accent: Brand.seriesDim)
+                card(AnalyticsStrings.conversions, counts.conversions, rate: rate(counts.conversions), accent: Brand.accentText)
             }
         }
         .padding(18)
@@ -175,10 +175,10 @@ private struct FunnelChart: View {
 
     var body: some View {
         let rows: [(String, Int, Color)] = [
-            (AnalyticsStrings.delivered, counts.delivered, Brand.accentSoft),
-            (AnalyticsStrings.shown, counts.shown, Brand.accentLight),
-            (AnalyticsStrings.opened, counts.opened, Brand.warning),
-            (AnalyticsStrings.conversions, counts.conversions, Brand.live),
+            (AnalyticsStrings.delivered, counts.delivered, Brand.seriesLight),
+            (AnalyticsStrings.shown, counts.shown, Brand.seriesMid),
+            (AnalyticsStrings.opened, counts.opened, Brand.seriesDim),
+            (AnalyticsStrings.conversions, counts.conversions, Brand.accent),
         ]
         VStack(alignment: .leading, spacing: 8) {
             CardTitle(title: AnalyticsStrings.funnelTitle)
@@ -234,9 +234,9 @@ private struct RatesChart: View {
                     .cornerRadius(4)
             }
             .chartForegroundStyleScale([
-                AnalyticsStrings.rateShown: Brand.accentLight,
-                AnalyticsStrings.rateOpened: Brand.warning,
-                AnalyticsStrings.rateConversion: Brand.live,
+                AnalyticsStrings.rateShown: Brand.seriesLight,
+                AnalyticsStrings.rateOpened: Brand.seriesDim,
+                AnalyticsStrings.rateConversion: Brand.accent,
             ])
             .chartYScale(domain: 0...1)
             .chartYAxis {

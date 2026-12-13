@@ -1,41 +1,53 @@
 import SwiftUI
 
-// The Regie's look: the brand accent on a deep navy night, a slowly drifting network of
-// connected dots behind everything, glossy spheres floating at the edges, and clear glass
-// cards on top. Only drawing lives here; ContentView keeps the behaviour.
+// The Regie's look, the festival's own: black ground, white type, near-black grey cards with a
+// thin grey line, and one soft light pink used very little (the main action, the selected
+// state, small labels, one line of a chart). A slowly drifting network of white dots sits
+// behind everything. Only drawing lives here; ContentView keeps the behaviour.
 
 // MARK: - Palette
 
+/// The look of nibiru.net, measured from its stylesheet: #000 ground, white foreground, white at
+/// 60 percent for quiet text, greys #111 / #1A1A1A / #222 for surfaces and #303030 for lines, one
+/// accent #FFA0D1 with black text on it. Contrast of every text pair is in Tools/regie/README.md.
 enum Brand {
-    // ── Change the accent here: every highlight, line, dot, button and sphere follows it. ──
-    /// The logo's blue (#1848D8).
-    static let accent = Color(red: 0x18 / 255, green: 0x48 / 255, blue: 0xD8 / 255)
-    /// A lighter blue for the top of gradients, the dots and text on the night (#5B84EE).
-    static let accentLight = Color(red: 0x5B / 255, green: 0x84 / 255, blue: 0xEE / 255)
-    /// The logo's light blue, for lines, labels and quiet details (#A8C0F0).
-    static let accentSoft = Color(red: 0xA8 / 255, green: 0xC0 / 255, blue: 0xF0 / 255)
-    /// The logo's navy, the background's lighter end (#0D1638).
-    static let navy = Color(red: 0x0D / 255, green: 0x16 / 255, blue: 0x38 / 255)
-    /// The background's darkest end (#050817).
-    static let ink = Color(red: 0x05 / 255, green: 0x08 / 255, blue: 0x17 / 255)
+    // ── Change the accent here: the main button, the selected marker and the main chart series follow it. ──
+    /// The festival's soft light pink (#FFA0D1). Under BLACK text only (11.2:1); white on it is 1.9:1.
+    static let accent = Color(red: 0xFF / 255, green: 0xA0 / 255, blue: 0xD1 / 255)
+    /// The same pink for small text, thin rings and icons on the black (#FF93D9, 10.4:1 on black).
+    static let accentText = Color(red: 0xFF / 255, green: 0x93 / 255, blue: 0xD9 / 255)
+    /// The pink pressed or hovered (#E06AB8); black text on it is 6.9:1.
+    static let accentPressed = Color(red: 0xE0 / 255, green: 0x6A / 255, blue: 0xB8 / 255)
 
-    // States keep their meaning, in tones that sit well on the night background. "Live" is a
-    // plain green so it never reads as the accent.
+    /// The ground: black, and the near-black it fades to (#000000, #0A0A0A).
+    static let ink = Color(red: 0, green: 0, blue: 0)
+    static let night = Color(red: 0x0A / 255, green: 0x0A / 255, blue: 0x0A / 255)
+    /// Surfaces: cards (#111111), raised or selected rows (#1A1A1A), the line around them (#303030).
+    static let card = Color(red: 0x11 / 255, green: 0x11 / 255, blue: 0x11 / 255)
+    static let raised = Color(red: 0x1A / 255, green: 0x1A / 255, blue: 0x1A / 255)
+    static let hairline = Color(red: 0x30 / 255, green: 0x30 / 255, blue: 0x30 / 255)
+
+    // States keep their meaning and are used sparingly, always with a word or an icon next to
+    // them. "Live" is a plain green so it never reads as the accent.
     static let live = Color(red: 0x5B / 255, green: 0xE3 / 255, blue: 0x7D / 255)
     static let warning = Color(red: 0xFF / 255, green: 0xB8 / 255, blue: 0x4D / 255)
     static let danger = Color(red: 0xFF / 255, green: 0x5C / 255, blue: 0x6C / 255)
+    /// Danger as a fill under white text (#C9202A, 5.6:1).
+    static let dangerFill = Color(red: 0xC9 / 255, green: 0x20 / 255, blue: 0x2A / 255)
 
-    static let textDim = Color.white.opacity(0.64)
-    static let textFaint = Color.white.opacity(0.42)
+    /// Secondary text: white at 60 percent. Quiet or inactive text: white at 50 percent.
+    static let textDim = Color.white.opacity(0.6)
+    static let textFaint = Color.white.opacity(0.5)
 
-    static let buttonGradient = LinearGradient(
-        colors: [accentLight, accent], startPoint: .top, endPoint: .bottom
-    )
+    /// The other series of a chart, in greys, from light to dark (#F2F2F2, #B8B8B8, #8A8A8A).
+    static let seriesLight = Color(red: 0xF2 / 255, green: 0xF2 / 255, blue: 0xF2 / 255)
+    static let seriesMid = Color(red: 0xB8 / 255, green: 0xB8 / 255, blue: 0xB8 / 255)
+    static let seriesDim = Color(red: 0x8A / 255, green: 0x8A / 255, blue: 0x8A / 255)
 }
 
 // MARK: - Background
 
-/// The window's backdrop: a navy gradient, two glossy spheres and a network of dots that
+/// The window's backdrop: a black gradient, two dark grey glossy spheres and a network of dots that
 /// drift and link up when they come near each other. Still when Reduce Motion is on.
 struct MeshBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -48,7 +60,7 @@ struct MeshBackground: View {
             }
         }
         .background(
-            LinearGradient(colors: [Brand.ink, Brand.navy], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [Brand.ink, Brand.night], startPoint: .topLeading, endPoint: .bottomTrailing)
         )
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -72,15 +84,15 @@ private enum MeshPainter {
         paintNetwork(in: &context, size: size, time: time)
     }
 
-    /// Two large soft lights that slowly wander.
+    /// Two large, barely visible grey lights that slowly wander (no colour, no glow).
     private static func paintGlows(in context: inout GraphicsContext, size: CGSize, time: Double) {
         let firstX: Double = 0.30 + 0.05 * sin(time * 0.07)
         let firstY: Double = 0.25 + 0.06 * cos(time * 0.05)
         let secondX: Double = 0.75 + 0.05 * cos(time * 0.06)
         let secondY: Double = 0.80 + 0.05 * sin(time * 0.08)
         let glows: [(CGPoint, CGFloat, Color)] = [
-            (CGPoint(x: size.width * firstX, y: size.height * firstY), size.width * 0.45, Brand.accent.opacity(0.28)),
-            (CGPoint(x: size.width * secondX, y: size.height * secondY), size.width * 0.40, Brand.accentSoft.opacity(0.16))
+            (CGPoint(x: size.width * firstX, y: size.height * firstY), size.width * 0.45, Color.white.opacity(0.035)),
+            (CGPoint(x: size.width * secondX, y: size.height * secondY), size.width * 0.40, Color.white.opacity(0.025))
         ]
         for (center, radius, color) in glows {
             let rect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
@@ -91,30 +103,31 @@ private enum MeshPainter {
         }
     }
 
-    /// A glossy blue sphere lit from the upper left, with a halo and a small reflection.
+    /// A glossy dark grey sphere lit from the upper left, with a halo and a small reflection.
     private static func paintSphere(in context: inout GraphicsContext, center: CGPoint, radius: CGFloat) {
         let halo = radius * 1.6
         context.fill(Path(ellipseIn: CGRect(x: center.x - halo, y: center.y - halo, width: halo * 2, height: halo * 2)),
-                     with: .radialGradient(Gradient(colors: [Brand.accent.opacity(0.35), Brand.accent.opacity(0)]),
+                     with: .radialGradient(Gradient(colors: [Color.white.opacity(0.05), Color.white.opacity(0)]),
                                            center: center, startRadius: radius * 0.8, endRadius: halo))
         let body = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
         let light = CGPoint(x: center.x - radius * 0.35, y: center.y - radius * 0.4)
         context.fill(Path(ellipseIn: body), with: .radialGradient(
             Gradient(stops: [
-                .init(color: Color(red: 0.88, green: 0.92, blue: 1), location: 0),
-                .init(color: Brand.accentLight, location: 0.25),
-                .init(color: Brand.accent, location: 0.6),
-                .init(color: Brand.navy, location: 1)
+                // Greys only (#4A4A4A, #303030, #161616), dark enough for text on a card over them.
+                .init(color: Color(white: 0.29), location: 0),
+                .init(color: Color(white: 0.19), location: 0.25),
+                .init(color: Color(white: 0.09), location: 0.6),
+                .init(color: Brand.ink, location: 1)
             ]),
             center: light, startRadius: 0, endRadius: radius * 1.5
         ))
         // Rim light at the bottom right, so it reads as glass and not as a flat disc.
         context.stroke(Path(ellipseIn: body.insetBy(dx: 1, dy: 1)), with: .linearGradient(
-            Gradient(colors: [Color.white.opacity(0.05), Brand.accentSoft.opacity(0.55)]),
+            Gradient(colors: [Color.white.opacity(0.04), Color.white.opacity(0.28)]),
             startPoint: CGPoint(x: body.minX, y: body.minY), endPoint: CGPoint(x: body.maxX, y: body.maxY)
         ), lineWidth: 2)
         let shine = CGRect(x: light.x - radius * 0.28, y: light.y - radius * 0.16, width: radius * 0.42, height: radius * 0.24)
-        context.fill(Path(ellipseIn: shine), with: .color(.white.opacity(0.55)))
+        context.fill(Path(ellipseIn: shine), with: .color(.white.opacity(0.22)))
     }
 
     /// The drifting dots, linked by lines that fade with distance, and a few that send a ring.
@@ -138,23 +151,23 @@ private enum MeshPainter {
                 line.move(to: points[i])
                 line.addLine(to: points[j])
                 let strength = 1 - distance / linkDistance
-                context.stroke(line, with: .color(Brand.accentSoft.opacity(0.28 * strength)), lineWidth: 1)
+                context.stroke(line, with: .color(Color.white.opacity(0.16 * strength)), lineWidth: 1)
             }
         }
         for (index, point) in points.enumerated() {
             let radius = CGFloat(1.6 + random(index, 5) * 2.2)
             let glow = radius * 4
             context.fill(Path(ellipseIn: CGRect(x: point.x - glow, y: point.y - glow, width: glow * 2, height: glow * 2)),
-                         with: .radialGradient(Gradient(colors: [Brand.accentLight.opacity(0.35), Brand.accentLight.opacity(0)]),
+                         with: .radialGradient(Gradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0)]),
                                                center: point, startRadius: 0, endRadius: glow))
             context.fill(Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)),
-                         with: .color(Brand.accentSoft.opacity(0.9)))
+                         with: .color(Color.white.opacity(0.55)))
             // Every seventh dot sends a ring now and then, like a phone passing a message on.
             if index % 7 == 0 {
                 let cycle = (time * 0.35 + random(index, 6) * 3).truncatingRemainder(dividingBy: 3) / 3
                 let ring = radius + CGFloat(cycle) * 34
                 context.stroke(Path(ellipseIn: CGRect(x: point.x - ring, y: point.y - ring, width: ring * 2, height: ring * 2)),
-                               with: .color(Brand.accentSoft.opacity(0.5 * (1 - cycle))), lineWidth: 1.2)
+                               with: .color(Color.white.opacity(0.3 * (1 - cycle))), lineWidth: 1.2)
             }
         }
     }
@@ -172,13 +185,13 @@ private enum MeshPainter {
 ///
 /// On macOS 26 and later the cards are Apple's Liquid Glass (`glassEffect`): they bend and
 /// light the moving dots behind them. On older macOS they fall back to `GlassBackground`, a
-/// tinted clear glass drawn by hand.
+/// near-black card drawn by hand. On both, the card is #111111 with a #303030 line.
 enum GlassStyle {
     /// Liquid Glass variant: `true` = the clear variant (the dots show through the most),
     /// `false` = the regular variant (more frosted, text reads more easily on a projector).
     static let liquidIsClear = true
     /// How dark the glass is tinted, 0 = not at all, 1 = solid. Raise it if text is hard to read.
-    static let tint: Double = 0.42
+    static let tint: Double = 0.92
 }
 
 /// A card's glass: Liquid Glass on macOS 26 and later, `GlassBackground` before.
@@ -192,13 +205,13 @@ struct LiquidGlass: ViewModifier {
         if #available(macOS 26.0, *) {
             let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             content
+                // A near-solid #111 under the glass, so the card is the festival's black grey
+                // and every text pair on it keeps its measured contrast.
+                .background(shape.fill(Brand.card.opacity(GlassStyle.tint)))
                 .glassEffect(glass, in: shape)
                 .overlay {
-                    if isHighlighted {
-                        shape.strokeBorder(Brand.accentSoft.opacity(0.85), lineWidth: 1.5)
-                    }
+                    shape.strokeBorder(isHighlighted ? Brand.accentText : Brand.hairline, lineWidth: isHighlighted ? 1.5 : 1)
                 }
-                .shadow(color: Brand.accent.opacity(isHighlighted ? 0.4 : 0), radius: 18)
         } else {
             content.background(GlassBackground(cornerRadius: cornerRadius, isHighlighted: isHighlighted))
         }
@@ -207,8 +220,7 @@ struct LiquidGlass: ViewModifier {
     @available(macOS 26.0, *)
     private var glass: Glass {
         let base: Glass = GlassStyle.liquidIsClear ? .clear : .regular
-        let tint = isHighlighted ? Brand.accent.opacity(0.22) : Brand.navy.opacity(GlassStyle.tint * 0.6)
-        return base.tint(tint)
+        return base.tint(Brand.card.opacity(0.5))
     }
     #else
     // Built with an SDK older than macOS 26 (Xcode before 26): no Liquid Glass to call.
@@ -258,7 +270,7 @@ extension View {
         tint: Color? = nil,
         interactive: Bool = false,
         fallbackFill: Color,
-        fallbackStroke: Color = Color.white.opacity(0.14)
+        fallbackStroke: Color = Brand.hairline
     ) -> some View {
         modifier(ControlGlass(shape: shape, tint: tint, isInteractive: interactive,
                               fallbackFill: fallbackFill, fallbackStroke: fallbackStroke))
@@ -274,24 +286,9 @@ struct GlassBackground: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
-            shape.fill(LinearGradient(
-                colors: [Brand.navy.opacity(GlassStyle.tint), Brand.ink.opacity(GlassStyle.tint * 0.75)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            ))
-            shape.fill(LinearGradient(
-                colors: [Color.white.opacity(0.07), Color.white.opacity(0.015)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            ))
-            shape.strokeBorder(LinearGradient(
-                colors: isHighlighted
-                    ? [Brand.accentSoft.opacity(0.95), Brand.accent.opacity(0.6)]
-                    : [Color.white.opacity(0.26), Color.white.opacity(0.04)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            ), lineWidth: isHighlighted ? 1.5 : 1)
+            shape.fill(Brand.card.opacity(GlassStyle.tint))
+            shape.strokeBorder(isHighlighted ? Brand.accentText : Brand.hairline, lineWidth: isHighlighted ? 1.5 : 1)
         }
-        // Only the selected card glows; a dark drop shadow would show through the clear glass
-        // and hide the dots again.
-        .shadow(color: Brand.accent.opacity(isHighlighted ? 0.4 : 0), radius: 18)
     }
 }
 
@@ -333,7 +330,7 @@ struct SectionHeading: View {
             Text(eyebrow.uppercased())
                 .font(.caption.weight(.bold))
                 .tracking(2)
-                .foregroundStyle(Brand.accentSoft)
+                .foregroundStyle(Brand.accentText)
             Text(title)
                 .font(.title.weight(.heavy))
                 .foregroundStyle(.white)
@@ -344,24 +341,32 @@ struct SectionHeading: View {
 
 // MARK: - Buttons
 
-/// The main action: a glowing blue capsule.
+/// The main action: a pink capsule with a black label (11.2:1). A danger button passes its own
+/// fill and a white label.
 struct GlowButtonStyle: ButtonStyle {
     var color: Color = Brand.accent
+    var label: Color = .black
 
     func makeBody(configuration: Configuration) -> some View {
-        GlowButton(configuration: configuration, color: color)
+        GlowButton(configuration: configuration, color: color, label: label)
     }
 
     private struct GlowButton: View {
         let configuration: ButtonStyleConfiguration
         let color: Color
+        let label: Color
         @Environment(\.isEnabled) private var isEnabled
         @State private var isHovered = false
+
+        /// The solid fill: the pink goes to its pressed tone while the button is held down.
+        private var fill: Color {
+            configuration.isPressed && color == Brand.accent ? Brand.accentPressed : color
+        }
 
         var body: some View {
             configuration.label
                 .font(.title3.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(label)
                 .padding(.horizontal, 26)
                 .padding(.vertical, 11)
                 .controlGlass(
@@ -369,12 +374,12 @@ struct GlowButtonStyle: ButtonStyle {
                     tint: color.opacity(0.85),
                     interactive: true,
                     fallbackFill: color,
-                    fallbackStroke: Color.white.opacity(0.35)
+                    fallbackStroke: Color.clear
                 )
                 // A window that is not the active one (the presenter clicked the phone mirror)
-                // draws tinted glass grey: the solid blue under it keeps the button blue.
-                .background(Capsule().fill(color.opacity(0.9)))
-                .shadow(color: color.opacity(isEnabled ? (isHovered ? 0.8 : 0.55) : 0), radius: isHovered ? 20 : 14)
+                // draws tinted glass grey: the solid fill under it keeps the button its colour.
+                // No glow.
+                .background(Capsule().fill(fill))
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .opacity(isEnabled ? 1 : 0.38)
                 .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
@@ -407,12 +412,11 @@ struct GlassButtonStyle: ButtonStyle {
                 .padding(.vertical, isCompact ? 6 : 10)
                 .controlGlass(
                     in: Capsule(),
-                    tint: isHovered ? Brand.accent.opacity(0.25) : nil,
+                    tint: isHovered ? Color.white.opacity(0.10) : nil,
                     interactive: true,
                     fallbackFill: Color.white.opacity(configuration.isPressed ? 0.2 : (isHovered ? 0.14 : 0.07)),
-                    fallbackStroke: isHovered ? Brand.accentSoft.opacity(0.8) : Color.white.opacity(0.18)
+                    fallbackStroke: isHovered ? Color.white.opacity(0.5) : Brand.hairline
                 )
-                .shadow(color: Brand.accent.opacity(isHovered ? 0.4 : 0), radius: 12)
                 .opacity(isEnabled ? 1 : 0.4)
                 .animation(.easeOut(duration: 0.15), value: isHovered)
                 .onHover { isHovered = $0 }
@@ -423,7 +427,7 @@ struct GlassButtonStyle: ButtonStyle {
 
 // MARK: - Segmented control
 
-/// A glass segmented control whose blue pill slides to the chosen option.
+/// A glass segmented control whose pink pill (black label) slides to the chosen option.
 struct GlassSegmented<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
@@ -441,15 +445,14 @@ struct GlassSegmented<Value: Hashable>: View {
                     Text(title(option))
                         .font(.body.weight(.semibold))
                         .lineLimit(1)
-                        .foregroundStyle(isSelected ? Color.white : Brand.textDim)
+                        .foregroundStyle(isSelected ? Color.black : Brand.textDim)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                         .frame(maxWidth: .infinity)
                         .background {
                             if isSelected {
                                 Capsule()
-                                    .fill(Brand.buttonGradient)
-                                    .shadow(color: Brand.accent.opacity(0.6), radius: 10)
+                                    .fill(Brand.accent)
                                     .matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
@@ -464,7 +467,7 @@ struct GlassSegmented<Value: Hashable>: View {
             in: Capsule(),
             tint: Color.black.opacity(0.3),
             fallbackFill: Color.black.opacity(0.3),
-            fallbackStroke: Color.white.opacity(0.12)
+            fallbackStroke: Brand.hairline
         )
         .opacity(isEnabled ? 1 : 0.45)
     }
@@ -490,7 +493,6 @@ struct StatusPill: View {
                     .opacity(isLive ? (isBreathing ? 0 : 0.9) : 0)
                 Circle().fill(color)
                     .frame(width: 10, height: 10)
-                    .shadow(color: color.opacity(0.9), radius: 6)
             }
             .frame(width: 20, height: 20)
             Text(label).foregroundStyle(Brand.textDim)
@@ -501,8 +503,8 @@ struct StatusPill: View {
         .padding(.vertical, 7)
         .controlGlass(
             in: Capsule(),
-            fallbackFill: Color.white.opacity(0.06),
-            fallbackStroke: Color.white.opacity(0.12)
+            fallbackFill: Brand.card,
+            fallbackStroke: Brand.hairline
         )
         .accessibilityElement(children: .combine)
         .onAppear {
@@ -556,12 +558,12 @@ struct LogoMark: View {
                 var line = Path()
                 line.move(to: a)
                 line.addLine(to: b)
-                context.stroke(line, with: .color(Brand.accentSoft.opacity(0.85)), lineWidth: max(1.5, s * 0.04))
+                context.stroke(line, with: .color(Color.white.opacity(0.6)), lineWidth: max(1.5, s * 0.04))
             }
             let dot = s * 0.085
             for point in top + middle {
                 context.fill(Path(ellipseIn: CGRect(x: point.x - dot, y: point.y - dot, width: dot * 2, height: dot * 2)),
-                             with: .color(Brand.accentLight))
+                             with: .color(.white))
             }
             let tipDot = s * 0.11
             let tipRect = CGRect(x: tip.x - tipDot, y: tip.y - tipDot, width: tipDot * 2, height: tipDot * 2)
@@ -569,7 +571,6 @@ struct LogoMark: View {
             context.fill(Path(ellipseIn: tipRect.insetBy(dx: tipDot * 0.45, dy: tipDot * 0.45)), with: .color(Brand.accent))
         }
         .frame(width: size, height: size)
-        .shadow(color: Brand.accent.opacity(0.7), radius: 10)
         .accessibilityHidden(true)
     }
 }
@@ -583,7 +584,7 @@ struct Wordmark: View {
         HStack(spacing: 12) {
             LogoMark(size: markSize)
             VStack(alignment: .leading, spacing: 0) {
-                (Text("Find Me, ").foregroundStyle(Color.white) + Text("Please!").foregroundStyle(Brand.accentLight))
+                (Text("Find Me, ").foregroundStyle(Color.white) + Text("Please!").foregroundStyle(Brand.accentText))
                     .font(.system(size: titleSize, weight: .heavy))
                 Text("REGIE")
                     .font(.system(size: titleSize * 0.5, weight: .bold))

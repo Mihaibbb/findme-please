@@ -40,9 +40,9 @@ struct HeatMapView: View {
                 i == 0 ? path.move(to: p) : path.addLine(to: p)
             }
             path.closeSubpath()
-            context.stroke(path, with: .color(Brand.accentSoft.opacity(0.35)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            context.stroke(path, with: .color(Color.white.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
         }
-        context.stroke(outline, with: .color(Brand.accentSoft.opacity(0.85)), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+        context.stroke(outline, with: .color(Color.white.opacity(0.6)), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
     }
 
     private func drawCells(_ context: inout GraphicsContext, _ projection: Projection) {
@@ -55,17 +55,17 @@ struct HeatMapView: View {
             let count = counts[index]
             if Privacy.isShown(count) {
                 let fill = HeatColor.color(count: count, maximum: maximum)
-                context.fill(shape, with: .color(fill.opacity(0.82)))
+                context.fill(shape, with: .color(fill))
                 context.stroke(shape, with: .color(Color.white.opacity(0.18)), lineWidth: 1)
                 context.draw(
-                    Text(Format.number(count)).font(.system(size: max(9, min(14, side * 0.26)), weight: .bold).monospacedDigit()).foregroundColor(.white),
+                    Text(Format.number(count)).font(.system(size: max(9, min(14, side * 0.26)), weight: .bold).monospacedDigit()).foregroundColor(HeatColor.labelColor(count: count, maximum: maximum)),
                     at: center
                 )
             } else {
                 context.stroke(shape, with: .color(Color.white.opacity(0.14)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 if side > 40 {
                     context.draw(
-                        Text(Privacy.belowText).font(.system(size: max(8, min(11, side * 0.19)), weight: .medium)).foregroundColor(Color.white.opacity(0.4)),
+                        Text(Privacy.belowText).font(.system(size: max(8, min(11, side * 0.19)), weight: .medium)).foregroundColor(Brand.textFaint),
                         at: center
                     )
                 }
@@ -97,8 +97,8 @@ struct HeatMapView: View {
             var leader = Path()
             leader.move(to: centroid)
             leader.addLine(to: CGPoint(x: anchor.x, y: anchor.y))
-            context.stroke(leader, with: .color(Brand.accentSoft.opacity(0.6)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            context.fill(Path(ellipseIn: CGRect(x: centroid.x - 3, y: centroid.y - 3, width: 6, height: 6)), with: .color(Brand.accentSoft))
+            context.stroke(leader, with: .color(Color.white.opacity(0.4)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            context.fill(Path(ellipseIn: CGRect(x: centroid.x - 3, y: centroid.y - 3, width: 6, height: 6)), with: .color(Color.white.opacity(0.8)))
             let resolved = context.resolve(
                 Text(zone.name.uppercased()).font(.system(size: 11, weight: .heavy)).foregroundColor(.white)
             )
@@ -107,7 +107,7 @@ struct HeatMapView: View {
             let rect = CGRect(x: isLeft ? anchor.x - width : anchor.x, y: anchor.y - size.height / 2 - 3,
                               width: width, height: size.height + 6)
             context.fill(Path(roundedRect: rect, cornerRadius: rect.height / 2), with: .color(Brand.ink.opacity(0.85)))
-            context.stroke(Path(roundedRect: rect, cornerRadius: rect.height / 2), with: .color(Brand.accentSoft.opacity(0.6)), lineWidth: 1)
+            context.stroke(Path(roundedRect: rect, cornerRadius: rect.height / 2), with: .color(Brand.hairline), lineWidth: 1)
             context.draw(resolved, at: CGPoint(x: rect.midX, y: rect.midY))
         }
         // The other places are small icons in the corners of the cell they are in, so the cell's
@@ -124,7 +124,7 @@ struct HeatMapView: View {
             let point = CGPoint(x: center.x + corner.0 * projection.cellSide, y: center.y + corner.1 * projection.cellSide)
             let disc = CGRect(x: point.x - 10, y: point.y - 10, width: 20, height: 20)
             context.fill(Path(ellipseIn: disc), with: .color(Brand.ink.opacity(0.92)))
-            context.stroke(Path(ellipseIn: disc), with: .color(Brand.accentSoft), lineWidth: 1.5)
+            context.stroke(Path(ellipseIn: disc), with: .color(Color.white.opacity(0.6)), lineWidth: 1.5)
             var icon = context.resolve(Image.place(place.kind))
             icon.shading = .color(.white)
             context.draw(icon, in: disc.insetBy(dx: 4.5, dy: 4.5))
@@ -182,27 +182,52 @@ struct HeatMapView: View {
     }
 }
 
-/// A sequential scale from the quiet blue of the logo through amber to a hot coral.
+/// A sequential scale in lightness: from near-black grey through greys to a light grey, and only
+/// the densest step is tinted to the festival pink (#FFA0D1). The lightness only ever rises
+/// (checked at a hundred points of the ramp), so density reads without colour vision, on a
+/// print-out in grey, and for a colour-blind viewer. Pink, not the festival's yellow, for "hot":
+/// it is the one accent already used for the main action, so the Regie keeps one accent; yellow
+/// would also sit next to the amber of the warnings.
 enum HeatColor {
     private static let stops: [(Double, (Double, Double, Double))] = [
-        (0.0, (0.10, 0.27, 0.80)),
-        (0.35, (0.36, 0.52, 0.93)),
-        (0.68, (1.00, 0.72, 0.30)),
-        (1.0, (1.00, 0.33, 0.40)),
+        (0.0, (0x26 / 255, 0x26 / 255, 0x26 / 255)),
+        (0.35, (0x55 / 255, 0x55 / 255, 0x55 / 255)),
+        (0.70, (0x9A / 255, 0x9A / 255, 0x9A / 255)),
+        (0.86, (0xB0 / 255, 0xB0 / 255, 0xB0 / 255)),
+        (1.0, (0xFF / 255, 0xA0 / 255, 0xD1 / 255)),
     ]
 
-    static func color(count: Int, maximum: Int) -> Color {
+    private static func eased(count: Int, maximum: Int) -> Double {
         let span = Double(max(maximum - Privacy.minimumShown, 1))
         let t = min(max(Double(count - Privacy.minimumShown) / span, 0), 1)
-        let eased = pow(t, 0.75)
+        return pow(t, 0.75)
+    }
+
+    private static func rgb(_ eased: Double) -> (Double, Double, Double) {
         for i in 1..<stops.count where eased <= stops[i].0 {
             let (t0, a) = stops[i - 1]
             let (t1, b) = stops[i]
             let u = (eased - t0) / (t1 - t0)
-            return Color(red: a.0 + (b.0 - a.0) * u, green: a.1 + (b.1 - a.1) * u, blue: a.2 + (b.2 - a.2) * u)
+            return (a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u, a.2 + (b.2 - a.2) * u)
         }
-        let last = stops[stops.count - 1].1
-        return Color(red: last.0, green: last.1, blue: last.2)
+        return stops[stops.count - 1].1
+    }
+
+    static func color(count: Int, maximum: Int) -> Color {
+        let c = rgb(eased(count: count, maximum: maximum))
+        return Color(red: c.0, green: c.1, blue: c.2)
+    }
+
+    /// The number written on a cell: white on the dark half, black on the light half, whichever
+    /// reads better on that cell's own colour (4.64:1 at the worst point of the ramp, about
+    /// the middle grey; 15:1 at the dark end, 11.2:1 on the pink).
+    static func labelColor(count: Int, maximum: Int) -> Color {
+        func linear(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let c = rgb(eased(count: count, maximum: maximum))
+        let luminance = 0.2126 * linear(c.0) + 0.7152 * linear(c.1) + 0.0722 * linear(c.2)
+        let whiteContrast = 1.05 / (luminance + 0.05)
+        let blackContrast = (luminance + 0.05) / 0.05
+        return whiteContrast >= blackContrast ? .white : .black
     }
 
     static var gradient: LinearGradient {
