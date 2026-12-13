@@ -21,6 +21,17 @@ struct VenuePlan: Codable, Identifiable, Equatable, Sendable {
     /// Where the outline comes from; shown as a credit.
     let outlineSource: String?
     let zones: [Zone]
+    /// The gates and doors, as `source` says either surveyed (OpenStreetMap) or estimated.
+    let entrances: [Entrance]?
+    /// The venue's own places (stages, bars, food, toilets, medical, entrances) for the demo: they
+    /// work offline and are versioned with the file. The organizer's places are added on top.
+    let places: [DemoPlaceSpec]?
+    /// The walkable graph the routing lane reads; see `PathGraph`.
+    let paths: PathGraph?
+    /// Car parks, for drawing.
+    let parking: [ParkingArea]?
+    /// Roads and alleys, for drawing.
+    let roads: [Road]?
     let points: [Point]
     let notes: String?
 
@@ -63,6 +74,99 @@ struct VenuePlan: Codable, Identifiable, Equatable, Sendable {
                 }
             }
         }
+    }
+
+    /// Where a node, a polygon or a place comes from: `osm` is read from OpenStreetMap
+    /// (ODbL), `estimat` is a plausible guess. A word this version does not know counts as estimated.
+    enum Source: String, Codable, Sendable {
+        case osm
+        case estimated = "estimat"
+
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Source(rawValue: raw) ?? .estimated
+        }
+    }
+
+    struct Entrance: Codable, Identifiable, Equatable, Sendable {
+        let id: String
+        let name: String
+        /// `main`, `service` or `gate`; any other word is drawn like a gate.
+        let kind: String
+        let coordinate: VenuePoint
+        let source: Source
+        /// The OpenStreetMap node, when `source` is `osm`.
+        let osmNode: String?
+    }
+
+    /// A place of the demo venue. `category` is a `PlaceCategory` raw value (`other` when unknown).
+    struct DemoPlaceSpec: Codable, Identifiable, Equatable, Sendable {
+        let id: String
+        let name: String
+        let category: String
+        let coordinate: VenuePoint
+        let radius: Int
+        /// How many anonymous phones the demo says are there on average; the live number moves around it.
+        let demoCount: Int
+        let source: Source
+    }
+
+    /// The walkable graph of the venue: nodes with coordinates and the edges between them.
+    ///
+    /// For the routing lane: a route is a shortest path over `edges`, each as long as the straight
+    /// line between its two nodes (`VenueGeometry` has the distance). A node with a `ref` stands for
+    /// the entrance, hall (zone id) or place with that id: start and end a route at the node of the
+    /// thing you look for. Edges go both ways. `indoor` edges join halls and the places inside them,
+    /// `alley` edges are service roads from OpenStreetMap, `footpath` and `road-crossing` edges are
+    /// estimated links over open ground. The graph is one connected component (checked by
+    /// `scripts/validate_venue.py`). It is not drawn by this lane.
+    struct PathGraph: Codable, Equatable, Sendable {
+        let nodes: [Node]
+        let edges: [Edge]
+
+        struct Node: Codable, Identifiable, Equatable, Sendable {
+            let id: String
+            let at: VenuePoint
+            let ref: String?
+        }
+
+        struct Edge: Codable, Equatable, Sendable {
+            let from: String
+            let to: String
+            let kind: Kind
+            let source: Source
+
+            enum Kind: String, Codable, Sendable {
+                case alley
+                case footpath
+                case indoor
+                case roadCrossing = "road-crossing"
+                /// A kind this version does not know: walkable like a footpath.
+                case other
+
+                init(from decoder: Decoder) throws {
+                    let raw = try decoder.singleValueContainer().decode(String.self)
+                    self = Kind(rawValue: raw) ?? .other
+                }
+            }
+        }
+    }
+
+    struct ParkingArea: Codable, Identifiable, Equatable, Sendable {
+        let id: String
+        let name: String
+        let capacity: Int?
+        let polygon: [VenuePoint]
+        let source: Source
+    }
+
+    struct Road: Codable, Identifiable, Equatable, Sendable {
+        let id: String
+        /// `service`, `tertiary`, ...: how wide to draw it.
+        let kind: String
+        let name: String?
+        let line: [VenuePoint]
+        let source: Source
     }
 
     var displayShortName: String { shortName ?? name }
@@ -121,6 +225,41 @@ extension VenuePlan {
         for point in points {
             guard !point.id.isEmpty, pointIDs.insert(point.id).inserted else { return "point ids must be unique and not empty" }
             guard point.coordinate.isInRange else { return "point \(point.id) is out of range" }
+        }
+        if let problem = mappedDataProblem() { return problem }
+        return nil
+    }
+
+    /// The first thing wrong with the optional map keys, never with a coordinate in the words.
+    private func mappedDataProblem() -> String? {
+        var entranceIDs = Set<String>()
+        for entrance in entrances ?? [] {
+            guard !entrance.id.isEmpty, entranceIDs.insert(entrance.id).inserted else { return "entrance ids must be unique and not empty" }
+            guard entrance.coordinate.isInRange else { return "entrance \(entrance.id) is out of range" }
+        }
+        var placeIDs = Set<String>()
+        for place in places ?? [] {
+            guard !place.id.isEmpty, placeIDs.insert(place.id).inserted else { return "place ids must be unique and not empty" }
+            guard place.coordinate.isInRange else { return "place \(place.id) is out of range" }
+            guard (1...60).contains(place.name.trimmingCharacters(in: .whitespaces).count) else { return "place \(place.id) needs a name of 1 to 60 characters" }
+            guard (10...500).contains(place.radius) else { return "place \(place.id) needs a radius of 10 to 500 m" }
+            guard place.demoCount >= 0 else { return "place \(place.id) has a negative count" }
+        }
+        if let paths {
+            var nodeIDs = Set<String>()
+            for node in paths.nodes {
+                guard !node.id.isEmpty, nodeIDs.insert(node.id).inserted else { return "path node ids must be unique and not empty" }
+                guard node.at.isInRange else { return "path node \(node.id) is out of range" }
+            }
+            for edge in paths.edges where !nodeIDs.contains(edge.from) || !nodeIDs.contains(edge.to) {
+                return "a path edge refers to a node that does not exist"
+            }
+        }
+        for area in parking ?? [] {
+            guard area.polygon.count >= 3, area.polygon.allSatisfy(\.isInRange) else { return "parking \(area.id) needs 3 points in range" }
+        }
+        for road in roads ?? [] {
+            guard road.line.count >= 2, road.line.allSatisfy(\.isInRange) else { return "road \(road.id) needs 2 points in range" }
         }
         return nil
     }
