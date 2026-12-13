@@ -131,41 +131,9 @@ struct ShellHomeScreen: View {
         return unread > 0 ? "\(friends) · \(ShellStrings.findMeUnread(unread))" : friends
     }
 
-    /// "Recap-ul tău e gata": the first thing on the screen, with the one pink button.
     private var recapReadyCard: some View {
-        let brand = configuration.brand
-        return ZStack(alignment: .topTrailing) {
-            ArcField(corner: .topTrailing, rings: 4, ring: 9, color: ShellPalette.hairline)
-                .frame(width: 84, height: 84)
-            VStack(alignment: .leading, spacing: 10) {
-                Text(brand.festivalName.uppercased())
-                    .font(FFFont.label())
-                    .tracking(2)
-                    .foregroundStyle(ShellPalette.onHeroSecondary)
-                Text(ShellStrings.recapReadyTitle)
-                    .font(FFFont.display(26))
-                    .tracking(-0.8)
-                    .foregroundStyle(ShellPalette.onHero)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(ShellStrings.recapReadyText)
-                    .font(.subheadline)
-                    .foregroundStyle(ShellPalette.onHeroSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button {
-                    showsWrapped = true
-                } label: {
-                    Text(ShellStrings.recapReadyButton).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.ffProminent)
-                .padding(.top, 4)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
-        }
-        .shellCard(radius: 22)
-        .padding(.top, 8)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(ShellStrings.recapReadyAccessibility(brand.festivalName))
+        RecapReadyCard(brand: configuration.brand) { showsWrapped = true }
+            .padding(.top, 8)
     }
 
     // MARK: News

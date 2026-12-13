@@ -39,6 +39,8 @@ struct WrappedCardView: View {
     var topInset: CGFloat = Self.shareTopInset
     /// The height kept free at the bottom: the hashtag line when shared, the buttons on screen.
     var bottomReserve: CGFloat = Self.shareBottomReserve
+    /// Draw the live card in its final state at once (previews and screenshots; Reduce Motion does it too).
+    var settled = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 0 while nothing is shown; one more for each group of lines that has appeared.
@@ -53,7 +55,7 @@ struct WrappedCardView: View {
     static let shareBottomReserve: CGFloat = 148
 
     private var isShare: Bool { mode == .share }
-    private var isStatic: Bool { isShare || reduceMotion }
+    private var isStatic: Bool { isShare || reduceMotion || settled }
     private func revealed(_ n: Int) -> Bool { isStatic || step >= n }
     private var shownValue: Double { isStatic ? card.value : shown }
     private var detailText: String { isShare ? (card.shareDetail ?? card.detail) : card.detail }
@@ -200,7 +202,7 @@ struct WrappedCardView: View {
 
     // 1. The cover: a checker and arc field, the photo, the edition as a giant numeral.
     private func cover(size: CGSize, u: CGFloat) -> some View {
-        let fieldHeight = 250 * u
+        let fieldHeight = topInset + 150 * u
         let photoTop = fieldHeight
         let photoHeight = size.height - topInset - bottomReserve - photoTop + topInset - 0
         return ZStack(alignment: .topLeading) {

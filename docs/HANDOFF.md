@@ -1134,3 +1134,8 @@ Fără cheie publică configurată dă mereu `false`; cu cheie, codul trebuie s�
 
 **`savePlace`, `deletePlace` sau `venueStats` aruncă.**
 `VenueError.notOrganizer`: modul blocat sau jetonul refuzat de backend (cheia publică din aplicație și `FF_ORGANIZER_PUBKEY`/`FF_ORGANIZER_TOKEN` din backend nu vin din același cod). `.invalidPlace`: numele, raza sau coordonata nu respectă regulile din pasul 17. `.unavailable`: fără `venue:`, fără rețea, sau backend-ul a răspuns altceva decât 2xx, 400 sau 403, de exemplu 503 (rutele de organizator sunt oprite pe server).
+
+
+## ID-ul Meta pentru „Pune la story” (aplicație gazdă)
+
+Instagram cere, la `instagram-stories://share`, ID-ul Meta al aplicației care trimite (`source_application`). Aplicația gazdă îl înregistrează la developers.facebook.com și îl pune în `FF_INSTAGRAM_APP_ID` (xcconfig; ajunge în Info.plist `FFInstagramAppID`). Gol, se trimite bundle identifier-ul. Gazda își pune și pozele proprii (nume în `FestivalBrand.photos`, credit în `photoCredit`, ediția în `edition`); fără ele cărțile desenează modelul geometric.

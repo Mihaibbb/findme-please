@@ -839,3 +839,19 @@ Doar numere: `raw` e direcția citită de iPhone (0–360), `accuracy` precizia 
 | 6 | Pe hartă apeși butonul „în sus = direcția telefonului” (săgeata cu linie) și te întorci repede de două ori (întâi spre stânga, apoi spre dreapta, trecând prin nord) | Harta se rotește după tine, dar cel mult cam un sfert de tură pe secundă (nu se zbate) și fără răsucire de 360° la nord. Conul de pe punctul „Tu” stă aproape drept în sus, fiindcă harta se aliniază cu telefonul. Apeși din nou butonul: harta se întoarce la nord |
 
 Testul trece dacă pașii 1, 2, 4 și 6 trec. Ce îmi trimiți: 20–30 de linii de jurnal din jurul unui pas 2 prin nord și din pasul 4, și dacă vreo linie a avut `accuracy` mare cu `state=good`. Fără coordonate: jurnalul nu are.
+
+
+## Recap pe story Instagram (telefon cu Instagram instalat)
+
+Netestat până acum cu aplicația Instagram reală. Telefonul are Instagram, autentificat.
+
+| Pas | Ce faci | Ce trebuie să vezi |
+| --- | --- | --- |
+| 1 | Pornești aplicația cu `-FFRecapNotify YES`, sau în Profil atingi „Trimite notificarea de recap” (doar build de debug). Aștepți câteva secunde | Vine notificarea „Recap-ul tău <festival> e gata”. Atingerea ei deschide recap-ul |
+| 2 | Pe Acasă, sus, e cardul „Recap-ul tău e gata”; atingi „Vezi recap-ul” | Se deschid cele șapte cărți, cu poze, pe negru, alb și un accent |
+| 3 | Pe orice carte atingi „Pune la story” | Se deschide Instagram în editorul de story, cu cartea ca fundal; sus numele festivalului, jos hashtagul tipărit pe imagine |
+| 4 | Publici sau închizi story-ul și te întorci în aplicație | Recap-ul e unde l-ai lăsat |
+| 5 | Atingi „Alte aplicații” | Foaia de distribuire a sistemului, cu imaginea și legenda cu hashtag (Mesaje, salvare imagine, Instagram) |
+| 6 | Fără Instagram (sau cu schema blocată): atingi „Pune la story” | Se deschide pe loc foaia de distribuire de la pasul 5; butonul nu rămâne fără efect |
+
+Hashtagul nu se pune automat în story: Instagram nu primește legendă. Doar ce e tipărit pe imagine apare.
