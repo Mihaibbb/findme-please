@@ -188,14 +188,19 @@ extension EnvironmentValues {
 }
 
 /// The cone alone, the only part of my marker that redraws when the phone turns.
+///
+/// It is driven by ONE continuous angle: the filtered heading less the map's rotation. The two are
+/// joined before they are unwrapped, so the map's own wrap at north (359 to 1, in heading-up mode)
+/// and the phone's never spin the cone round.
 private struct HeadingConeView: View {
     let heading: HeadingState
     let mapRotation: Double
-    @State private var unwrappedHeading: Double?
+    @State private var angle: Double?
 
     var body: some View {
+        let net = heading.continuous.map { $0 - mapRotation }
         ZStack {
-            if let unwrappedHeading {
+            if let angle {
                 HeadingCone()
                     .fill(
                         RadialGradient(
@@ -203,16 +208,16 @@ private struct HeadingConeView: View {
                             center: .center, startRadius: 6, endRadius: 58
                         )
                     )
-                    .rotationEffect(.degrees(unwrappedHeading - mapRotation))
-                    .animation(.easeOut(duration: 0.3), value: unwrappedHeading)
+                    .rotationEffect(.degrees(angle))
+                    .animation(.easeOut(duration: 0.2), value: angle)
             }
         }
-        .onChange(of: heading.degrees, initial: true) { _, new in
+        .onChange(of: net, initial: true) { _, new in
             guard let new else {
-                unwrappedHeading = nil
+                angle = nil
                 return
             }
-            unwrappedHeading = CompassArrow.unwrapped(previous: unwrappedHeading ?? new, next: new)
+            angle = HeadingFilter.unwrapped(previous: angle ?? new, next: new)
         }
     }
 }

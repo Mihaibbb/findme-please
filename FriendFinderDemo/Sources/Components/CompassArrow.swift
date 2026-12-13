@@ -4,16 +4,16 @@ import SwiftUI
 /// A large arrow toward a target, over a compass rose.
 ///
 /// - `bearing`: degrees clockwise from north, from me to the target.
-/// - `heading`: where the top of the phone points, degrees clockwise from north; `nil` when the
-///   phone gives none.
+/// - `heading`: where the top of the phone points, degrees clockwise from north, the filtered and
+///   continuous angle of `HeadingState.continuous`; `nil` when the phone gives none.
 ///
 /// With a heading, the arrow turns by bearing minus heading and the rose by minus heading, on
 /// every new heading value, so the person sees the screen react the moment they turn, even when
 /// the target is far and the arrow hardly moves. Without one, the rose stands still with "N" at the
 /// top and the arrow shows the bearing, relative to north; the caller says so in words.
 ///
-/// Both angles are kept continuous and moved the shortest way, so crossing north never spins
-/// anything round.
+/// Both angles are kept continuous and moved the shortest way (`HeadingFilter.unwrapped`), so
+/// crossing north never spins anything round, whichever form of the heading arrives.
 struct CompassArrow: View {
     let bearing: Double
     let heading: Double?
@@ -78,10 +78,7 @@ struct CompassArrow: View {
 
     /// `previous` moved by the shortest signed delta to reach the same direction as `next`.
     static func unwrapped(previous: Double, next: Double) -> Double {
-        var delta = (next - previous).truncatingRemainder(dividingBy: 360)
-        if delta >= 180 { delta -= 360 }
-        if delta < -180 { delta += 360 }
-        return previous + delta
+        HeadingFilter.unwrapped(previous: previous, next: next)
     }
 }
 

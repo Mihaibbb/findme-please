@@ -17,7 +17,8 @@ struct DirectionDial: View {
         let degrees = heading.degrees
         let words = Strings.direction(bearing: bearing, heading: degrees)
         VStack(spacing: 14) {
-            CompassArrow(bearing: bearing, heading: degrees, opacity: opacity)
+            // Driven by the filter's continuous angle, never by the raw 0-360 value.
+            CompassArrow(bearing: bearing, heading: heading.continuous, opacity: opacity)
                 .frame(width: 240, height: 240)
                 .accessibilityElement()
                 .accessibilityLabel(Strings.arrowLabel(target: targetName))
@@ -55,7 +56,7 @@ struct SmallDirectionArrow: View {
         let words = Strings.direction(bearing: bearing, heading: degrees)
         let layout = compact ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 2))
         layout {
-            CompassArrow(bearing: bearing, heading: degrees, opacity: opacity)
+            CompassArrow(bearing: bearing, heading: heading.continuous, opacity: opacity)
                 .frame(width: compact ? 44 : 56, height: compact ? 44 : 56)
             if showsWords {
                 Text(words)

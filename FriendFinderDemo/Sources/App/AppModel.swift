@@ -78,18 +78,6 @@ enum PanelSegment: Hashable {
     case places
 }
 
-/// My heading, kept apart from my position: it changes several times a second while the person
-/// turns, and only the few views that draw a direction should redraw for it.
-@MainActor @Observable
-final class HeadingState {
-    /// Degrees clockwise from north; `nil` when the phone gives none.
-    var degrees: Double?
-
-    init(degrees: Double? = nil) {
-        self.degrees = degrees
-    }
-}
-
 /// Mirrors the package's streams for SwiftUI and forwards user intents. No logic of its own.
 @MainActor @Observable
 final class AppModel {
@@ -381,7 +369,7 @@ final class AppModel {
                 )
             }
         }
-        if heading.degrees != value.headingDegrees { heading.degrees = value.headingDegrees }
+        heading.receive(degrees: value.headingDegrees, accuracy: value.headingAccuracyDegrees)
     }
 
     /// "poziție aproximativă, de la Ana" while the position on the map is a friend's, else nil.
