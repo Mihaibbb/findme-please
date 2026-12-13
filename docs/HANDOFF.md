@@ -681,6 +681,10 @@ Ele vin din `docs/DECISIONS.md` și din felul în care e scris pachetul.
 6. **Codul de organizator nu stă în aplicație.** Se scrie de organizator, la deblocare. Cheia publică e configurare, nu secret.
 7. **Cheia API și adresa backend-ului** pot sta în `Info.plist`, dar nu le scrieți în jurnale sau în depozit.
 
+### Tema festivalului la lansare (demo)
+
+Aceeași aplicație se arată în două teme, la alegere, la pornire: `-FFTheme nibiru` (implicit), `-FFTheme beachplease` (negru cu verdele neon al festivalului, nume „BEACH, PLEASE!” și „#BeachPlease”) sau `-FFTheme standard`. Se citește o singură dată; nu există comutare în timpul rulării (decizia 120). Culorile sunt în `Theme/BrandTheme.swift`, numele și hashtagul în `BrandTheme.festival`. Din Xcode: *Edit Scheme > Run > Arguments*, sau `xcrun simctl launch <id> <bundle> -FFTheme beachplease`.
+
 ## 4. Internetul și backend-ul
 
 Modulul nu știe nimic despre un server anume. Vorbește cu exteriorul prin trei protocoale pe care le dă aplicația gazdă: `InternetTransport` (pachetele criptate), `CrowdService` (aglomerația) și `VenueService` (locuri, anunțuri prin backend, statistici). Fiecare e opțional și intră în `FriendFinderFactory.make` (pasul 4).
